@@ -1,0 +1,15 @@
+# model-check-design freeze: spec=OutboxRelay.tla config=OutboxRelay.cfg at 2026-12-12T18:24Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv d5fa66cbf2b5cd63a1f28b232940cf24f143d8af8f1b715d4587e311eef5fdd8 NoPhantomOutbox
+inv feb93444a7a446e04ff26a2d9e0592e025c1ccc575cbd91bab4e7b715a83fcfd PublishCommitAtMostOnce
+inv eb1538622b1a4c37dac64a8f6a7bb765449d24f965aace027c14643d92a6d090 PublishedMatchesCount
+const Relays {r1, r2}
+const MaxAttempts 2
+action ClaimOutbox
+action CommitWithOutbox
+action Done
+action PublishFail
+action PublishOk
+action ReclaimLease
+action RollbackTx
+deadlock on

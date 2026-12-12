@@ -1,0 +1,15 @@
+# model-check-design freeze: spec=WorkflowSignal.tla config=WorkflowSignal.cfg at 2026-12-12T18:24Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv a960e17629b8fe597cb9d25f688951f22abbabc626273d3ee4e73e0e31d7758e NoLostWakeup
+inv d74c33670253287a8c72f0bd241c9af8deb87e8e323aa9ff3edb48aed3d6a533 ConsumeAtMostOnce
+inv a4c8a5e570e7c6b3bc72111aa2fae4aad549bb85aba5d11d60367640bde64ac8 CompensationPreserved
+inv ba9a3226a40375546a7f819326a545f7c8bc7a3599963d8bd702191886d8610b TerminalImmutable
+const MaxSignals 2
+action CompleteWf
+action DeliverSignal
+action Done
+action FailWf
+action MarkCompensated
+action SaveStepGuard
+action WaitSignal
+deadlock on

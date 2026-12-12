@@ -1,0 +1,11 @@
+# model-check-design freeze: spec=OptimisticLock.tla config=OptimisticLock.cfg at 2026-12-12T18:24Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 421a071095399fe935890e73ec90df1b820e093db95ab7a5179c82f52fc2fb28 NoLostUpdate
+inv acb7fd4ff2a36c9d5e13bc15d168efa91b3f81d1121f5830cc142ff11b6b37e2 VersionMonotonic
+const Actors {a1, a2}
+action CasPersist
+action Done
+action GiveUpAfterConflict
+action LoadAndTouch
+action RetryAfterConflict
+deadlock on

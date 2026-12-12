@@ -1,0 +1,14 @@
+# model-check-design freeze: spec=JobQueueLease.tla config=JobQueueLease.cfg at 2026-12-12T18:26Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 2e09bf92a78478c99b6164596503b9c13520ca4fa5774301dbef24dd70351d8a BatchCountAtMostOne
+inv 6d8b23e7a87b546c3af4a4d782eb0d348116717d3900c322f8b1954dfcc20a00 BatchMatchesTerminal
+inv a5427122533c2b3131a2754435d1951fb55188f33109b5bf8c2668017282280c SingleActiveOwner
+inv 5a246ff3a3118c5f840a7e07f56c136c5a3ff7e94d8fbf3f00380e597352d4e1 AttemptsBounded
+const Workers {w1, w2}
+const MaxRetries 2
+action Claim
+action Complete
+action Done
+action Fail
+action LeaseExpire
+deadlock on

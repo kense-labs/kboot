@@ -24,10 +24,27 @@ Built on K's compile-time `@Decorator` reflection, `const for` specialization, m
 ## Quick Start
 
 ```bash
-# Lock & audit entire 12-package workspace
-k lock
-k audit
+# Lock, audit, run all 13 K test suites (incl. full-stack E2E), C FFI ASan/UBSan harness, and build CLI
+make all
 
-# Run all 12 package test suites (locked)
-make test
+# Run native -O3 --lto --cpu=native microbenchmarks
+make bench
+
+# Run TLA+/TLC formal verification across all 4 concurrency & consistency specs
+make verify
+
+# Use the compiled Artisan-style CLI
+./build/kboot doctor
+./build/kboot make:aggregate billing Invoice
+./build/kboot make:job billing charge_card
+./build/kboot make:workflow payout_saga
 ```
+
+## Formal Verification (`specs/tla/`)
+
+All core state machines and concurrency protocols are formally modeled in TLA+ (anchored to exact source lines) and exhaustively model-checked with TLC 2.19 (fail-closed, 100% action coverage, deadlock check enabled, able-to-fail mutant verified per invariant):
+
+- [`specs/tla/JobQueueLease.tla`](specs/tla/JobQueueLease.tla) — Lease-fenced worker claims, crash/lease expiry reclaim, stale worker rejection, batch counter exactness.
+- [`specs/tla/WorkflowSignal.tla`](specs/tla/WorkflowSignal.tla) — Atomic `BEGIN IMMEDIATE` signal delivery vs. wait (zero lost wakeups), single consumption, Saga compensation preservation, terminal immutability.
+- [`specs/tla/OutboxRelay.tla`](specs/tla/OutboxRelay.tla) — Transactional UoW rollback/commit atomicity, multi-relay lease fencing, no phantom or double-published events.
+- [`specs/tla/OptimisticLock.tla`](specs/tla/OptimisticLock.tla) — Aggregate CAS optimistic concurrency (`WHERE id = ? AND version = loaded_version`), zero lost updates.
