@@ -118,7 +118,8 @@ fn handle_ready(db: const kboot_orm::Db&, resp: kboot_http::Response&) {
 
 // Run blocking accept loop with periodic tick hook (for background timers/routines/queues)
 // and graceful cancellation via OS signals (SIGINT / SIGTERM).
-fn serve_forever<OnRequest, OnTick>(app: const AppSettings&, tick_interval_ms: i32) -> i32 {
+// Callback signature: `{ is_tick, req, resp, now => ... }`.
+fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 {
     install_cancel_handlers();
     let listener = net::listen_tcp(app.host[..], app.port);
     if listener <= 0 { return 1; }
@@ -133,19 +134,22 @@ fn serve_forever<OnRequest, OnTick>(app: const AppSettings&, tick_interval_ms: i
 
     var last_tick = kboot_ddd::now_ms();
     let accept_timeout: i32 = if tick_interval_ms > 0 && tick_interval_ms < 500 { tick_interval_ms } else { 250 };
+    var dummy_req = kboot_http::Request { .. };
+    var dummy_resp = kboot_http::Response { .. };
 
     while !is_cancelled() {
         let peer = net::accept(listener, accept_timeout);
         if peer > 0 {
+            let req_now = kboot_ddd::now_ms();
             kboot_http::serve_one(peer, scfg) { req, resp =>
-                OnRequest(req, resp);
+                OnStep(false, req, resp, req_now);
             }
             net::close(peer);
         }
         let now = kboot_ddd::now_ms();
         if tick_interval_ms > 0 && now - last_tick >= tick_interval_ms {
             last_tick = now;
-            OnTick(now);
+            OnStep(true, dummy_req, dummy_resp, now);
         }
     }
     return 0;
