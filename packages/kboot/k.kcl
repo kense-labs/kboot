@@ -1,0 +1,24 @@
+package {
+    name = "kboot"
+    version = "0.1.0"
+    license = "MIT"
+    description = "Umbrella KBoot full-stack DDD web framework for K (Laravel for Rust equivalent): Application::configure() orchestrating DDD, HTTP, ORM, Validation, Auth, Queues, Workflows, Realtime, Inertia, and CLI."
+    edition = "2026"
+}
+toolchain { version = ">=0.4.0" }
+dependencies {
+    kboot_ddd = { path = "../kboot-ddd" }
+    kboot_config = { path = "../kboot-config" }
+    kboot_auth = { path = "../kboot-auth" }
+    kboot_validation = { path = "../kboot-validation" }
+    kboot_http = { path = "../kboot-http" }
+    kboot_orm = { path = "../kboot-orm" }
+    kboot_realtime = { path = "../kboot-realtime" }
+    kboot_queue = { path = "../kboot-queue" }
+    kboot_workflow = { path = "../kboot-workflow" }
+    kboot_inertia = { path = "../kboot-inertia" }
+    kboot_cli = { path = "../kboot-cli" }
+}
+dev_dependencies {}
+build { entry = "kboot.k" output = "build" }
+test { directory = "tests" }

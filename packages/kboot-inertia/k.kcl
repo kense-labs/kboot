@@ -1,0 +1,15 @@
+package {
+    name = "kboot_inertia"
+    version = "0.1.0"
+    license = "MIT"
+    description = "Full Inertia.js server protocol for KBoot: X-Inertia JSON pages, asset version 409 conflict reload, partial prop reloads, shared props, and HTML SPA shell rendering."
+    edition = "2026"
+}
+toolchain { version = ">=0.4.0" }
+dependencies {
+    kboot_ddd = { path = "../kboot-ddd" }
+    kboot_http = { path = "../kboot-http" }
+}
+dev_dependencies {}
+build { entry = "kboot_inertia.k" output = "build" }
+test { directory = "tests" }

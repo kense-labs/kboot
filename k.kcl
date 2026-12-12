@@ -1,0 +1,16 @@
+workspace {
+    members = [
+        "packages/kboot-ddd",
+        "packages/kboot-config",
+        "packages/kboot-auth",
+        "packages/kboot-validation",
+        "packages/kboot-http",
+        "packages/kboot-orm",
+        "packages/kboot-realtime",
+        "packages/kboot-queue",
+        "packages/kboot-workflow",
+        "packages/kboot-inertia",
+        "packages/kboot-cli",
+        "packages/kboot",
+    ]
+}
