@@ -75,6 +75,66 @@ fn new_id_str(prefix: const u8[:], out: u8[>..]&) {
     uuid_v4(out);
 }
 
+// Fast CSPRNG-seeded 128-bit hex trace ID generator for hot-path request tracing.
+// Seeds once from OS CSPRNG (`random_bytes`), then advances via splitmix64 without
+// per-request kernel getentropy() syscalls. Security tokens/UUIDs still use `uuid_v4`.
+var fast_rng_s0: u64 = 0;
+var fast_rng_s1: u64 = 0;
+var fast_rng_ready: bool = false;
+
+fn fast_rng_seed() {
+    var raw: u8[16] = [0; 16];
+    let _ = random_bytes(raw[..]);
+    var a: u64 = 0;
+    var b: u64 = 0;
+    for i in 8 {
+        a = (a << 8) | raw[i];
+        b = (b << 8) | raw[8 + i];
+    }
+    fast_rng_s0 = a ^ (clock_ns() as! u64) ^ 0x9e3779b97f4a7c15;
+    fast_rng_s1 = b ^ (time_ns() as! u64) ^ 0xbf58476d1ce4e5b9;
+    if fast_rng_s0 == 0 { fast_rng_s0 = 0x243f6a8885a308d3; }
+    if fast_rng_s1 == 0 { fast_rng_s1 = 0x13198a2e03707344; }
+    fast_rng_ready = true;
+}
+
+fn fast_rng_next() -> u64 {
+    if !fast_rng_ready { fast_rng_seed(); }
+    fast_rng_s0 = fast_rng_s0 + 0x9e3779b97f4a7c15;
+    var z = fast_rng_s0 ^ fast_rng_s1;
+    fast_rng_s1 = rotl(fast_rng_s1, 27) ^ fast_rng_s0;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111eb;
+    return z ^ (z >> 31);
+}
+
+fn fast_trace_id(prefix: const u8[:], out: u8[>..]&) {
+    if prefix.len > 0 {
+        out.append(prefix);
+        out.push('_');
+    }
+    let v = fast_rng_next();
+    let hex = "0123456789abcdef";
+    var sh: u64 = 60;
+    for _ in 16 {
+        out.push(hex[((v >> sh) & 0x0F) as i64]);
+        if sh >= 4 { sh -= 4; }
+    }
+}
+
+// Zero-allocation trace ID directly into a fixed u8[..63] value (for HTTP hot path).
+fn fast_trace_id_trc() -> u8[..63] {
+    let v = fast_rng_next();
+    let hex = "0123456789abcdef";
+    var buf: u8[20] = ['t', 'r', 'c', '_', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    var sh: u64 = 60;
+    for i in 16 {
+        buf[4 + i] = hex[((v >> sh) & 0x0F) as i64];
+        if sh >= 4 { sh -= 4; }
+    }
+    return buf[..];
+}
+
 // ---------------------------------------------------------------------------
 // Domain Errors (Mapped cleanly to HTTP & Problem Details)
 // ---------------------------------------------------------------------------
@@ -168,6 +228,15 @@ fn err_concurrency(msg: const u8[:]) -> DomainError {
     return DomainError {
         kind: ErrorKind.Concurrency,
         code: "optimistic_lock_conflict",
+        message: clip(msg, 255),
+        field: "",
+    };
+}
+
+fn err_rate_limited(msg: const u8[:]) -> DomainError {
+    return DomainError {
+        kind: ErrorKind.RateLimited,
+        code: "rate_limited",
         message: clip(msg, 255),
         field: "",
     };
@@ -305,11 +374,29 @@ fn money_new(amount_minor: i64, currency: const u8[:]) -> Money, bool {
     return Money { amount_minor: amount_minor, currency: currency }, true;
 }
 
+let I64_MAX_VAL: i64 = 9223372036854775807;
+let I64_MIN_VAL: i64 = -9223372036854775807 - 1;
+
 fn money_add(a: const Money&, b: const Money&) -> Money, DomainError {
     if a.currency[..] != b.currency[..] {
         return Money { .. }, err_invariant("currency_mismatch", "cannot add money with different currencies");
     }
+    if (b.amount_minor > 0 && a.amount_minor > I64_MAX_VAL - b.amount_minor) ||
+       (b.amount_minor < 0 && a.amount_minor < I64_MIN_VAL - b.amount_minor) {
+        return Money { .. }, err_invariant("money_overflow", "money addition overflowed i64 minor units");
+    }
     return Money { amount_minor: a.amount_minor + b.amount_minor, currency: a.currency }, ok_err();
+}
+
+fn money_sub(a: const Money&, b: const Money&) -> Money, DomainError {
+    if a.currency[..] != b.currency[..] {
+        return Money { .. }, err_invariant("currency_mismatch", "cannot subtract money with different currencies");
+    }
+    if (b.amount_minor < 0 && a.amount_minor > I64_MAX_VAL + b.amount_minor) ||
+       (b.amount_minor > 0 && a.amount_minor < I64_MIN_VAL + b.amount_minor) {
+        return Money { .. }, err_invariant("money_overflow", "money subtraction overflowed i64 minor units");
+    }
+    return Money { amount_minor: a.amount_minor - b.amount_minor, currency: a.currency }, ok_err();
 }
 
 @ValueObject("TenantScope")
@@ -377,6 +464,11 @@ fn aggregate_check_optimistic(meta: const AggregateMeta&, persisted_version: i64
         return err_concurrency("aggregate was modified concurrently");
     }
     return ok_err();
+}
+
+// Advance loaded_version after a successful CAS persistence write.
+fn aggregate_mark_persisted(meta: AggregateMeta&) {
+    meta.loaded_version = meta.version;
 }
 
 fn aggregate_is_deleted(meta: const AggregateMeta&) -> bool {
@@ -599,4 +691,17 @@ fn uow_rollback(u: UnitOfWork&) {
     u.outbox_arena.clear();
     u.dirty_count = 0;
     u.state = UowState.RolledBack;
+}
+
+// Dispatch staged domain events in order to an in-process listener block after commit.
+// Callback signature: `{ record, payload_json => ... }`.
+fn uow_dispatch_events<Listener>(u: const UnitOfWork&) -> i64 {
+    let committed = match u.state { Committed => true, _ => false };
+    if !committed { return 0; }
+    for i in u.outbox_records.len {
+        let rec = u.outbox_records[i];
+        let payload = uow_outbox_payload(u, i);
+        Listener(rec, payload);
+    }
+    return u.outbox_records.len;
 }

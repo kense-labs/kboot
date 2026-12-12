@@ -8,6 +8,7 @@ import std;
 import json;
 import kboot_ddd;
 import kboot_http;
+import kboot_validation;
 
 struct PropEntry {
     key: u8[..63] = "",
@@ -58,6 +59,24 @@ fn page_prop_int(p: InertiaPage&, key: const u8[:], val: i64) {
     page_prop_raw(p, key, encoded[..]);
 }
 
+fn page_prop_bool(p: InertiaPage&, key: const u8[:], val: bool) {
+    page_prop_raw(p, key, if val { "true" } else { "false" });
+}
+
+// Attach a kboot_validation::ValidationBag as Inertia's standard `errors` prop object.
+fn page_with_validation_errors(p: InertiaPage&, bag: const kboot_validation::ValidationBag&) {
+    var obj: u8[>..] = [];
+    obj.push('{');
+    for i in bag.errors.len {
+        if i > 0 { obj.push(','); }
+        let e = bag.errors[i];
+        json::format_key(obj, e.field[..]);
+        json::format_string(obj, e.message[..]);
+    }
+    obj.push('}');
+    page_prop_raw(p, "errors", obj[..]);
+}
+
 fn in_partial_list(csv: const u8[:], key: const u8[:]) -> bool {
     var pos: i64 = 0;
     while pos <= csv.len {
@@ -81,15 +100,22 @@ fn html_escape_attr(src: const u8[:], out: u8[>..]&) {
     }
 }
 
-fn render_page_json(p: const InertiaPage&, partial_only: const u8[:], out: u8[>..]&) {
+fn render_page_json_filtered(p: const InertiaPage&, partial_only: const u8[:],
+                             partial_except: const u8[:], out: u8[>..]&) {
     out.append("{\"component\":");
     json::format_string(out, p.component[..]);
     out.append(",\"props\":{");
     var first = true;
     for i in p.props.len {
         let pr = p.props[i];
-        if partial_only.len > 0 && !in_partial_list(partial_only, pr.key[..]) && pr.key[..] != "errors" {
-            continue;
+        let is_errors = pr.key[..] == "errors";
+        if !is_errors {
+            if partial_only.len > 0 && !in_partial_list(partial_only, pr.key[..]) {
+                continue;
+            }
+            if partial_except.len > 0 && in_partial_list(partial_except, pr.key[..]) {
+                continue;
+            }
         }
         if !first { out.push(','); }
         first = false;
@@ -103,9 +129,13 @@ fn render_page_json(p: const InertiaPage&, partial_only: const u8[:], out: u8[>.
     out.push('}');
 }
 
-// Respond to an HTTP request using the Inertia.js protocol:
+fn render_page_json(p: const InertiaPage&, partial_only: const u8[:], out: u8[>..]&) {
+    render_page_json_filtered(p, partial_only, "", out);
+}
+
+// Respond to an HTTP request using the Inertia.js v2 protocol:
 // - If `X-Inertia: true` and `GET` with mismatched `X-Inertia-Version` -> 409 + `X-Inertia-Location`
-// - If `X-Inertia: true` -> 200 JSON page object (respecting partial reloads) + `X-Inertia: true` + `Vary: X-Inertia`
+// - If `X-Inertia: true` -> 200 JSON page object (respecting Partial-Data & Partial-Except) + `X-Inertia: true` + `Vary: X-Inertia`
 // - Otherwise -> 200 HTML shell `<div id="app" data-page="..."></div>`
 fn render(req: const kboot_http::Request&, resp: kboot_http::Response&, p: const InertiaPage&) {
     let is_inertia = kboot_http::eq_fold(kboot_http::req_header(req, "X-Inertia"), "true");
@@ -119,13 +149,11 @@ fn render(req: const kboot_http::Request&, resp: kboot_http::Response&, p: const
             return;
         }
         let partial_comp = trim(kboot_http::req_header(req, "X-Inertia-Partial-Component"));
-        let partial_data = if partial_comp == p.component[..] {
-            trim(kboot_http::req_header(req, "X-Inertia-Partial-Data"))
-        } else {
-            ""
-        };
+        let partial_match = partial_comp == p.component[..];
+        let partial_data = if partial_match { trim(kboot_http::req_header(req, "X-Inertia-Partial-Data")) } else { "" };
+        let partial_except = if partial_match { trim(kboot_http::req_header(req, "X-Inertia-Partial-Except")) } else { "" };
         var payload: u8[>..] = [];
-        render_page_json(p, partial_data, payload);
+        render_page_json_filtered(p, partial_data, partial_except, payload);
         kboot_http::resp_set_header(resp, "X-Inertia", "true");
         kboot_http::resp_json(resp, 200, payload[..]);
         return;

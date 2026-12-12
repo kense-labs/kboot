@@ -106,43 +106,149 @@ fn in_csv(val: const u8[:], csv: const u8[:]) -> bool {
     return false;
 }
 
-// Guard URLs against SSRF: allows only http:// or https:// with public non-loopback/non-RFC1918 hosts.
+fn ascii_lower_byte(c: u8) -> u8 {
+    return if c >= 'A' && c <= 'Z' { c + 32 } else { c };
+}
+
+fn starts_with_fold(s: const u8[:], prefix_lower: const u8[:]) -> bool {
+    if s.len < prefix_lower.len { return false; }
+    for i in prefix_lower.len {
+        if ascii_lower_byte(s[i]) != prefix_lower[i] { return false; }
+    }
+    return true;
+}
+
+fn parse_ipv4_octets(host: const u8[:], octs: i64[4]&) -> bool {
+    var pos: i64 = 0;
+    var count: i64 = 0;
+    while count < 4 {
+        if pos >= host.len { return false; }
+        let dot = find(host[pos..], ".");
+        let end = if dot < 0 { host.len } else { pos + dot };
+        if count < 3 && dot < 0 { return false; }
+        if count == 3 && dot >= 0 { return false; }
+        let seg = host[pos..end];
+        if seg.len == 0 || seg.len > 4 { return false; }
+        // Reject octal-prefixed IPv4 segments (e.g. 0177.0.0.1)
+        if seg.len > 1 && seg[0] == '0' { return false; }
+        var val: i64 = 0;
+        for c in seg {
+            if c < '0' || c > '9' { return false; }
+            val = val * 10 + (c - '0');
+        }
+        if val < 0 || val > 255 { return false; }
+        octs[count] = val;
+        count += 1;
+        pos = end + 1;
+    }
+    return true;
+}
+
+fn looks_like_obfuscated_ip(host: const u8[:]) -> bool {
+    // Reject purely numeric or hex-prefixed hostnames (e.g. 2130706433, 0x7f000001, 0177.0.0.1)
+    if starts_with(host, "0x") { return true; }
+    var all_num_or_dot = true;
+    var has_leading_zero = false;
+    var at_seg_start = true;
+    for i in host.len {
+        let c = host[i];
+        if c == '.' {
+            at_seg_start = true;
+            continue;
+        }
+        if at_seg_start && c == '0' && i + 1 < host.len && host[i + 1] != '.' {
+            has_leading_zero = true;
+        }
+        at_seg_start = false;
+        let is_hex_or_digit = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || c == 'x';
+        if !is_hex_or_digit {
+            all_num_or_dot = false;
+            break;
+        }
+    }
+    if all_num_or_dot && has_leading_zero { return true; }
+    // Pure integer IPv4 (no dots, all digits)
+    var all_digits = true;
+    for c in host {
+        if c < '0' || c > '9' { all_digits = false; break; }
+    }
+    return all_digits;
+}
+
+// Hardened SSRF URL guard: allows only http(s):// with public DNS/IPv4 hosts.
+// Rejects case-mixed schemes/hosts, userinfo (@), ?/# authority confusion, trailing dots,
+// IPv6 brackets, octal/hex/decimal IP obfuscations, loopback, link-local, CGNAT, RFC1918,
+// benchmark (198.18.0.0/15), and multicast/reserved (>=224.0.0.0).
 fn is_safe_public_url(raw: const u8[:]) -> bool {
     let s = trim(raw);
-    let rest = if starts_with(s, "https://") { s[8..] }
-               else if starts_with(s, "http://") { s[7..] }
+    let rest = if starts_with_fold(s, "https://") { s[8..] }
+               else if starts_with_fold(s, "http://") { s[7..] }
                else { return false; };
 
     if rest.len == 0 { return false; }
-    let slash = find(rest, "/");
-    var authority = if slash < 0 { rest } else { rest[..slash] };
-    // Reject userinfo (`user:pass@host`)
-    if find(authority, "@") >= 0 { return false; }
-    // Strip port
-    let colon = find(authority, ":");
-    var host = if colon < 0 { authority } else { authority[..colon] };
-    if host.len == 0 { return false; }
+    // Authority ends at the earliest of '/', '?', '#'
+    var auth_end: i64 = rest.len;
+    for i in rest.len {
+        let c = rest[i];
+        if c == '/' || c == '?' || c == '#' { auth_end = i; break; }
+        if c <= 32 || c >= 127 { return false; }
+    }
+    let authority = rest[..auth_end];
+    if authority.len == 0 || find(authority, "@") >= 0 { return false; }
 
-    // Reject IPv6 brackets, localhost, .local, .internal, loopback & RFC1918 IPv4 prefixes
-    if starts_with(host, "[") { return false; }
-    if host == "localhost" || ends_with(host, ".localhost") ||
-       ends_with(host, ".local") || ends_with(host, ".internal") {
-        return false;
+    // Reject IPv6 brackets and extract host before optional :port
+    if authority[0] == '[' { return false; }
+    let colon = find(authority, ":");
+    let raw_host = if colon < 0 { authority } else { authority[..colon] };
+    if raw_host.len == 0 || raw_host.len > 253 { return false; }
+    if colon >= 0 {
+        let port_s = authority[colon + 1..];
+        let pv, okp = parse_int(port_s, 10);
+        if !okp || pv < 1 || pv > 65535 { return false; }
     }
-    if starts_with(host, "127.") || starts_with(host, "10.") ||
-       starts_with(host, "169.254.") || starts_with(host, "0.") ||
-       starts_with(host, "192.168.") {
-        return false;
-    }
-    // 172.16.0.0/12
-    if starts_with(host, "172.") {
-        let dot2 = find(host[4..], ".");
-        if dot2 > 0 {
-            let oct2, ok = parse_int(host[4..4 + dot2], 10);
-            if ok && oct2 >= 16 && oct2 <= 31 { return false; }
+
+    // Fast path: check if raw_host is already valid lowercase ASCII with no trailing dot
+    var needs_norm = raw_host[raw_host.len - 1] == '.';
+    for c in raw_host {
+        if c >= 'A' && c <= 'Z' {
+            needs_norm = true;
+        } else {
+            let valid_ch = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.';
+            if !valid_ch { return false; }
         }
     }
-    return find(host, ".") > 0;
+    if raw_host[0] == '.' { return false; }
+
+    var hbuf: u8[254] = [0; 254];
+    var hlen = raw_host.len;
+    if needs_norm {
+        for i in hlen { hbuf[i] = ascii_lower_byte(raw_host[i]); }
+        while hlen > 0 && hbuf[hlen - 1] == '.' { hlen -= 1; }
+        if hlen == 0 || hbuf[0] == '.' { return false; }
+    }
+    let host = if needs_norm { hbuf[..hlen] } else { raw_host };
+
+    if host == "localhost" || ends_with(host, ".localhost") ||
+       ends_with(host, ".local") || ends_with(host, ".internal") ||
+       ends_with(host, ".home.arpa") {
+        return false;
+    }
+    if looks_like_obfuscated_ip(host) { return false; }
+
+    var octs: i64[4] = [0; 4];
+    if parse_ipv4_octets(host, octs) {
+        let a = octs[0];
+        let b = octs[1];
+        if a == 0 || a == 10 || a == 127 || a >= 224 { return false; }
+        if a == 100 && b >= 64 && b <= 127 { return false; } // RFC 6598 CGNAT
+        if a == 169 && b == 254 { return false; }            // Link-local / cloud metadata
+        if a == 172 && b >= 16 && b <= 31 { return false; }  // RFC 1918
+        if a == 192 && b == 168 { return false; }            // RFC 1918
+        if a == 198 && (b == 18 || b == 19) { return false; }// Benchmark
+        return true;
+    }
+
+    return find(host, ".") > 0 && find(host, "..") < 0;
 }
 
 // ---------------------------------------------------------------------------

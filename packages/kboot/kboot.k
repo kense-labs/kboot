@@ -33,13 +33,16 @@ import kboot_cli;
 
 struct AppSettings {
     name: u8[..63] = "KBoot App",
-    version: u8[..31] = "0.1.0",
+    version: u8[..31] = "0.2.0",
     host: u8[..63] = "0.0.0.0",
     port: i32 = 8000,
     db_path: u8[..255] = ":memory:",
     cors_origins: u8[..255] = "*",
     jwt_secret: u8[..127] = "",
     max_body_bytes: i64 = 52428800,
+    keepalive_enabled: bool = true,
+    keepalive_max_requests: i32 = 1000,
+    keepalive_timeout_ms: i32 = 5000,
     started_at_ms: i64 = 0,
 }
 
@@ -77,8 +80,20 @@ fn server_config(app: const AppSettings&) -> kboot_http::ServerConfig {
         port: app.port,
         max_body_bytes: app.max_body_bytes,
         cors_origins: app.cors_origins,
+        keepalive_enabled: app.keepalive_enabled,
+        keepalive_max_requests: app.keepalive_max_requests,
+        keepalive_timeout_ms: app.keepalive_timeout_ms,
         ..
     };
+}
+
+// Run one maintenance sweep: reclaim expired job leases, expired outbox leases,
+// and wake durable sleeping workflows. Returns total items recovered/woken.
+fn maintenance_tick(db: const kboot_orm::Db&, queue: const u8[:], now_ms: i64) -> i64 {
+    let q_rec, _ = kboot_queue::reclaim_expired_leases(db, queue, now_ms);
+    let ob_rec, _ = kboot_orm::outbox_reclaim_expired(db, now_ms);
+    let wf_woke = kboot_workflow::wf_wake_due_sleepers(db, now_ms);
+    return q_rec + ob_rec + wf_woke;
 }
 
 // Initialize all KBoot core persistence tables (migrations, DDD outbox, queues, workflows).
@@ -116,9 +131,10 @@ fn handle_ready(db: const kboot_orm::Db&, resp: kboot_http::Response&) {
     kboot_http::resp_json(resp, 200, "{\"status\":\"ok\",\"database\":\"ok\"}");
 }
 
-// Run blocking accept loop with periodic tick hook (for background timers/routines/queues)
-// and graceful cancellation via OS signals (SIGINT / SIGTERM).
+// Run multiplexed non-blocking HTTP/1.1 Keep-Alive reactor (up to 64 concurrent keep-alive
+// connections without head-of-line blocking), periodic tick hook, and OS signal cancellation.
 // Callback signature: `{ is_tick, req, resp, now => ... }`.
+// Important: call a helper function inside `OnStep` rather than using `return;` directly.
 fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 {
     install_cancel_handlers();
     let listener = net::listen_tcp(app.host[..], app.port);
@@ -129,28 +145,158 @@ fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 
     let logger = kboot_config::Logger { component: app.name, min_level: kboot_config::LOG_INFO, json_format: false };
     let actual_port = net::local_port(listener);
     var msg: u8[>..] = [];
-    format(msg, "listening on http://", app.host[..], ":", actual_port, " (framework=kboot)");
+    format(msg, "listening on http://", app.host[..], ":", actual_port, " (framework=kboot, keepalive=", scfg.keepalive_enabled, ")");
     kboot_config::log_emit(logger, kboot_config::LOG_INFO, msg[..], "");
 
     var last_tick = kboot_ddd::now_ms();
-    let accept_timeout: i32 = if tick_interval_ms > 0 && tick_interval_ms < 500 { tick_interval_ms } else { 250 };
-    var dummy_req = kboot_http::Request { .. };
-    var dummy_resp = kboot_http::Response { .. };
+    let accept_timeout: i32 = if tick_interval_ms > 0 && tick_interval_ms < 250 { tick_interval_ms } else { 250 };
+    var req = kboot_http::Request { .. };
+    var resp = kboot_http::Response { .. };
+    var read_buf: u8[>..] = [];
+    var wire_buf: u8[>..] = [];
+
+    // Pool of up to 64 active Keep-Alive connections (no HoL blocking across concurrent clients)
+    var peers: i64[64] = [-1; 64];
+    var peer_served: i32[64] = [0; 64];
+    var peer_active_ms: i64[64] = [0; 64];
+    var active_count: i64 = 0;
 
     while !is_cancelled() {
-        let peer = net::accept(listener, accept_timeout);
-        if peer > 0 {
-            let req_now = kboot_ddd::now_ms();
-            kboot_http::serve_one(peer, scfg) { req, resp =>
-                OnStep(false, req, resp, req_now);
+        // 1. Accept new connections (block up to accept_timeout when idle; 0ms non-blocking when busy)
+        let wait_ms: i32 = if active_count == 0 { accept_timeout } else { 0 };
+        var accepted = net::accept(listener, wait_ms);
+        while accepted > 0 {
+            let _ = net::set_timeout(accepted, scfg.read_timeout_ms, scfg.write_timeout_ms);
+            if active_count < 64 {
+                var placed = false;
+                for i in 64 {
+                    if peers[i] <= 0 {
+                        peers[i] = accepted;
+                        peer_served[i] = 0;
+                        peer_active_ms[i] = kboot_ddd::now_ms();
+                        active_count += 1;
+                        placed = true;
+                        break;
+                    }
+                }
+                if !placed { net::close(accepted); }
+            } else {
+                // Pool full: serve one request immediately and close gracefully
+                var tmp_s: i32 = 0;
+                read_buf.clear();
+                let _ = kboot_http::serve_step(accepted, scfg, read_buf, wire_buf, req, resp, tmp_s) { rq, rs =>
+                    let req_now = kboot_ddd::now_ms();
+                    OnStep(false, rq, rs, req_now);
+                };
+                net::close(accepted);
             }
-            net::close(peer);
+            accepted = net::accept(listener, 0);
         }
+
+        // 2. Poll and serve ready active connections (burst up to 32 pipelined/sequential requests per turn)
+        var did_work = false;
+        let sweep_now = kboot_ddd::now_ms();
+        for i in 64 {
+            let p = peers[i];
+            if p <= 0 { continue; }
+            let rdy = net::poll_read(p, 0);
+            if rdy > 0 {
+                did_work = true;
+                var burst: i32 = 0;
+                var alive = true;
+                while alive && burst < 32 {
+                    if burst > 0 && read_buf.len == 0 && net::poll_read(p, 0) <= 0 { break; }
+                    var sv = peer_served[i];
+                    let keep = kboot_http::serve_step(p, scfg, read_buf, wire_buf, req, resp, sv) { rq, rs =>
+                        let req_now = kboot_ddd::now_ms();
+                        OnStep(false, rq, rs, req_now);
+                    };
+                    peer_served[i] = sv;
+                    burst += 1;
+                    if keep <= 0 {
+                        alive = false;
+                        read_buf.clear();
+                    }
+                }
+                if !alive {
+                    net::close(p);
+                    peers[i] = -1;
+                    peer_served[i] = 0;
+                    active_count -= 1;
+                } else {
+                    peer_active_ms[i] = kboot_ddd::now_ms();
+                    if read_buf.len > 0 {
+                        // Drain any remaining pipelined bytes already in read_buf before switching peer
+                        while read_buf.len > 0 && alive {
+                            var sv2 = peer_served[i];
+                            let keep2 = kboot_http::serve_step(p, scfg, read_buf, wire_buf, req, resp, sv2) { rq, rs =>
+                                let req_now = kboot_ddd::now_ms();
+                                OnStep(false, rq, rs, req_now);
+                            };
+                            peer_served[i] = sv2;
+                            if keep2 <= 0 {
+                                alive = false;
+                                read_buf.clear();
+                            }
+                        }
+                        if !alive {
+                            net::close(p);
+                            peers[i] = -1;
+                            peer_served[i] = 0;
+                            active_count -= 1;
+                        }
+                    }
+                }
+            } else if rdy < 0 || (sweep_now - peer_active_ms[i] >= scfg.keepalive_timeout_ms) {
+                net::close(p);
+                peers[i] = -1;
+                peer_served[i] = 0;
+                active_count -= 1;
+            }
+        }
+
+        // 3. Yield briefly when all active keep-alive clients are idle:
+        //    - With 1 active client, wait directly on its socket (`poll_read(sole, 1)`) so the
+        //      next keep-alive request wakes in ~10us instead of sleeping 1ms on the listener!
+        //    - With >1 active clients, wait 1ms on listener to pick up new arrivals immediately.
+        if active_count > 0 && !did_work {
+            if active_count == 1 {
+                for i in 64 {
+                    if peers[i] > 0 {
+                        let _ = net::poll_read(peers[i], 1);
+                        break;
+                    }
+                }
+            } else {
+                let p_new = net::accept(listener, 1);
+                if p_new > 0 {
+                    let _ = net::set_timeout(p_new, scfg.read_timeout_ms, scfg.write_timeout_ms);
+                    var placed = false;
+                    for i in 64 {
+                        if peers[i] <= 0 {
+                            peers[i] = p_new;
+                            peer_served[i] = 0;
+                            peer_active_ms[i] = kboot_ddd::now_ms();
+                            active_count += 1;
+                            placed = true;
+                            break;
+                        }
+                    }
+                    if !placed { net::close(p_new); }
+                }
+            }
+        }
+
+        // 4. Periodic maintenance / automation tick (never blocked by idle keep-alive clients)
         let now = kboot_ddd::now_ms();
         if tick_interval_ms > 0 && now - last_tick >= tick_interval_ms {
             last_tick = now;
-            OnStep(true, dummy_req, dummy_resp, now);
+            OnStep(true, req, resp, now);
         }
+    }
+
+    for i in 64 {
+        if peers[i] > 0 { net::close(peers[i]); }
     }
     return 0;
 }

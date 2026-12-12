@@ -9,7 +9,7 @@ project	kboot_orm	packages/kboot-orm	0.1.0	70e4c4e4bb36221bf3cc969aba3af8faf1638
 project	kboot_realtime	packages/kboot-realtime	0.1.0	3391d3191fe2783c7ec83ebd892ce3a331479457095d3d20b17c0e6d7bcfc882
 project	kboot_queue	packages/kboot-queue	0.1.0	ad5a6ed541eba58d819918ede00f562fd9dec6b10edb2da6d2df11995b40c2f4
 project	kboot_workflow	packages/kboot-workflow	0.1.0	bf635a5cec606656aa4df7b9b1e4ae34e2f3b51be5401ea2ba4f5e957f45a9a8
-project	kboot_inertia	packages/kboot-inertia	0.1.0	ac2a6a83a05e1c8a5421a33c548fdea98879bd3065978025ab7ee0fb4cdca776
+project	kboot_inertia	packages/kboot-inertia	0.1.0	02b5053146c11cfe2ac9673d981c728dec8e24af1299eed38aada27cfda9913a
 project	kboot_cli	packages/kboot-cli	0.1.0	c0b1288904521f6ab19c574e82aae35da5fb3da7d86e77f766ef9a4f19d09d0c
 project	kboot	packages/kboot	0.1.0	3e035c44394c078298806d5b9eca855bb6c7c5b4687c656feec2bec2b4d31cf6
 edge	3	1	run	
@@ -25,6 +25,7 @@ edge	9	1	run
 edge	9	6	run	
 edge	10	1	run	
 edge	10	5	run	
+edge	10	4	run	
 edge	11	1	run	
 edge	11	2	run	
 edge	11	6	run	
@@ -39,4 +40,4 @@ edge	12	8	run
 edge	12	9	run	
 edge	12	10	run	
 edge	12	11	run	
-checksum	3028611e293d55815298f187c754684e48b7e5ea38e4864efb1f601dc20626da
+checksum	339d1119890345fb9c00d54ef622e955083eff787662dd60c566253106ad0482

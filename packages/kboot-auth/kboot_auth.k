@@ -77,6 +77,7 @@ struct Sha256 {
 }
 
 fn sha256_block(st: Sha256&, blk: const u8[:]) {
+    if blk.len < 64 { return; }
     var w: u32[64] = [0; 64];
     for i in 16 {
         let j = i * 4;
@@ -178,7 +179,13 @@ fn sha256_hex(data: const u8[:], out: u8[>..]&) {
 // HMAC-SHA256 & PBKDF2-HMAC-SHA256
 // ---------------------------------------------------------------------------
 
-fn hmac_sha256(key: const u8[:], msg: const u8[:]) -> u8[32] {
+// Precomputed HMAC-SHA256 key context (absorbs ipad/opad SHA-256 midstate once).
+struct HmacSha256Ctx {
+    inner_mid: Sha256 = Sha256 { .. },
+    outer_mid: Sha256 = Sha256 { .. },
+}
+
+fn hmac_sha256_init(key: const u8[:]) -> HmacSha256Ctx {
     var kblock: u8[64] = [0; 64];
     if key.len > 64 {
         let kh = sha256(key);
@@ -194,13 +201,24 @@ fn hmac_sha256(key: const u8[:], msg: const u8[:]) -> u8[32] {
     }
     var inner = Sha256 { .. };
     sha256_update(inner, ipad[..]);
+    var outer = Sha256 { .. };
+    sha256_update(outer, opad[..]);
+    return HmacSha256Ctx { inner_mid: inner, outer_mid: outer };
+}
+
+fn hmac_sha256_with_ctx(ctx: const HmacSha256Ctx&, msg: const u8[:]) -> u8[32] {
+    var inner = ctx.inner_mid;
     sha256_update(inner, msg);
     let inner_dig = sha256_final(inner);
 
-    var outer = Sha256 { .. };
-    sha256_update(outer, opad[..]);
+    var outer = ctx.outer_mid;
     sha256_update(outer, inner_dig[..]);
     return sha256_final(outer);
+}
+
+fn hmac_sha256(key: const u8[:], msg: const u8[:]) -> u8[32] {
+    let ctx = hmac_sha256_init(key);
+    return hmac_sha256_with_ctx(ctx, msg);
 }
 
 fn hmac_sha256_hex(key: const u8[:], msg: const u8[:], out: u8[>..]&) {
@@ -208,16 +226,17 @@ fn hmac_sha256_hex(key: const u8[:], msg: const u8[:], out: u8[>..]&) {
     hex_encode(d[..], out);
 }
 
-// PBKDF2-HMAC-SHA256 single 32-byte block (RFC 2898) for password hashing.
+// PBKDF2-HMAC-SHA256 single 32-byte block (RFC 2898) using precomputed HMAC midstates (2x fewer SHA-256 blocks).
 fn pbkdf2_sha256_block1(password: const u8[:], salt: const u8[:], iterations: i64) -> u8[32] {
+    let hctx = hmac_sha256_init(password);
     var salt_idx: u8[>..] = [];
     salt_idx.append(salt);
     salt_idx.push(0); salt_idx.push(0); salt_idx.push(0); salt_idx.push(1);
-    var u = hmac_sha256(password, salt_idx[..]);
+    var u = hmac_sha256_with_ctx(hctx, salt_idx[..]);
     var t = u;
     var iter: i64 = 1;
     while iter < iterations {
-        u = hmac_sha256(password, u[..]);
+        u = hmac_sha256_with_ctx(hctx, u[..]);
         for i in 32 { t[i] ^= u[i]; }
         iter += 1;
     }
@@ -297,17 +316,18 @@ fn pkce_verify(verifier: const u8[:], challenge: const u8[:]) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// HS256 JWT (Sign & Verify with exp/nbf check)
+// HS256 JWT (Sign & Verify with exp/nbf check + Fast-Path Standard Header)
 // ---------------------------------------------------------------------------
 
+// Base64URL({"alg":"HS256","typ":"JWT"})
+let JWT_HS256_STD_HDR = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
+
 fn jwt_sign_hs256(payload_json: const u8[:], secret: const u8[:], out: u8[>..]&) {
-    let hdr = "{\"alg\":\"HS256\",\"typ\":\"JWT\"}";
-    var signing_input: u8[>..] = [];
-    base64url_encode(hdr, signing_input);
-    signing_input.push('.');
-    base64url_encode(payload_json, signing_input);
-    let sig = hmac_sha256(secret, signing_input[..]);
-    out.append(signing_input[..]);
+    let start = out.len;
+    out.append(JWT_HS256_STD_HDR);
+    out.push('.');
+    base64url_encode(payload_json, out);
+    let sig = hmac_sha256(secret, out[start..]);
     out.push('.');
     base64url_encode(sig[..], out);
 }
@@ -319,7 +339,7 @@ fn jwt_verify_hs256(token: const u8[:], secret: const u8[:], now_sec: i64, paylo
     let d2 = find(rest, ".");
     if d2 <= 0 { return false; }
     let sig_b64 = rest[d2 + 1..];
-    if find(sig_b64, ".") >= 0 || sig_b64.len == 0 { return false; }
+    if sig_b64.len != 43 || find(sig_b64, ".") >= 0 { return false; }
 
     let hdr_b64 = token[..d1];
     let pay_b64 = rest[..d2];
@@ -331,26 +351,32 @@ fn jwt_verify_hs256(token: const u8[:], secret: const u8[:], now_sec: i64, paylo
     base64url_encode(expected_sig[..], expected_b64);
     if !ct_eq(expected_b64[..], sig_b64) { return false; }
 
-    // Check header alg == HS256
-    var hdr_json: u8[>..] = [];
-    if !base64url_decode(hdr_b64, hdr_json) { return false; }
-    var alg_ok = false;
-    var hr = json::reader(hdr_json[..]);
-    var scratch: u8[>..] = [];
-    json::each_member(hr) { key =>
-        if key == "alg" {
-            let v = json::read_string(hr, scratch);
-            if v == "HS256" { alg_ok = true; }
-        } else {
-            json::skip(hr);
+    // Fast path for standard HS256 header; full JSON parse fallback for custom headers (kid, etc.)
+    if hdr_b64 != JWT_HS256_STD_HDR {
+        var hdr_json: u8[>..] = [];
+        if !base64url_decode(hdr_b64, hdr_json) { return false; }
+        var alg_ok = false;
+        var hr = json::reader(hdr_json[..]);
+        var scratch: u8[>..] = [];
+        json::each_member(hr) { key =>
+            if key == "alg" {
+                let v = json::read_string(hr, scratch);
+                if v == "HS256" { alg_ok = true; }
+            } else {
+                json::skip(hr);
+            }
         }
+        if !json::finish(hr) || !alg_ok { return false; }
     }
-    if !json::finish(hr) || !alg_ok { return false; }
 
     // Decode payload and check exp/nbf if present
-    var pay_json: u8[>..] = [];
-    if !base64url_decode(pay_b64, pay_json) { return false; }
-    var pr = json::reader(pay_json[..]);
+    let pay_start = payload_out.len;
+    if !base64url_decode(pay_b64, payload_out) {
+        payload_out.resize(pay_start);
+        return false;
+    }
+    let pay_slice = payload_out[pay_start..];
+    var pr = json::reader(pay_slice);
     var exp_val: i64 = 0;
     var has_exp = false;
     var nbf_val: i64 = 0;
@@ -366,11 +392,37 @@ fn jwt_verify_hs256(token: const u8[:], secret: const u8[:], now_sec: i64, paylo
             json::skip(pr);
         }
     }
-    if !json::finish(pr) { return false; }
-    if has_exp && now_sec > 0 && now_sec >= exp_val { return false; }
-    if has_nbf && now_sec > 0 && now_sec < nbf_val { return false; }
+    if !json::finish(pr) ||
+       (has_exp && now_sec > 0 && now_sec >= exp_val) ||
+       (has_nbf && now_sec > 0 && now_sec < nbf_val) {
+        payload_out.resize(pay_start);
+        return false;
+    }
+    return true;
+}
 
-    payload_out.append(pay_json[..]);
+// HMAC-SHA256 signed cookies (`value.b64url_sig`), constant-time verified.
+fn cookie_sign(value: const u8[:], secret: const u8[:], out: u8[>..]&) {
+    out.append(value);
+    out.push('.');
+    let sig = hmac_sha256(secret, value);
+    base64url_encode(sig[..], out);
+}
+
+fn cookie_verify(signed_val: const u8[:], secret: const u8[:], val_out: u8[>..]&) -> bool {
+    // Find last '.' so value itself may contain dots
+    var dot: i64 = -1;
+    for i in signed_val.len {
+        if signed_val[i] == '.' { dot = i; }
+    }
+    if dot <= 0 || dot + 1 >= signed_val.len { return false; }
+    let val = signed_val[..dot];
+    let sig_b64 = signed_val[dot + 1..];
+    let expected = hmac_sha256(secret, val);
+    var exp_b64: u8[>..] = [];
+    base64url_encode(expected[..], exp_b64);
+    if !ct_eq(exp_b64[..], sig_b64) { return false; }
+    val_out.append(val);
     return true;
 }
 

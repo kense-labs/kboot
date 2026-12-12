@@ -9,6 +9,7 @@ toolchain { version = ">=0.4.0" }
 dependencies {
     kboot_ddd = { path = "../kboot-ddd" }
     kboot_http = { path = "../kboot-http" }
+    kboot_validation = { path = "../kboot-validation" }
 }
 dev_dependencies {}
 build { entry = "kboot_inertia.k" output = "build" }

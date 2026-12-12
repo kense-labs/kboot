@@ -1,7 +1,10 @@
 K ?= /Volumes/GXF-Q-8T/kense/kcl/build/k
+CLANG ?= clang
+JAVA_BIN ?= /opt/homebrew/opt/openjdk@21/bin
+TLA_SKILL ?= /Users/roylin/.gemini/config/plugins/dmoka-skills/skills/model-check-design
 PACKAGES := kboot-ddd kboot-config kboot-auth kboot-validation kboot-http kboot-orm kboot-realtime kboot-queue kboot-workflow kboot-inertia kboot-cli kboot
 
-.PHONY: lock audit check test all
+.PHONY: lock audit test test-c-asan build-cli bench verify all
 
 lock:
 	$(K) lock
@@ -15,4 +18,29 @@ test:
 		(cd packages/$$pkg && $(K) test --locked); \
 	done
 
-all: lock audit test
+test-c-asan:
+	@mkdir -p build
+	@printf '/* mock klang.h for C FFI ASan harness */\n' > build/klang.h
+	$(CLANG) -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Ibuild \
+		packages/kboot-orm/tests/test_sqlite_c_asan.c -lsqlite3 -o build/test_sqlite_c_asan
+	./build/test_sqlite_c_asan
+
+build-cli:
+	@mkdir -p build
+	cd packages/kboot-cli && $(K) build main.k -O3 --lto --cpu=native -o ../../build/kboot
+	./build/kboot doctor
+
+bench:
+	@mkdir -p packages/kboot/build
+	cd packages/kboot && $(K) build benchmarks/bench_kboot.k -O3 --lto --cpu=native -o build/bench_kboot
+	./packages/kboot/build/bench_kboot
+
+verify:
+	@set -e; export PATH="$(JAVA_BIN):$$PATH"; \
+	for spec in JobQueueLease WorkflowSignal OutboxRelay OptimisticLock; do \
+		echo "=== Formal Verify (TLA+ / TLC): $$spec ==="; \
+		bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/$$spec.tla" --repo .; \
+		bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/$$spec.tla" --config "specs/tla/$$spec.cfg"; \
+	done
+
+all: lock audit test test-c-asan build-cli
