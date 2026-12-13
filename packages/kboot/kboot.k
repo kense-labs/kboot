@@ -253,46 +253,26 @@ fn serve_worker_loop<OnStep>(app: const AppSettings&, listen_fd: i32, pool: u64,
     return 0;
 }
 
-// Run native kqueue (macOS/BSD) / epoll (Linux) HTTP/1.1 Keep-Alive reactor (TCP_NODELAY,
-// optional SO_REUSEPORT multi-process scaling, O(ready) syscalls, periodic tick hook & Ctrl-C cancellation).
+// Run Pure-K HTTP/1.1 Keep-Alive + Pipelining reactor (periodic tick hook & Ctrl-C cancellation).
 // Callback signature: `{ is_tick, req, resp, now => ... }`.
 // Important: call a helper function inside `OnStep` rather than using `return;` directly.
 fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 {
     install_cancel_handlers();
-    var reactor: u64 = 0;
-    var spawned: i32 = 0;
-    if app.workers <= 1 && app.port > 0 {
-        let scfg = server_config(app);
-        let logger = kboot_config::Logger { component: app.name, min_level: kboot_config::LOG_INFO, json_format: false };
-        var msg: u8[>..] = [];
-        format(msg, "listening on http://", app.host[..], ":", app.port, " (framework=kboot, reactor=kqueue/epoll, workers=1, keepalive=", scfg.keepalive_enabled, ")");
-        kboot_config::log_emit(logger, kboot_config::LOG_INFO, msg[..], "");
-    }
-    if app.workers > 1 {
-        let lfd = kboot_http::listen_open_raw(app.host[..], app.port, if app.reuse_port { 1 } else { 0 });
-        if lfd < 0 { return 1; }
-        spawned = kboot_http::fork_workers(app.workers);
-        if spawned < 0 { return 1; }
-        reactor = kboot_http::reactor_attach_raw(lfd, 1);
-    } else {
-        reactor = kboot_http::reactor_open_raw(app.host[..], app.port, if app.reuse_port { 1 } else { 0 });
-    }
+    let scfg = server_config(app);
+    let logger = kboot_config::Logger { component: app.name, min_level: kboot_config::LOG_INFO, json_format: false };
+    let reactor = kboot_http::reactor_open_raw(app.host[..], app.port, if app.reuse_port { 1 } else { 0 });
     if reactor == 0 { return 1; }
     defer kboot_http::reactor_close(reactor);
 
-    if (app.workers <= 1 && app.port == 0) || spawned > 0 {
-        let scfg = server_config(app);
-        let logger = kboot_config::Logger { component: app.name, min_level: kboot_config::LOG_INFO, json_format: false };
-        let actual_port = kboot_http::reactor_local_port(reactor);
-        var msg: u8[>..] = [];
-        format(msg, "listening on http://", app.host[..], ":", actual_port, " (framework=kboot, reactor=kqueue/epoll, workers=", app.workers, ", keepalive=", scfg.keepalive_enabled, ")");
-        kboot_config::log_emit(logger, kboot_config::LOG_INFO, msg[..], "");
-    }
+    let actual_port = kboot_http::reactor_local_port(reactor);
+    var msg: u8[>..] = [];
+    format(msg, "listening on http://", app.host[..], ":", actual_port,
+           " (framework=kboot, reactor=pure-k, workers=", app.workers, ", keepalive=", scfg.keepalive_enabled, ")");
+    kboot_config::log_emit(logger, kboot_config::LOG_INFO, msg[..], "");
 
     serve_reactor_loop(app, reactor, tick_interval_ms) { is_tick, req, resp, now =>
         OnStep(is_tick, req, resp, now);
     };
-    if spawned > 0 { kboot_http::stop_forked_workers(); }
     return 0;
 }
 

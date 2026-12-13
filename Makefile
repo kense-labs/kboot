@@ -5,7 +5,7 @@ TLA_SKILL ?= /Users/roylin/.gemini/config/plugins/dmoka-skills/skills/model-chec
 SUBMODULES := kboot-ddd kboot-config kboot-auth kboot-validation kboot-http kboot-orm kboot-realtime kboot-queue kboot-workflow kboot-inertia kboot-cli kboot-mesh
 PACKAGES := $(SUBMODULES) kboot
 
-.PHONY: lock audit test test-c-asan build-cli bench verify test-kpm-race test-dev-server all
+.PHONY: lock audit pure-k-check test build-cli bench verify test-kpm-race test-dev-server all
 
 lock:
 	@set -e; for pkg in $(SUBMODULES); do \
@@ -16,21 +16,19 @@ lock:
 audit:
 	$(K) audit
 
+pure-k-check:
+	@c_files="$$(find packages -name '*.c' -o -name '*.h' -o -name '*.cpp')"; \
+	if [ -n "$$c_files" ]; then \
+		echo "ERROR: non-pure-K C/C++ source found under packages/: $$c_files"; \
+		exit 1; \
+	fi; \
+	echo "Pure-K gate passed: 0 C/C++ source files under packages/"
+
 test:
 	@set -e; for pkg in $(PACKAGES); do \
 		echo "=== Testing $$pkg ==="; \
 		(cd packages/$$pkg && $(K) test --locked); \
 	done
-
-test-c-asan:
-	@mkdir -p build
-	@printf '/* mock klang.h for C FFI ASan harness */\n' > build/klang.h
-	$(CLANG) -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Ibuild \
-		packages/kboot-orm/tests/test_sqlite_c_asan.c -lsqlite3 -o build/test_sqlite_c_asan
-	./build/test_sqlite_c_asan
-	$(CLANG) -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Ibuild \
-		tests/test_native_kernels_asan.c -o build/test_native_kernels_asan
-	./build/test_native_kernels_asan
 
 build-cli:
 	@mkdir -p build
@@ -68,4 +66,4 @@ test-kpm-race:
 test-dev-server: build-cli
 	bash tests/kpm_cluster/test_kboot_dev_e2e.sh
 
-all: lock audit test test-c-asan build-cli
+all: pure-k-check lock audit test build-cli
