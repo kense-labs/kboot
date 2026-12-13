@@ -1,6 +1,6 @@
 KLOCK	1
 project	orders_api	.	0.4.0	e7156405c26e6c5945d809a89772735b469e9cb6b89c2da740400a0813c61eaa
-path	kboot	../../packages/kboot	0.4.0		fea0c1edc35ad9b08cd1adaeb2e0acc6cc724450c1a7b6c8cc1f015a6e2b209f	
+path	kboot	../../packages/kboot	0.4.0		709e02f4f933fbfa587c281a0acacff6a71a8de186578a999686baee2f991e58	
 path	kboot_ddd	../../packages/kboot-ddd	0.4.0		6d82939cda8ef932282e097c0ba823d37c579578c8eed2cd1e3f72c053800a98	
 path	kboot_config	../../packages/kboot-config	0.4.0		4ae9dca41adf0023cf4538ed208588d837fe17ecd1c495271aac533ecca0cc53	
 path	kboot_auth	../../packages/kboot-auth	0.4.0		dbd876bdb9a17e918d6340d10b05daaf5dfce256b148b1c56c70b5f9a5a5a36d	
@@ -50,4 +50,4 @@ edge	11	5	run
 edge	12	2	run	
 edge	12	3	run	
 edge	12	7	run	
-checksum	311e83fd1a81c743e27ae7890cd35047e8debbfb6acad895d97a53e23819f18c
+checksum	296ad664150682cb0a0da2fc19e6ba1d3c4353a228bd586cc60cc05ca71b906b

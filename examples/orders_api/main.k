@@ -1,64 +1,58 @@
 // Orders API — Idiomatic KBoot v0.4.0 Declarative Decorator Reference Service
-// Zero manual route tables, zero manual JSON glue, auto-migrated @Table models,
-// automatic OpenAPI 3.1.0 (/openapi.json), @Throttle, @RequireRole, @Job & @Scheduled.
+// One line `import kboot.prelude;` unlocks bare @Get/@Post/@Table/@Required/@Throttle/@OpenApi/@Job!
 
 import std;
 import kboot;
+import kboot.prelude;
 import kboot_ddd;
 import kboot_config;
 import kboot_auth;
-import kboot_validation;
 import kboot_http;
 import kboot_orm;
 import kboot_queue;
 
-@kboot_ddd::Aggregate("Order", "billing")
-@kboot_orm::Table("orders")
+@Aggregate("Order", "billing")
+@Table("orders")
 struct kboot_models::Order {
-    @kboot_orm::PrimaryKey
-    @kboot_orm::Column("id", "TEXT", false)
+    @PrimaryKey @Column("id", "TEXT", false)
     id: u8[..63] = "",
 
-    @kboot_orm::Indexed
-    @kboot_orm::Column("customer_email", "TEXT", false)
+    @Indexed @Column("customer_email", "TEXT", false)
     customer_email: u8[..127] = "",
 
-    @kboot_orm::Column("amount_cents", "INTEGER", false)
+    @Column("amount_cents", "INTEGER", false)
     amount_cents: i64 = 0,
 
-    @kboot_orm::Column("status", "TEXT", false)
+    @Column("status", "TEXT", false)
     status: u8[..31] = "created",
 }
 
 struct CreateOrderInput {
-    @kboot_validation::Required
-    @kboot_validation::Email
-    @kboot_validation::JsonName("customerEmail")
+    @Required @Email @JsonName("customerEmail")
     customer_email: u8[..127] = "",
 
-    @kboot_validation::Range(1, 100000000)
-    @kboot_validation::JsonName("amountCents")
+    @Range(1, 100000000) @JsonName("amountCents")
     amount_cents: i64 = 0,
 }
 
 struct OrderView {
     id: u8[..63] = "",
-    @kboot_validation::JsonName("customerEmail")
+    @JsonName("customerEmail")
     customer_email: u8[..127] = "",
-    @kboot_validation::JsonName("amountCents")
+    @JsonName("amountCents")
     amount_cents: i64 = 0,
     status: u8[..31] = "created",
 }
 
 struct AppCtx {
-    db: kboot_orm::Db,
+    db: Db,
     jwt_secret: u8[..127] = "dev-orders-secret",
 }
 
-@kboot_http::Get("/v1/orders")
-@kboot_http::CacheControl("private, max-age=5")
-@kboot_http::OpenApi("List paginated orders", "Orders")
-fn kboot_routes::list_orders(ctx: AppCtx&, req: kboot_http::Request&, resp: kboot_http::Response&) {
+@Get("/v1/orders")
+@CacheControl("private, max-age=5")
+@OpenApi("List paginated orders", "Orders")
+fn kboot_routes::list_orders(ctx: AppCtx&, req: Request&, resp: Response&) {
     let _ = req;
     var page_json: u8[>..] = [];
     let _, err = kboot_orm::paginate_model_json<kboot_models::Order>(ctx.db, "id", false, 1, 20, page_json);
@@ -66,9 +60,9 @@ fn kboot_routes::list_orders(ctx: AppCtx&, req: kboot_http::Request&, resp: kboo
     kboot_http::resp_json(resp, 200, page_json[..]);
 }
 
-@kboot_http::Get("/v1/orders/{id}")
-@kboot_http::OpenApi("Get order by ID", "Orders")
-fn kboot_routes::get_order(ctx: AppCtx&, req: kboot_http::Request&, resp: kboot_http::Response&) {
+@Get("/v1/orders/{id}")
+@OpenApi("Get order by ID", "Orders")
+fn kboot_routes::get_order(ctx: AppCtx&, req: Request&, resp: Response&) {
     let id = kboot_http::req_param(req, "id");
     var row: u8[>..] = [];
     let found, err = kboot_orm::find_by_id_json<kboot_models::Order>(ctx.db, id, row);
@@ -77,10 +71,10 @@ fn kboot_routes::get_order(ctx: AppCtx&, req: kboot_http::Request&, resp: kboot_
     kboot_http::resp_json(resp, 200, row[..]);
 }
 
-@kboot_http::Post("/v1/orders")
-@kboot_http::Throttle(60, 60000)
-@kboot_http::OpenApi("Create order", "Orders")
-fn kboot_routes::create_order(ctx: AppCtx&, req: kboot_http::Request&, resp: kboot_http::Response&) {
+@Post("/v1/orders")
+@Throttle(60, 60000)
+@OpenApi("Create order", "Orders")
+fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
     var input = CreateOrderInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 
@@ -102,14 +96,14 @@ fn kboot_routes::create_order(ctx: AppCtx&, req: kboot_http::Request&, resp: kbo
     });
 }
 
-@kboot_queue::Job("default", 3)
-fn kboot_jobs::send_receipt(db: const kboot_orm::Db&, ctx: AppCtx&,
-                            job: kboot_queue::ClaimedJob, payload: const u8[:]) -> kboot_ddd::DomainError {
+@Job("default", 3)
+fn kboot_jobs::send_receipt(db: const Db&, ctx: AppCtx&,
+                            job: ClaimedJob, payload: const u8[:]) -> DomainError {
     let _ = db; let _ = ctx; let _ = job; let _ = payload;
     return kboot_ddd::ok_err();
 }
 
-fn check_auth(ctx: AppCtx&, req: kboot_http::Request&, resp: kboot_http::Response&, min_role: const u8[:]) -> bool {
+fn check_auth(ctx: AppCtx&, req: Request&, resp: Response&, min_role: const u8[:]) -> bool {
     let _ = min_role;
     let tok = kboot_http::req_bearer(req);
     var claims: u8[>..] = [];
@@ -132,7 +126,7 @@ fn main() {
     let _ = kboot::bootstrap_app(db);
 
     var ctx = AppCtx { db: db, jwt_secret: app.jwt_secret };
-    var rl = kboot_http::RateLimiter { .. };
+    var rl = RateLimiter { .. };
     var metrics = kboot_config::Metrics { .. };
 
     let rc = kboot::serve_app(app, db, ctx, rl, metrics, 10000) { c, req, resp, role =>
