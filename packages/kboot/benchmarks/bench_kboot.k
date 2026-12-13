@@ -71,11 +71,12 @@ fn handle_bench_req(db: const kboot_orm::Db&, req: kboot_http::Request&, resp: k
     }
 }
 
-fn run_server(port: i32) {
+fn run_server(port: i32, workers: i32) {
     var app = kboot::configure("KBoot-Bench", "1.0.0");
     app.host = "127.0.0.1";
     app.port = port;
     app.cors_origins = "*";
+    app.workers = workers;
 
     var db, eopen = kboot_orm::db_open_sqlite(":memory:");
     assert(!kboot_ddd::is_err(eopen));
@@ -106,8 +107,17 @@ fn main() {
         var a2: u8[>..] = []; arg(2, a2);
         if a1[..] == "--serve" {
             let p, ok = parse_int(a2[..], 10);
+            var workers: i32 = 1;
+            if arg_count() >= 5 {
+                var a3: u8[>..] = []; arg(3, a3);
+                var a4: u8[>..] = []; arg(4, a4);
+                if a3[..] == "--workers" {
+                    let w, okw = parse_int(a4[..], 10);
+                    if okw && w > 0 { workers = w as! i32; }
+                }
+            }
             if ok && p > 0 {
-                run_server(p as! i32);
+                run_server(p as! i32, workers);
                 return;
             }
         }

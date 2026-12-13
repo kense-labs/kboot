@@ -28,6 +28,9 @@ test-c-asan:
 	$(CLANG) -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Ibuild \
 		packages/kboot-orm/tests/test_sqlite_c_asan.c -lsqlite3 -o build/test_sqlite_c_asan
 	./build/test_sqlite_c_asan
+	$(CLANG) -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -Ibuild \
+		tests/test_native_kernels_asan.c -o build/test_native_kernels_asan
+	./build/test_native_kernels_asan
 
 build-cli:
 	@mkdir -p build

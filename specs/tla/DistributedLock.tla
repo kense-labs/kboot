@@ -1,5 +1,5 @@
 ---- MODULE DistributedLock ----
-\* sync: 2376219
+\* sync: 6ba5dab
 \* Promises:
 \*  1. MutualExclusion: At most one client holds an active fenced critical-section lease at any time.
 \*  2. FencingEpochMonotonic: Every write passing lock_fence_check has a monotonic fencing epoch >= resEpoch.
@@ -10,9 +10,9 @@ EXTENDS Naturals, FiniteSets
 
 CONSTANTS Clients, MaxEpoch
 
-\* anchor dbOwner: kboot_orm.k:1169@2376219
-\* anchor dbEpoch: kboot_orm.k:1170@2376219
-\* anchor dbExpired: kboot_orm.k:1171@2376219
+\* anchor dbOwner: kboot_orm.k:1172@6ba5dab
+\* anchor dbEpoch: kboot_orm.k:1173@6ba5dab
+\* anchor dbExpired: kboot_orm.k:1174@6ba5dab
 \* anchor clientHolding: model-only — tracks whether client c still holds a local DistributedLock handle
 \* anchor clientEpoch: model-only — local DistributedLock.lease_epoch held by client c
 \* anchor inCS: model-only — clients currently executing inside the lock_fence_check critical section
@@ -38,7 +38,7 @@ Init ==
     /\ staleReleaseDetected = FALSE
     /\ staleRenewDetected = FALSE
 
-\* anchor Acquire: kboot_orm.k:1254-1322@2376219
+\* anchor Acquire: kboot_orm.k:1238-1257@6ba5dab
 Acquire(c) ==
     /\ ~clientHolding[c]
     /\ dbEpoch < MaxEpoch
@@ -51,7 +51,7 @@ Acquire(c) ==
     /\ inCS' = [inCS EXCEPT ![c] = FALSE]
     /\ UNCHANGED <<resEpoch, fencingViolation, staleReleaseDetected, staleRenewDetected>>
 
-\* anchor LeaseExpire: kboot_orm.k:1171@2376219
+\* anchor LeaseExpire: kboot_orm.k:1174@6ba5dab
 LeaseExpire ==
     /\ dbOwner # "none"
     /\ ~dbExpired
@@ -60,7 +60,7 @@ LeaseExpire ==
     /\ UNCHANGED <<dbOwner, dbEpoch, clientHolding, clientEpoch, resEpoch,
                    fencingViolation, staleReleaseDetected, staleRenewDetected>>
 
-\* anchor Renew: kboot_orm.k:1325-1348@2376219
+\* anchor Renew: kboot_orm.k:1260-1283@6ba5dab
 Renew(c) ==
     /\ clientHolding[c]
     /\ IF dbOwner = c /\ clientEpoch[c] = dbEpoch /\ ~dbExpired
@@ -69,7 +69,7 @@ Renew(c) ==
        ELSE /\ UNCHANGED <<dbOwner, dbEpoch, dbExpired, staleRenewDetected>>
     /\ UNCHANGED <<clientHolding, clientEpoch, inCS, resEpoch, fencingViolation, staleReleaseDetected>>
 
-\* anchor FencedWrite: kboot_orm.k:1366-1376@2376219
+\* anchor FencedWrite: kboot_orm.k:1293-1303@6ba5dab
 FencedWrite(c) ==
     /\ clientHolding[c]
     /\ dbOwner = c /\ clientEpoch[c] = dbEpoch /\ ~dbExpired
@@ -79,7 +79,7 @@ FencedWrite(c) ==
     /\ UNCHANGED <<dbOwner, dbEpoch, dbExpired, clientHolding, clientEpoch,
                    staleReleaseDetected, staleRenewDetected>>
 
-\* anchor Release: kboot_orm.k:1353-1363@2376219
+\* anchor Release: kboot_orm.k:1288-1290@6ba5dab
 Release(c) ==
     /\ clientHolding[c]
     /\ clientHolding' = [clientHolding EXCEPT ![c] = FALSE]

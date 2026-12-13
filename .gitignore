@@ -5,3 +5,6 @@ build/
 *.dylib
 *.so
 .k-state/
+benchmarks/rust_compare/target/
+benchmarks/rust_compare/bench_http_load
+packages/kboot/build/

@@ -202,6 +202,11 @@ if [ "$ok" -ne 1 ]; then
 fi
 echo "Zero-config 2-worker orders_api healthy on BOTH :19310 AND :19311!"
 
+# Wait until kboot dev finishes printing kpm status and enters the watch loop before creating probe file
+for _ in $(seq 1 40); do
+    if grep -q "Watching " "$DEV_LOG" 2>/dev/null; then break; fi
+    sleep 0.1
+done
 printf '// hot-reload trigger\n' > "$ORDERS_DIR/_watch_probe.k"
 reloaded=0
 for _ in $(seq 1 60); do
