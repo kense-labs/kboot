@@ -183,25 +183,26 @@ fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 
     var resp = kboot_http::Response { .. };
     var read_buf: u8[>..] = [];
     var wire_buf: u8[>..] = [];
-    var ready_fds: i64[64] = [0; 64];
+    var ready_fds: i64[128] = [0; 128];
 
     // Sparse partial-buffer slots for fragmented TCP requests that span two recv() packets
-    var p_fds: i64[64] = [-1; 64];
-    var p_off: i64[64] = [0; 64];
-    var p_len: i64[64] = [0; 64];
+    var p_fds: i64[256] = [-1; 256];
+    var p_off: i64[256] = [0; 256];
+    var p_len: i64[256] = [0; 256];
     var p_arena: u8[>..] = [];
     var p_active: i32 = 0;
 
     while !is_cancelled() {
-        let nready = kboot_http::reactor_wait_raw(reactor, wait_timeout, ready_fds, 64);
+        let nready = kboot_http::reactor_wait_raw(reactor, wait_timeout, ready_fds, 128);
         for ri in nready {
             let fd = ready_fds[ri];
             if fd <= 0 { continue; }
             read_buf.clear();
+            wire_buf.clear();
 
             // Restore any parked partial bytes for this fd
             if p_active > 0 {
-                for s in 64 {
+                for s in 256 {
                     if p_fds[s] == fd {
                         read_buf.append(p_arena[p_off[s]..p_off[s] + p_len[s]]);
                         p_fds[s] = -1;
@@ -216,16 +217,15 @@ fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 
             var alive = true;
             var parked = false;
             var burst: i32 = 0;
+            var raw_pos: i64 = 0;
             while alive && burst < 64 {
-                let st = kboot_http::serve_step_fast(fd, scfg, read_buf, wire_buf, req, resp) { rq, rs =>
+                let st = kboot_http::serve_step_pipe(fd, scfg, read_buf, raw_pos, wire_buf, req, resp) { rq, rs =>
                     let req_now = if tick_interval_ms > 0 { kboot_ddd::now_ms() } else { 0 };
                     OnStep(false, rq, rs, req_now);
                 };
                 if st == 1 {
                     burst += 1;
-                    // Only loop immediately if pipelined bytes remain in read_buf; otherwise let kqueue wake us
-                    // (eliminates 1 redundant EAGAIN recv() syscall per keep-alive request!).
-                    if read_buf.len == 0 { break; }
+                    if raw_pos >= read_buf.len { break; }
                 } else if st == 2 {
                     parked = true;
                     break;
@@ -235,17 +235,23 @@ fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 
                 }
             }
 
+            if wire_buf.len > 0 {
+                if kboot_http::fast_send(fd, wire_buf[..]) == 0 { alive = false; }
+                wire_buf.clear();
+            }
+
             if !alive {
                 kboot_http::reactor_close_peer(reactor, fd);
-            } else if parked && read_buf.len > 0 {
-                // Park partial bytes until next kqueue/epoll readable event
+            } else if (parked || raw_pos < read_buf.len) && raw_pos < read_buf.len {
+                // Park remaining unparsed/partial bytes until next kqueue/epoll readable event
+                let rem_len = read_buf.len - raw_pos;
                 var placed = false;
-                for s in 64 {
+                for s in 256 {
                     if p_fds[s] < 0 {
                         p_fds[s] = fd;
                         p_off[s] = p_arena.len;
-                        p_len[s] = read_buf.len;
-                        p_arena.append(read_buf[..]);
+                        p_len[s] = rem_len;
+                        p_arena.append(read_buf[raw_pos..]);
                         p_active += 1;
                         placed = true;
                         break;

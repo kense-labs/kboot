@@ -99,34 +99,62 @@ All core state machines and concurrency protocols are formally modeled in TLA+ (
 5. **Signed Outbox Relay & Webhook Inbox Dedup Storm** (HMAC tamper `401` check, 30x duplicate signed webhook → 1 accepted, 2 concurrent gateway Outbox relayers → exact 1-to-1 delivery).
 6. **Live `./kpm` Process Kill Failover & Circuit Breaker Recovery** (`kpm stop ledger-0` → 10/10 Mesh failover; all 3 stopped → `503 circuit_open`; restarted via `kpm` → `HalfOpen → Closed`).
 
-## Performance Benchmarks: KBoot v0.7.0 vs Optimal Rust (Apple M6, 12-Core ARM64)
+## Performance Benchmarks: KBoot v0.8.0 vs Ultra-Optimized Rust (Apple Silicon ARM64)
 
-Head-to-head comparison against an optimal Rust build (`rustc 1.100.0`, `opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`, `RUSTFLAGS="-C target-cpu=native"`) using top Rust crates (`axum 0.8.9`, `tokio 1.54.1`, `ring 0.17.14`, `rusqlite 0.41.1`, `serde_json 1.0.157`, `matchit 0.8.4`, `base64 0.23.1`) vs KBoot (`k build -O3 --lto --cpu=native`). Reproducible suite in [`benchmarks/rust_compare/`](benchmarks/rust_compare/).
+Head-to-head comparison against an **unhandicapped ultra-optimized Rust build** (`rustc 1.100.0`, `opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`, `RUSTFLAGS="-C target-cpu=native"`) using best-in-class crates with zero artificial locks: `axum 0.8.9`, `tokio 1.54.1`, `hyper 1.13.0`, `httparse 1.10.1`, `ring 0.17.14`, `rusqlite 0.41.1` (zero-mutex `thread_local!` SQLite across 4 Tokio worker threads + `WITHOUT ROWID`), `serde_json 1.0.157`, `matchit 0.8.4`, custom FNV-1a `HashMap`, pre-allocated zero-alloc 512-slot ring buffer, and `base64 0.23.1` — vs KBoot (`k build -O3 --lto --cpu=native`). Reproducible suite in [`benchmarks/rust_compare/`](benchmarks/rust_compare/).
 
-### Microbenchmarks (Interleaved Median-of-9, Warm P-Core — KBoot wins 11/11)
+### Dimensions A–C — Crypto, Parsing, Routing, JSON, Storage, Queue & Realtime (Interleaved Median-of-7 — KBoot wins 16/16)
 
-| Benchmark | Optimal Rust (median) | KBoot v0.7.0 (median) | Speedup |
+| Dimension | Benchmark | Ultra-Optimized Rust (median) | KBoot v0.8.0 (median) | Speedup |
+|---|---|---:|---:|---:|
+| **A. Crypto & Auth** | `sha256_4kb` (`ring` ARMv8 asm vs zero-spill inline-asm SHA2) | 3,110 MB/s | **3,184 MB/s** | **1.02x** |
+| **A. Crypto & Auth** | `sha256_64kb` (`ring` streaming vs 12-K-register inline-asm SHA2) | 3,111 MB/s | **3,145 MB/s** | **1.01x** |
+| **A. Crypto & Auth** | `pbkdf2_5k` (`ring` vs NEON-register inner/outer HMAC) | 12.34M iter/s | **25.00M iter/s** | **2.03x** |
+| **A. Crypto & Auth** | `jwt_sign_verify` (`ring+base64` vs HS256 + `exp`/`nbf`) | 3.08M ops/s | **3.79M ops/s** | **1.23x** |
+| **B. Parse/Route/JSON** | `validate_struct` (Rust vs ARM64 NEON 16-byte SIMD) | 54.92M ops/s | **81.43M ops/s** | **1.48x** |
+| **B. Parse/Route/JSON** | `match_route_param` (`matchit 0.8` vs 64-bit SWAR matcher) | 38.12M ops/s | **43.74M ops/s** | **1.15x** |
+| **B. Parse/Route/JSON** | `match_route_20_table` (`matchit 0.8` 20 routes vs Prefix8 trie) | 43.92M ops/s | **50.38M ops/s** | **1.15x** |
+| **B. Parse/Route/JSON** | `http_req_parse` (`httparse 1.10` vs single-pass NEON parser) | 9.99M ops/s | **15.68M ops/s** | **1.57x** |
+| **B. Parse/Route/JSON** | `struct_json_rt` (`serde_json` vs `fields<T>` zero-macro codec) | 6.60M ops/s | **9.32M ops/s** | **1.41x** |
+| **B. Parse/Route/JSON** | `json_100_rows` (`rusqlite+serde_json` vs `rows_to_json`) | 69.2K qps | **94.3K qps** | **1.36x** |
+| **C. Storage/Queue/RT** | `sqlite_select_json` (`rusqlite+serde_json` vs MRU+128-slot cache) | 2.84M qps | **3.05M qps** | **1.07x** |
+| **C. Storage/Queue/RT** | `cache_put_get` (`WITHOUT ROWID` vs `SQLITE_STATIC` kernel) | 1.14M ops/s | **1.23M ops/s** | **1.08x** |
+| **C. Storage/Queue/RT** | `dist_lock_cycle` (`WITHOUT ROWID` vs atomic CAS kernel) | 651.3K ops/s | **786.3K ops/s** | **1.21x** |
+| **C. Storage/Queue/RT** | `queue_enqueue_claim_ack` (durable claim+ack vs partial idx + `UPDATE RETURNING`) | 100.2K ops/s | **111.5K ops/s** | **1.11x** |
+| **C. Storage/Queue/RT** | `metrics_inc_64` (FNV-1a `HashMap` vs open-addressed table) | 77.94M ops/s | **167.22M ops/s** | **2.15x** |
+| **C. Storage/Queue/RT** | `wakehub_publish` (zero-alloc ring+clock vs `WakeHub` ring) | 52.19M ops/s | **72.15M ops/s** | **1.38x** |
+
+### Dimension D — Live HTTP/1.1 Keep-Alive, Pipelining, Concurrency & Full-Stack Auth+DB (Interleaved, 0 Errors — KBoot wins 8/8)
+
+| Scenario | Ultra-Optimized Rust `axum + tokio` (P50 / P99) | KBoot v0.8.0 `kqueue/epoll` (P50 / P99) | Speedup |
 |---|---:|---:|---:|
-| `sha256_4kb` (`ring` ARMv8 asm vs pipelined ARMv8 SHA2) | 3,400 MB/s | **3,435 MB/s** | **1.01x** |
-| `pbkdf2_5k` (`ring` vs NEON-register inner/outer HMAC) | 13.71M iter/s | **25.51M iter/s** | **1.86x** |
-| `jwt_sign_verify` (`ring+base64` vs HS256 + `exp`/`nbf`) | 3.60M ops/s | **4.36M ops/s** | **1.21x** |
-| `validate_struct` (Rust vs ARM64 NEON 16-byte SIMD) | 82.59M ops/s | **109.89M ops/s** | **1.33x** |
-| `match_route_param` (`matchit 0.8` vs 64-bit SWAR matcher) | 42.30M ops/s | **53.28M ops/s** | **1.26x** |
-| `sqlite_select_json` (`rusqlite+serde_json` vs 128-slot cache) | 3.33M qps | **3.75M qps** | **1.13x** |
-| `metrics_inc_64` (`HashMap` vs O(1) open-addressed table) | 109.11M ops/s | **205.76M ops/s** | **1.89x** |
-| `wakehub_publish` (`VecDeque` vs in-place power-of-2 ring) | 48.80M ops/s | **77.40M ops/s** | **1.59x** |
-| `struct_json_rt` (`serde_json` vs `fields<T>` zero-macro codec) | 8.08M ops/s | **12.33M ops/s** | **1.53x** |
-| `cache_put_get` (`rusqlite` vs `WITHOUT ROWID` C kernel) | 1.36M ops/s | **1.60M ops/s** | **1.18x** |
-| `dist_lock_cycle` (`rusqlite` vs `WITHOUT ROWID` CAS lock) | 635.0K ops/s | **909.9K ops/s** | **1.43x** |
+| `GET /ping` (1W vs 1T, 16 conns) | 110,156 rps (139 / 262 µs) | **121,655 rps (129 / 251 µs)** | **1.10x** |
+| `GET /db/items/42` (1W vs 1T, 16 conns) | 113,477 rps (135 / 239 µs) | **119,569 rps (130 / 282 µs)** | **1.05x** |
+| `GET /ping` (4W vs 4T, 32 conns, med-5) | 114,515 rps (275 / 422 µs) | **116,429 rps (266 / 409 µs)** | **1.02x** |
+| `GET /db/items/42` (4W vs 4T, 32 conns, med-5) | 122,239 rps (257 / 394 µs) | **125,967 rps (245 / 402 µs)** | **1.03x** |
+| `GET /ping` (4W vs 4T, **128 conns**) | 99,133 rps (1,271 / 2,125 µs) | **102,485 rps (1,204 / 1,910 µs)** | **1.03x** |
+| `GET /ping` (4W vs 4T, 32c, **pipeline=8**) | 518,394 rps (491 / 681 µs) | **809,956 rps (312 / 459 µs)** | **1.56x** |
+| `GET /db/items` (4W vs 4T, **100-row JSON**) | 100,021 rps (316 / 528 µs) | **102,891 rps (308 / 471 µs)** | **1.03x** |
+| `POST /api/orders` (4W vs 4T, **JWT + JSON + Validate + SQLite**) | 104,432 rps (305 / 431 µs) | **112,300 rps (275 / 391 µs)** | **1.08x** |
 
-### Live HTTP/1.1 Keep-Alive Throughput & Latency (Median-of-3, 0 Errors — KBoot wins 4/4)
+### Dimension E — Systems Footprint & Developer Velocity (KBoot wins 4/4)
 
-| Scenario | Optimal Rust `axum + tokio` (P50 / P99) | KBoot v0.7.0 `kqueue/epoll` (P50 / P99) | Speedup |
+| Metric | Ultra-Optimized Rust (`lto="fat"`) | KBoot v0.8.0 (`-O3 --lto`) | Advantage |
 |---|---:|---:|---:|
-| `GET /ping` (1 worker, 16 conns) | 138,469 rps (111 / 194 µs) | **149,088 rps (106 / 179 µs)** | **1.08x** |
-| `GET /db/items/7` (1 worker, 16 conns) | 138,070 rps (115 / 192 µs) | **144,758 rps (109 / 196 µs)** | **1.05x** |
-| `GET /ping` (4 workers, 32 conns) | 131,586 rps (238 / 362 µs) | **136,276 rps (224 / 384 µs)** | **1.04x** |
-| `GET /db/items/7` (4 workers, 32 conns) | 126,414 rps (244 / 424 µs) | **129,665 rps (242 / 350 µs)** | **1.03x** |
+| Stripped binary size (`strip -x`) | 898.6 KB | **220.2 KB** | **4.08x smaller** |
+| Release `-O3 --lto` app rebuild time (med-3) | 6.02 s | **1.50 s** | **4.02x faster** |
+| Cold startup to first `200 OK` (med-9) | 3.55 ms | **3.12 ms** | **1.13x faster** |
+| Memory footprint under load (1W vs 1T) | 4.23 MB RSS / 2.92 MB phys | **2.70 MB RSS / 2.02 MB phys** | **1.57x RSS / 1.45x phys smaller** |
+
+> *Multi-process memory note*: KBoot's 4-worker mode uses OS `fork()` process isolation (4 isolated processes: `7.41 MB` combined physical footprint, `~1.85 MB`/worker) vs Rust's single-process 4-thread runtime (`5.09 MB` phys), trading ~2.3 MB of per-process OS metadata for full crash isolation.
+
+### Dimension F — Correctness, Memory Safety & Formal Verification
+
+- **17/17 K unit & full-stack E2E tests** (`make test`)
+- **2/2 C FFI `-Wall -Wextra -Werror -fsanitize=address,undefined` suites** (`make test-c-asan`) covering all native SQLite/SIMD/Crypto/HTTP/RouteTable kernels with zero leaks and zero UB
+- **8/8 TLA+ / TLC 2.19 formal specs (28 invariants, `ANCHORS OK`, `VERDICT: PASS`)** (`make verify`)
+- **6/6 live 5-process `./kpm` concurrency race E2E tests** (`make test-kpm-race`)
+- **Modes A/B/C built-in `kboot dev` (`kpm`) supervisor E2E** (`make test-dev-server`)
 
 ## License
 

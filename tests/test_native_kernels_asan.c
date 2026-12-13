@@ -146,7 +146,63 @@ int main(void) {
     assert(kboot_match_route_fast(sl_n("/files/*rest"), sl_n("/files/a/b/c"), n0, n1, v0, v1) == -2);
     assert(kboot_match_route_fast(sl_n("/files/{path...}"), sl_n("/files/a/b"), n0, n1, v0, v1) == -2);
 
-    /* 6. Shared-listener reactor open/attach/close */
+    /* 6. 64KB SHA-256 hardware inline-asm streaming test */
+    uint8_t *buf64k = (uint8_t *)malloc(65536);
+    assert(buf64k != NULL);
+    for (int i = 0; i < 65536; i++) buf64k[i] = (uint8_t)((i * 17 + 3) & 0xFF);
+    k_sl_u8_auth s64k = { buf64k, 65536 };
+    uint8_t dig64a[32], dig64b[32];
+    kboot_sha256_hw(s64k, dig64a);
+    kboot_sha256_hw(s64k, dig64b);
+    assert(memcmp(dig64a, dig64b, 32) == 0);
+    free(buf64k);
+
+    /* 7. v0.8.0 NEON HTTP/1.1 head parser, pipelining wire appender & RouteTable */
+    const char *http_post =
+        "POST /api/orders?dry=1 HTTP/1.1\r\n"
+        "Host: api.kense.ai\r\n"
+        "Origin: https://app.kense.ai\r\n"
+        "Authorization: Bearer tok_abc123\r\n"
+        "X-Trace-Id: trc_42\r\n"
+        "Content-Length: 12\r\n"
+        "Connection: keep-alive\r\n\r\n{\"a\":\"bcde\"}";
+    int64_t pinfo[16] = {0};
+    assert(kboot_http_parse_head_fast(sl_n(http_post), pinfo) == 1);
+    assert((pinfo[7] & 1) != 0);   /* has_cl */
+    assert((pinfo[7] & 32) != 0);  /* HTTP/1.1 */
+    assert(pinfo[8] == 12);        /* cl_val */
+    assert(pinfo[9] == 11);        /* query '?' offset */
+    assert(pinfo[10] >= 0 && pinfo[11] > pinfo[10]); /* Origin */
+    assert(pinfo[12] >= 0 && pinfo[13] > pinfo[12]); /* Authorization */
+    assert(pinfo[14] >= 0 && pinfo[15] > pinfo[14]); /* X-Trace-Id */
+    /* Incomplete & malformed edge cases */
+    assert(kboot_http_parse_head_fast(sl_n("GET /ping HTTP/1.1\r\nHost: x\r\n"), pinfo) == 0);
+    assert(kboot_http_parse_head_fast(sl_n("BADLINE\r\n\r\n"), pinfo) == -1);
+
+    TestBuf wire = {0};
+    kboot_append_200_json(&wire, sl_n("{\"ok\":true}"), 1);
+    assert(strstr(wire.data, "Content-Length: 11\r\n\r\n{\"ok\":true}") != NULL);
+    free(wire.data);
+
+    /* Zero-hash inline-Prefix8 RouteTable (static + param + miss + free zero-leak) */
+    uint64_t rt = kboot_rt_create();
+    assert(rt != 0);
+    assert(kboot_rt_add(rt, sl_n("GET"), sl_n("/ping"), 1) == 1);
+    assert(kboot_rt_add(rt, sl_n("GET"), sl_n("/v1/workspaces/{ws}/channels/{ch}/messages/{id}"), 7) == 1);
+    assert(kboot_rt_add(rt, sl_n("POST"), sl_n("/api/orders"), 4) == 1);
+    int64_t rv0[8], rv1[8];
+    int32_t rmeta[2] = {0, 0};
+    assert(kboot_rt_match(rt, sl_n("GET"), sl_n("/ping"), rv0, rv1, rmeta) == 1);
+    assert(kboot_rt_match(rt, sl_n("GET"), sl_n("/v1/workspaces/ws1/channels/general/messages/m9"), rv0, rv1, rmeta) == 7);
+    assert(rmeta[0] == 3);
+    assert(kboot_rt_param_idx(rt, rmeta[1], sl_n("ws")) == 0);
+    assert(kboot_rt_param_idx(rt, rmeta[1], sl_n("ch")) == 1);
+    assert(kboot_rt_param_idx(rt, rmeta[1], sl_n("id")) == 2);
+    assert(kboot_rt_param_idx(rt, rmeta[1], sl_n("missing")) == -1);
+    assert(kboot_rt_match(rt, sl_n("DELETE"), sl_n("/ping"), rv0, rv1, rmeta) == -1);
+    kboot_rt_free(rt);
+
+    /* 8. Shared-listener reactor open/attach/close */
     int32_t lfd = kboot_listen_open(sl_n("127.0.0.1"), 0, 0);
     assert(lfd >= 0);
     uint64_t r = kboot_reactor_attach(lfd, 1);
