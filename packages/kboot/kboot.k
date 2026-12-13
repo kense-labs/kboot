@@ -60,7 +60,14 @@ fn with_config(app: AppSettings&, cfg: const kboot_config::Config&) {
     var h: u8[>..] = [];
     kboot_config::config_get(cfg, "HOST", app.host[..], h);
     app.host = kboot_ddd::clip(h[..], 63);
-    app.port = kboot_config::config_get_int(cfg, "PORT", app.port) as! i32;
+    var port = kboot_config::config_get_int(cfg, "PORT", app.port) as! i32;
+    let kpm_total = kboot_config::config_get_int(cfg, "KPM_PROCESS_TOTAL", 1);
+    let kpm_num = kboot_config::config_get_int(cfg, "KPM_PROCESS_NUM", 0) as! i32;
+    let same_port = kboot_config::config_get_int(cfg, "KPM_SAME_PORT", 0);
+    if kpm_total > 1 && kpm_num > 0 && same_port == 0 {
+        port += kpm_num;
+    }
+    app.port = port;
 
     var dbp: u8[>..] = [];
     kboot_config::config_get(cfg, "DATABASE_PATH", app.db_path[..], dbp);

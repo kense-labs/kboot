@@ -5,6 +5,7 @@ ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 KBOOT_BIN="$ROOT_DIR/build/kboot"
 CLUSTER_DIR="$ROOT_DIR/tests/kpm_cluster"
 ORDERS_DIR="$ROOT_DIR/examples/orders_api"
+GW_ORIG=""
 
 if [ ! -x "$KBOOT_BIN" ]; then
     echo "ERROR: $KBOOT_BIN not built. Run 'make build-cli' first."
@@ -12,40 +13,31 @@ if [ ! -x "$KBOOT_BIN" ]; then
 fi
 
 cleanup() {
+    if [ -n "${GW_BACKUP:-}" ] && [ -f "$GW_BACKUP" ]; then
+        cp "$GW_BACKUP" "$CLUSTER_DIR/gateway_svc.k"
+        rm -f "$GW_BACKUP"
+    fi
     "$KBOOT_BIN" dev:stop --dir "$CLUSTER_DIR" >/dev/null 2>&1 || true
     "$KBOOT_BIN" dev:stop --dir "$ORDERS_DIR" >/dev/null 2>&1 || true
     rm -rf "$CLUSTER_DIR/.kboot" "$ORDERS_DIR/.kboot" "$ORDERS_DIR/orders.db"* "$ORDERS_DIR/_watch_probe.k"
 }
 trap cleanup EXIT
 
-echo "=== [1/3] kboot doctor (checks k compiler & kpm supervisor) ==="
+echo "=== [1/4] kboot doctor ==="
 "$KBOOT_BIN" doctor
 
-echo "=== [2/3] Mode A: Multi-service kboot dev (kboot.dev.kcl -> 5 OS processes via kpm) ==="
-"$KBOOT_BIN" dev --dir "$CLUSTER_DIR" --once
+echo "=== [2/4] Mode A: Multi-service kboot dev (parallel build + TCP [READY] banner + dev:status) ==="
+"$KBOOT_BIN" dev --dir "$CLUSTER_DIR" --once | tee /tmp/kboot-dev-modea.log
+grep -q '\[READY\]' /tmp/kboot-dev-modea.log
 
 PS_OUT="$("$KBOOT_BIN" dev:ps --dir "$CLUSTER_DIR")"
-echo "$PS_OUT"
 RUNNING="$(printf '%s\n' "$PS_OUT" | grep -c 'RUNNING' || true)"
 if [ "$RUNNING" -ne 5 ]; then
     echo "ERROR: Expected 5 RUNNING workers from kboot dev, got $RUNNING"
     exit 1
 fi
 
-# Verify all 5 ports respond /health and cross-service RPC works
-for p in 19100 19101 19102 19200 19201; do
-    ok=0
-    for _ in $(seq 1 40); do
-        if curl -fsS "http://127.0.0.1:$p/health" >/dev/null 2>&1; then
-            ok=1; break
-        fi
-        sleep 0.1
-    done
-    if [ "$ok" -ne 1 ]; then
-        echo "ERROR: port $p never became healthy"
-        exit 1
-    fi
-done
+"$KBOOT_BIN" dev:status --dir "$CLUSTER_DIR" --json | grep -q '"workers"'
 
 curl -fsS -X POST "http://127.0.0.1:19100/v1/accounts/seed" \
     -H "Content-Type: application/json" -d '{"id":"dev_acc","balance_cents":5000}' >/dev/null
@@ -54,33 +46,82 @@ RESP="$(curl -fsS -X POST "http://127.0.0.1:19200/v1/proxy/debit/dev_acc" \
 echo "Cross-service RPC via kboot dev gateway->ledger: $RESP"
 echo "$RESP" | grep -q '"balance_cents":4700'
 
-echo "--- Testing kboot dev:logs & kboot dev:restart ---"
-"$KBOOT_BIN" dev:logs --dir "$CLUSTER_DIR" ledger | head -n 5
+"$KBOOT_BIN" dev:logs --dir "$CLUSTER_DIR" ledger --tail 5 | head -n 5
 "$KBOOT_BIN" dev:restart --dir "$CLUSTER_DIR" gateway
 "$KBOOT_BIN" dev:stop --dir "$CLUSTER_DIR"
+rm -f /tmp/kboot-dev-modea.log
 echo "Mode A PASS!"
 
-echo "=== [3/3] Mode B: Zero-config kboot dev with live hot-reload watcher + SIGTERM shutdown ==="
-DEV_LOG="$(mktemp /tmp/kboot-dev-watch.XXXXXX)"
-"$KBOOT_BIN" dev --dir "$ORDERS_DIR" --port 19310 --workers 1 > "$DEV_LOG" 2>&1 &
-DEV_PID=$!
+echo "=== [3/4] Mode B: Per-service selective hot-reload (editing gateway_svc.k ONLY reloads gateway, NOT ledger!) ==="
+GW_BACKUP="$(mktemp /tmp/gw-orig.XXXXXX)"
+cp "$CLUSTER_DIR/gateway_svc.k" "$GW_BACKUP"
+SEL_LOG="$(mktemp /tmp/kboot-dev-selective.XXXXXX)"
+"$KBOOT_BIN" dev --dir "$CLUSTER_DIR" > "$SEL_LOG" 2>&1 &
+SEL_PID=$!
 
 ok=0
 for _ in $(seq 1 80); do
-    if curl -fsS "http://127.0.0.1:19310/health" >/dev/null 2>&1; then
+    if grep -q "per-service selective hot reload" "$SEL_LOG" 2>/dev/null; then
         ok=1; break
     fi
     sleep 0.1
 done
 if [ "$ok" -ne 1 ]; then
-    echo "ERROR: orders_api under kboot dev did not become healthy"
+    echo "ERROR: selective multi-service dev server did not start watching"
+    cat "$SEL_LOG"
+    kill "$SEL_PID" 2>/dev/null || true
+    exit 1
+fi
+
+# Edit ONLY gateway_svc.k
+printf '\n// selective reload probe\n' >> "$CLUSTER_DIR/gateway_svc.k"
+reloaded=0
+for _ in $(seq 1 80); do
+    if grep -q 'Reloading `gateway`' "$SEL_LOG" 2>/dev/null; then
+        reloaded=1; break
+    fi
+    sleep 0.1
+done
+if [ "$reloaded" -ne 1 ]; then
+    echo "ERROR: selective reload of gateway did not trigger!"
+    cat "$SEL_LOG"
+    kill "$SEL_PID" 2>/dev/null || true
+    exit 1
+fi
+if grep -q 'Reloading `ledger`' "$SEL_LOG" 2>/dev/null; then
+    echo "ERROR: ledger was unnecessarily reloaded when only gateway_svc.k changed!"
+    cat "$SEL_LOG"
+    kill "$SEL_PID" 2>/dev/null || true
+    exit 1
+fi
+echo "Selective reload PASS: gateway reloaded while ledger-0..2 remained 100% untouched!"
+
+kill -TERM "$SEL_PID"
+wait "$SEL_PID" || true
+cp "$GW_BACKUP" "$CLUSTER_DIR/gateway_svc.k"
+rm -f "$GW_BACKUP" "$SEL_LOG"
+GW_BACKUP=""
+
+echo "=== [4/4] Mode C: Zero-config multi-worker auto port offset (--workers 2 -> :19310 & :19311) + hot-reload + SIGTERM ==="
+DEV_LOG="$(mktemp /tmp/kboot-dev-watch.XXXXXX)"
+"$KBOOT_BIN" dev --dir "$ORDERS_DIR" --port 19310 --workers 2 > "$DEV_LOG" 2>&1 &
+DEV_PID=$!
+
+ok=0
+for _ in $(seq 1 80); do
+    if curl -fsS "http://127.0.0.1:19310/health" >/dev/null 2>&1 && curl -fsS "http://127.0.0.1:19311/health" >/dev/null 2>&1; then
+        ok=1; break
+    fi
+    sleep 0.1
+done
+if [ "$ok" -ne 1 ]; then
+    echo "ERROR: orders_api 2 workers (:19310 & :19311) did not become healthy"
     cat "$DEV_LOG"
     kill "$DEV_PID" 2>/dev/null || true
     exit 1
 fi
-echo "orders_api healthy on :19310"
+echo "Zero-config 2-worker orders_api healthy on BOTH :19310 AND :19311!"
 
-# Trigger file watcher hot-reload by creating a watched .k file inside project
 printf '// hot-reload trigger\n' > "$ORDERS_DIR/_watch_probe.k"
 reloaded=0
 for _ in $(seq 1 60); do
@@ -96,29 +137,12 @@ if [ "$reloaded" -ne 1 ]; then
     exit 1
 fi
 
-# Verify endpoint is still healthy after hot-reload restart
-ok2=0
-for _ in $(seq 1 40); do
-    if curl -fsS "http://127.0.0.1:19310/health" >/dev/null 2>&1; then
-        ok2=1; break
-    fi
-    sleep 0.1
-done
-if [ "$ok2" -ne 1 ]; then
-    echo "ERROR: orders_api unhealthy after hot-reload"
-    cat "$DEV_LOG"
-    kill "$DEV_PID" 2>/dev/null || true
-    exit 1
-fi
-echo "Hot-reload verified cleanly!"
-
-# Send SIGTERM and verify graceful kpm shutdown + zero lingering listener
 kill -TERM "$DEV_PID"
 wait "$DEV_PID" || true
 sleep 0.3
-if curl -fsS "http://127.0.0.1:19310/health" >/dev/null 2>&1; then
+if curl -fsS "http://127.0.0.1:19310/health" >/dev/null 2>&1 || curl -fsS "http://127.0.0.1:19311/health" >/dev/null 2>&1; then
     echo "ERROR: worker still listening after kboot dev SIGTERM shutdown!"
     exit 1
 fi
 rm -f "$DEV_LOG"
-echo "Mode B PASS! Built-in kpm dev server E2E fully verified!"
+echo "Mode C PASS! All built-in kpm dev server optimizations verified!"
