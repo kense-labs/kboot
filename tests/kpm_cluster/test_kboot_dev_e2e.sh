@@ -17,6 +17,10 @@ cleanup() {
         cp "$GW_BACKUP" "$CLUSTER_DIR/gateway_svc.k"
         rm -f "$GW_BACKUP"
     fi
+    if [ -n "${CFG_BACKUP:-}" ] && [ -f "$CFG_BACKUP" ]; then
+        cp "$CFG_BACKUP" "$CLUSTER_DIR/kboot.dev.kcl"
+        rm -f "$CFG_BACKUP"
+    fi
     "$KBOOT_BIN" dev:stop --dir "$CLUSTER_DIR" >/dev/null 2>&1 || true
     "$KBOOT_BIN" dev:stop --dir "$ORDERS_DIR" >/dev/null 2>&1 || true
     rm -rf "$CLUSTER_DIR/.kboot" "$ORDERS_DIR/.kboot" "$ORDERS_DIR/orders.db"* "$ORDERS_DIR/_watch_probe.k"
@@ -52,11 +56,13 @@ echo "$RESP" | grep -q '"balance_cents":4700'
 rm -f /tmp/kboot-dev-modea.log
 echo "Mode A PASS!"
 
-echo "=== [3/4] Mode B: Per-service selective hot-reload (editing gateway_svc.k ONLY reloads gateway, NOT ledger!) ==="
+echo "=== [3/4] Mode B: Per-service selective hot-reload + --logs multiplexed stream + live kboot.dev.kcl scale-up ==="
 GW_BACKUP="$(mktemp /tmp/gw-orig.XXXXXX)"
+CFG_BACKUP="$(mktemp /tmp/cfg-orig.XXXXXX)"
 cp "$CLUSTER_DIR/gateway_svc.k" "$GW_BACKUP"
+cp "$CLUSTER_DIR/kboot.dev.kcl" "$CFG_BACKUP"
 SEL_LOG="$(mktemp /tmp/kboot-dev-selective.XXXXXX)"
-"$KBOOT_BIN" dev --dir "$CLUSTER_DIR" > "$SEL_LOG" 2>&1 &
+"$KBOOT_BIN" dev --dir "$CLUSTER_DIR" --logs > "$SEL_LOG" 2>&1 &
 SEL_PID=$!
 
 ok=0
@@ -73,7 +79,23 @@ if [ "$ok" -ne 1 ]; then
     exit 1
 fi
 
-# Edit ONLY gateway_svc.k
+# Verify --logs multiplexed worker log streaming captured [ledger-0]
+log_ok=0
+for _ in $(seq 1 30); do
+    if grep -q '\[ledger-0\]' "$SEL_LOG" 2>/dev/null; then
+        log_ok=1; break
+    fi
+    sleep 0.1
+done
+if [ "$log_ok" -ne 1 ]; then
+    echo "ERROR: --logs multiplexed stream did not emit [ledger-0] lines"
+    cat "$SEL_LOG"
+    kill "$SEL_PID" 2>/dev/null || true
+    exit 1
+fi
+echo "Multiplexed --logs stream PASS: captured [ledger-0] live worker logs!"
+
+# Edit ONLY gateway_svc.k -> selective reload
 printf '\n// selective reload probe\n' >> "$CLUSTER_DIR/gateway_svc.k"
 reloaded=0
 for _ in $(seq 1 80); do
@@ -96,11 +118,30 @@ if grep -q 'Reloading `ledger`' "$SEL_LOG" 2>/dev/null; then
 fi
 echo "Selective reload PASS: gateway reloaded while ledger-0..2 remained 100% untouched!"
 
+# Live topology reload: scale gateway numprocs 2 -> 3 in kboot.dev.kcl without stopping kboot dev!
+sed 's/numprocs = 2/numprocs = 3/' "$CFG_BACKUP" > "$CLUSTER_DIR/kboot.dev.kcl"
+scaled=0
+for _ in $(seq 1 100); do
+    if grep -q "Topology config changed" "$SEL_LOG" 2>/dev/null && curl -fsS "http://127.0.0.1:19202/health" >/dev/null 2>&1; then
+        scaled=1; break
+    fi
+    sleep 0.1
+done
+if [ "$scaled" -ne 1 ]; then
+    echo "ERROR: live kboot.dev.kcl topology scale-up to gateway-2 (:19202) did not succeed!"
+    cat "$SEL_LOG"
+    kill "$SEL_PID" 2>/dev/null || true
+    exit 1
+fi
+echo "Live topology hot-reload PASS: kboot.dev.kcl scaled gateway 2 -> 3 workers (:19202 healthy)!"
+
 kill -TERM "$SEL_PID"
 wait "$SEL_PID" || true
 cp "$GW_BACKUP" "$CLUSTER_DIR/gateway_svc.k"
-rm -f "$GW_BACKUP" "$SEL_LOG"
+cp "$CFG_BACKUP" "$CLUSTER_DIR/kboot.dev.kcl"
+rm -f "$GW_BACKUP" "$CFG_BACKUP" "$SEL_LOG"
 GW_BACKUP=""
+CFG_BACKUP=""
 
 echo "=== [4/4] Mode C: Zero-config multi-worker auto port offset (--workers 2 -> :19310 & :19311) + hot-reload + SIGTERM ==="
 DEV_LOG="$(mktemp /tmp/kboot-dev-watch.XXXXXX)"

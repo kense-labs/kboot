@@ -12,7 +12,7 @@ path	kboot_workflow	../../packages/kboot-workflow	0.5.0		e17a1b7384da8e4621ca0be
 path	kboot_mesh	../../packages/kboot-mesh	0.6.0		2aedc782f533192d3d5396dc0d98a16ce2620cf5db18708adc5410bf3b9357af	
 path	kboot_realtime	../../packages/kboot-realtime	0.5.0		0253db9161538579d91c75b6e32312e86d82eef72fa646198175aeeb4d2d5ee2	
 path	kboot_inertia	../../packages/kboot-inertia	0.5.0		dad18d84bd9971621020085767f0d1741ffc0228bcee93a3554db0096741d8db	
-path	kboot_cli	../../packages/kboot-cli	0.6.0		9bfa751a63912b176c9061c1886c18b4ae84748cacc0405d7f1e3fd6db19c4f3	
+path	kboot_cli	../../packages/kboot-cli	0.6.0		6a765254cecc24afb5f74a7238c95b8a6838c59bae37caf143c9ac59c72accb0	
 edge	0	1	run	
 edge	0	2	run	
 edge	0	3	run	
@@ -59,4 +59,4 @@ edge	12	5	run
 edge	13	2	run	
 edge	13	3	run	
 edge	13	7	run	
-checksum	49ad273b5b8af43ba55495cd42bd10cd7884cf299b71db66594dec3d3ee90b2f
+checksum	8be1f3c05bbe8bff704dda0f34a197277a5c25888b2197db922cf4f7e0d26f96

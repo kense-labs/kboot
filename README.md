@@ -44,14 +44,17 @@ make test-kpm-race
 # Run built-in kboot dev server E2E (multi-service kboot.dev.kcl + zero-config hot-reload)
 make test-dev-server
 
-# Built-in kpm-powered Development Server (hot reload + multi-process supervision)
+# Built-in kpm-powered Development Server (parallel build, selective hot reload, live topology reload & log stream)
 ./build/kboot doctor
-./build/kboot dev --dir examples/orders_api --port 8000             # zero-config single-service + hot reload
-./build/kboot dev --dir tests/kpm_cluster --once                    # multi-service kboot.dev.kcl cluster (background)
+./build/kboot dev --dir examples/orders_api --port 8000 --workers 2 # zero-config multi-worker + hot reload
+./build/kboot dev --dir tests/kpm_cluster --logs                    # multi-service kboot.dev.kcl + live logs
+./build/kboot dev --dir tests/kpm_cluster --once                    # background kpm cluster mode
 ./build/kboot dev:ps --dir tests/kpm_cluster
-./build/kboot dev:logs --dir tests/kpm_cluster ledger
+./build/kboot dev:status --dir tests/kpm_cluster --json
+./build/kboot dev:logs --dir tests/kpm_cluster ledger --tail 50 -f
 ./build/kboot dev:restart --dir tests/kpm_cluster gateway
 ./build/kboot dev:stop --dir tests/kpm_cluster
+./build/kboot dev:install-kpm                                       # build/install kpm supervisor
 
 # Artisan-style DDD code generators
 ./build/kboot make:aggregate billing Invoice
