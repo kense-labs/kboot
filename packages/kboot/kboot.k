@@ -146,37 +146,9 @@ fn handle_ready(db: const kboot_orm::Db&, resp: kboot_http::Response&) {
     kboot_http::resp_json(resp, 200, "{\"status\":\"ok\",\"database\":\"ok\"}");
 }
 
-// Run native kqueue (macOS/BSD) / epoll (Linux) HTTP/1.1 Keep-Alive reactor (TCP_NODELAY,
-// optional SO_REUSEPORT multi-process scaling, O(ready) syscalls, periodic tick hook & Ctrl-C cancellation).
-// Callback signature: `{ is_tick, req, resp, now => ... }`.
-// Important: call a helper function inside `OnStep` rather than using `return;` directly.
-fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 {
-    install_cancel_handlers();
-    var reactor: u64 = 0;
-    var spawned: i32 = 0;
-    if app.workers > 1 {
-        // Bind ONE shared listening socket BEFORE fork() so all worker processes pull connections
-        // evenly across cores on BOTH macOS (where SO_REUSEPORT does not load-balance TCP) and Linux.
-        let lfd = kboot_http::listen_open_raw(app.host[..], app.port, if app.reuse_port { 1 } else { 0 });
-        if lfd < 0 { return 1; }
-        spawned = kboot_http::fork_workers(app.workers);
-        if spawned < 0 { return 1; }
-        reactor = kboot_http::reactor_attach_raw(lfd, 1);
-    } else {
-        reactor = kboot_http::reactor_open_raw(app.host[..], app.port, if app.reuse_port { 1 } else { 0 });
-    }
-    if reactor == 0 { return 1; }
-    defer kboot_http::reactor_close(reactor);
-
+// Core reactor event loop shared by single-worker, prefork multi-process, and share-nothing multi-threaded servers.
+fn serve_reactor_loop<OnStep>(app: const AppSettings&, reactor: u64, tick_interval_ms: i32) {
     let scfg = server_config(app);
-    if app.workers <= 1 || spawned > 0 {
-        let logger = kboot_config::Logger { component: app.name, min_level: kboot_config::LOG_INFO, json_format: false };
-        let actual_port = kboot_http::reactor_local_port(reactor);
-        var msg: u8[>..] = [];
-        format(msg, "listening on http://", app.host[..], ":", actual_port, " (framework=kboot, reactor=kqueue/epoll, workers=", app.workers, ", keepalive=", scfg.keepalive_enabled, ")");
-        kboot_config::log_emit(logger, kboot_config::LOG_INFO, msg[..], "");
-    }
-
     var last_tick = kboot_ddd::now_ms();
     let wait_timeout: i32 = if tick_interval_ms > 0 && tick_interval_ms < 100 { tick_interval_ms } else { 100 };
     var req = kboot_http::Request { .. };
@@ -200,7 +172,6 @@ fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 
             read_buf.clear();
             wire_buf.clear();
 
-            // Restore any parked partial bytes for this fd
             if p_active > 0 {
                 for s in 256 {
                     if p_fds[s] == fd {
@@ -243,7 +214,6 @@ fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 
             if !alive {
                 kboot_http::reactor_close_peer(reactor, fd);
             } else if (parked || raw_pos < read_buf.len) && raw_pos < read_buf.len {
-                // Park remaining unparsed/partial bytes until next kqueue/epoll readable event
                 let rem_len = read_buf.len - raw_pos;
                 var placed = false;
                 for s in 256 {
@@ -269,6 +239,59 @@ fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 
             }
         }
     }
+}
+
+// Run a single share-nothing OS thread worker attached to a shared listener fd & atomic accept pool.
+fn serve_worker_loop<OnStep>(app: const AppSettings&, listen_fd: i32, pool: u64, worker_id: i32,
+                             tick_interval_ms: i32) -> i32 {
+    let reactor = kboot_http::reactor_attach_pool_raw(listen_fd, pool, worker_id);
+    if reactor == 0 { return 1; }
+    defer kboot_http::reactor_close(reactor);
+    serve_reactor_loop(app, reactor, tick_interval_ms) { is_tick, req, resp, now =>
+        OnStep(is_tick, req, resp, now);
+    };
+    return 0;
+}
+
+// Run native kqueue (macOS/BSD) / epoll (Linux) HTTP/1.1 Keep-Alive reactor (TCP_NODELAY,
+// optional SO_REUSEPORT multi-process scaling, O(ready) syscalls, periodic tick hook & Ctrl-C cancellation).
+// Callback signature: `{ is_tick, req, resp, now => ... }`.
+// Important: call a helper function inside `OnStep` rather than using `return;` directly.
+fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 {
+    install_cancel_handlers();
+    var reactor: u64 = 0;
+    var spawned: i32 = 0;
+    if app.workers <= 1 && app.port > 0 {
+        let scfg = server_config(app);
+        let logger = kboot_config::Logger { component: app.name, min_level: kboot_config::LOG_INFO, json_format: false };
+        var msg: u8[>..] = [];
+        format(msg, "listening on http://", app.host[..], ":", app.port, " (framework=kboot, reactor=kqueue/epoll, workers=1, keepalive=", scfg.keepalive_enabled, ")");
+        kboot_config::log_emit(logger, kboot_config::LOG_INFO, msg[..], "");
+    }
+    if app.workers > 1 {
+        let lfd = kboot_http::listen_open_raw(app.host[..], app.port, if app.reuse_port { 1 } else { 0 });
+        if lfd < 0 { return 1; }
+        spawned = kboot_http::fork_workers(app.workers);
+        if spawned < 0 { return 1; }
+        reactor = kboot_http::reactor_attach_raw(lfd, 1);
+    } else {
+        reactor = kboot_http::reactor_open_raw(app.host[..], app.port, if app.reuse_port { 1 } else { 0 });
+    }
+    if reactor == 0 { return 1; }
+    defer kboot_http::reactor_close(reactor);
+
+    if (app.workers <= 1 && app.port == 0) || spawned > 0 {
+        let scfg = server_config(app);
+        let logger = kboot_config::Logger { component: app.name, min_level: kboot_config::LOG_INFO, json_format: false };
+        let actual_port = kboot_http::reactor_local_port(reactor);
+        var msg: u8[>..] = [];
+        format(msg, "listening on http://", app.host[..], ":", actual_port, " (framework=kboot, reactor=kqueue/epoll, workers=", app.workers, ", keepalive=", scfg.keepalive_enabled, ")");
+        kboot_config::log_emit(logger, kboot_config::LOG_INFO, msg[..], "");
+    }
+
+    serve_reactor_loop(app, reactor, tick_interval_ms) { is_tick, req, resp, now =>
+        OnStep(is_tick, req, resp, now);
+    };
     if spawned > 0 { kboot_http::stop_forked_workers(); }
     return 0;
 }

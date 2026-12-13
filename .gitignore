@@ -7,4 +7,5 @@ build/
 .k-state/
 benchmarks/rust_compare/target/
 benchmarks/rust_compare/bench_http_load
+benchmarks/rust_compare/bench_http_kqueue
 packages/kboot/build/

@@ -202,14 +202,21 @@ int main(void) {
     assert(kboot_rt_match(rt, sl_n("DELETE"), sl_n("/ping"), rv0, rv1, rmeta) == -1);
     kboot_rt_free(rt);
 
-    /* 8. Shared-listener reactor open/attach/close */
+    /* 8. Shared-listener reactor open/attach/close + multi-threaded KbootAcceptPool attach/close */
     int32_t lfd = kboot_listen_open(sl_n("127.0.0.1"), 0, 0);
     assert(lfd >= 0);
-    uint64_t r = kboot_reactor_attach(lfd, 1);
-    assert(r != 0 && kboot_reactor_local_port(r) > 0);
+    uint64_t pool = kboot_pool_create(4);
+    assert(pool != 0);
+    uint64_t rt0 = kboot_reactor_attach_pool(lfd, pool, 0);
+    uint64_t rt1 = kboot_reactor_attach_pool(lfd, pool, 1);
+    assert(rt0 != 0 && rt1 != 0 && kboot_reactor_local_port(rt0) > 0);
     int64_t ready[4];
-    assert(kboot_reactor_wait(r, 1, ready, 4) == 0);
-    kboot_reactor_close(r);
+    assert(kboot_reactor_wait(rt0, 1, ready, 4) == 0);
+    assert(kboot_reactor_wait(rt1, 1, ready, 4) == 0);
+    kboot_reactor_close(rt0);
+    kboot_reactor_close(rt1);
+    kboot_pool_free(pool);
+    kboot_listen_close(lfd);
 
     free(tok.data);
     free(out.data);

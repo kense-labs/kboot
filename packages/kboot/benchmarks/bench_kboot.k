@@ -62,18 +62,10 @@ fn handle_bench_req(rt: u64, db: kboot_orm::Db&, req: kboot_http::Request&, resp
             kboot_http::resp_json(resp, 400, "{\"error\":\"bad_id\"}");
             return;
         }
-        let st = kboot_orm::db_prepare_fast(db, "SELECT id, slug, name FROM items WHERE id = ? LIMIT 1");
-        if st == 0 {
-            kboot_http::resp_json(resp, 500, "{\"error\":\"db\"}");
-            return;
-        }
-        defer kboot_orm::sqlite_finalize(st);
-        let _ = kboot_orm::sqlite_bind_int(st, 1, id_v);
-        if kboot_orm::sqlite_step(st) == kboot_orm::SQLITE_ROW {
-            resp.status = 200;
-            resp.content_type = "application/json; charset=utf-8";
-            resp.body.clear();
-            kboot_orm::row_to_json(st, resp.body);
+        resp.status = 200;
+        resp.content_type = "application/json; charset=utf-8";
+        resp.body.clear();
+        if kboot_orm::db_query_row_json_i64(db, "SELECT id, slug, name FROM items WHERE id = ? LIMIT 1", id_v, resp.body) {
             resp.handled = true;
         } else {
             kboot_http::resp_json(resp, 404, "{\"error\":\"not_found\"}");
@@ -81,16 +73,10 @@ fn handle_bench_req(rt: u64, db: kboot_orm::Db&, req: kboot_http::Request&, resp
         return;
     }
     if rid == 3 {
-        let st = kboot_orm::db_prepare_fast(db, "SELECT id, slug, name FROM items ORDER BY id ASC LIMIT 100");
-        if st == 0 {
-            kboot_http::resp_json(resp, 500, "{\"error\":\"db\"}");
-            return;
-        }
-        defer kboot_orm::sqlite_finalize(st);
         resp.status = 200;
         resp.content_type = "application/json; charset=utf-8";
         resp.body.clear();
-        let _ = kboot_orm::rows_to_json(st, resp.body);
+        let _ = kboot_orm::db_query_rows_json(db, "SELECT id, slug, name FROM items ORDER BY id ASC LIMIT 100", resp.body);
         resp.handled = true;
         return;
     }
@@ -149,12 +135,11 @@ fn init_bench_db(db: kboot_orm::Db&) {
     db = d;
 }
 
-fn run_server(port: i32, workers: i32) {
-    var app = kboot::configure("KBoot-Bench", "0.8.0");
+fn run_bench_worker(lfd: i32, pool: u64, wid: i32, port: i32) {
+    var app = kboot::configure("KBoot-Bench", "0.9.0");
     app.host = "127.0.0.1";
     app.port = port;
     app.cors_origins = "*";
-    app.workers = workers;
 
     let rt = kboot_http::rt_create();
     defer kboot_http::rt_free(rt);
@@ -163,7 +148,62 @@ fn run_server(port: i32, workers: i32) {
     assert(kboot_http::rt_add(rt, "GET", "/db/items", 3));
     assert(kboot_http::rt_add(rt, "POST", "/api/orders", 4));
 
-    // Open per-worker SQLite lazily post-fork (SQLite connections must never cross fork() on POSIX/macOS)
+    // Share-nothing per-thread SQLite (lazily opened on first DB request, matching Rust thread_local!)
+    var db = kboot_orm::Db { .. };
+    defer { if db.handle != 0 { kboot_orm::db_close(db); } };
+
+    var claims_buf: u8[>..] = [];
+    var slug_buf: u8[>..] = [];
+    var val_bag = kboot_validation::ValidationBag { .. };
+    let _ = kboot::serve_worker_loop(app, lfd, pool, wid, 0) { is_tick, req, resp, now =>
+        if !is_tick {
+            handle_bench_req(rt, db, req, resp, claims_buf, slug_buf, val_bag);
+        }
+    };
+}
+
+thread_fn bench_http_worker(lfd: i32, pool: u64, wid: i32, port: i32) {
+    run_bench_worker(lfd, pool, wid, port);
+}
+
+fn run_server(port: i32, workers: i32) {
+    if workers > 1 {
+        install_cancel_handlers();
+        let lfd = kboot_http::listen_open_raw("127.0.0.1", port, 0);
+        if lfd < 0 { exit(1); }
+        defer kboot_http::listen_close_raw(lfd);
+        let pool = kboot_http::pool_create_raw(workers);
+        if pool == 0 { exit(1); }
+        defer kboot_http::pool_free_raw(pool);
+
+        var msg: u8[>..] = [];
+        format(msg, "[INFO] KBoot-Bench listening on http://127.0.0.1:", port,
+               " (framework=kboot, reactor=kqueue/epoll, threads=", workers, ", keepalive=true)");
+        print(msg[..]);
+
+        // Spawn (workers - 1) share-nothing OS worker threads and run worker 0 on main thread
+        var tids: i64[>..] = [];
+        for i in workers - 1 {
+            tids.push(thread_spawn(bench_http_worker, lfd, pool, i + 1, port));
+        }
+        run_bench_worker(lfd, pool, 0, port);
+        for tid in tids { thread_wait(tid); }
+        exit(0);
+    }
+
+    var app = kboot::configure("KBoot-Bench", "0.9.0");
+    app.host = "127.0.0.1";
+    app.port = port;
+    app.cors_origins = "*";
+    app.workers = 1;
+
+    let rt = kboot_http::rt_create();
+    defer kboot_http::rt_free(rt);
+    assert(kboot_http::rt_add(rt, "GET", "/ping", 1));
+    assert(kboot_http::rt_add(rt, "GET", "/db/items/{id}", 2));
+    assert(kboot_http::rt_add(rt, "GET", "/db/items", 3));
+    assert(kboot_http::rt_add(rt, "POST", "/api/orders", 4));
+
     var db = kboot_orm::Db { .. };
     defer { if db.handle != 0 { kboot_orm::db_close(db); } };
 
@@ -351,26 +391,17 @@ fn main() {
     let t5 = clock_ns();
     for i in 20000 {
         row_json.clear();
-        let st, err = kboot_orm::db_prepare(db, "SELECT id, slug, name, score FROM bench_items WHERE id = ? LIMIT 1");
-        assert(!kboot_ddd::is_err(err));
-        let _ = kboot_orm::sqlite_bind_int(st, 1, (i % 100) + 1);
-        let rc = kboot_orm::sqlite_step(st);
-        assert(rc == kboot_orm::SQLITE_ROW);
-        kboot_orm::row_to_json(st, row_json);
-        kboot_orm::sqlite_finalize(st);
+        assert(kboot_orm::db_query_row_json_i64(db, "SELECT id, slug, name, score FROM bench_items WHERE id = ? LIMIT 1", (i % 100) + 1, row_json));
     }
     print_metric("sqlite_select_json", 20000, clock_ns() - t5, "qps");
 
-    // 10. Large 100-row SQLite SELECT + batched rows_to_json (2,000 queries)
+    // 10. Large 100-row SQLite SELECT + single-FFI batched rows_to_json (2,000 queries)
     var rows_json: u8[>..] = [];
     let t5b = clock_ns();
     for _ in 2000 {
         rows_json.clear();
-        let st, err = kboot_orm::db_prepare(db, "SELECT id, slug, name, score FROM bench_items ORDER BY id ASC LIMIT 100");
-        assert(!kboot_ddd::is_err(err));
-        let n = kboot_orm::rows_to_json(st, rows_json);
+        let n = kboot_orm::db_query_rows_json(db, "SELECT id, slug, name, score FROM bench_items ORDER BY id ASC LIMIT 100", rows_json);
         assert(n == 100);
-        kboot_orm::sqlite_finalize(st);
         acc += rows_json.len as u64;
     }
     print_metric("json_100_rows", 2000, clock_ns() - t5b, "qps");
