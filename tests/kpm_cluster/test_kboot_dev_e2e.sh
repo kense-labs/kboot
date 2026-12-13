@@ -56,13 +56,13 @@ echo "$RESP" | grep -q '"balance_cents":4700'
 rm -f /tmp/kboot-dev-modea.log
 echo "Mode A PASS!"
 
-echo "=== [3/4] Mode B: Per-service selective hot-reload + --logs multiplexed stream + live kboot.dev.kcl scale-up ==="
+echo "=== [3/4] Mode B: Per-service selective hot-reload + --logs + --proxy Round-Robin LB + live kboot.dev.kcl scale-up ==="
 GW_BACKUP="$(mktemp /tmp/gw-orig.XXXXXX)"
 CFG_BACKUP="$(mktemp /tmp/cfg-orig.XXXXXX)"
 cp "$CLUSTER_DIR/gateway_svc.k" "$GW_BACKUP"
 cp "$CLUSTER_DIR/kboot.dev.kcl" "$CFG_BACKUP"
 SEL_LOG="$(mktemp /tmp/kboot-dev-selective.XXXXXX)"
-"$KBOOT_BIN" dev --dir "$CLUSTER_DIR" --logs > "$SEL_LOG" 2>&1 &
+"$KBOOT_BIN" dev --dir "$CLUSTER_DIR" --logs --proxy 19290 --proxy-service ledger > "$SEL_LOG" 2>&1 &
 SEL_PID=$!
 
 ok=0
@@ -78,6 +78,45 @@ if [ "$ok" -ne 1 ]; then
     kill "$SEL_PID" 2>/dev/null || true
     exit 1
 fi
+
+# Verify built-in --proxy Round-Robin load balancer hits all 3 ledger OS processes via single :19290 URL!
+PROXY_HITS=""
+for _ in 1 2 3 4 5 6; do
+    R="$(curl -fsS "http://127.0.0.1:19290/v1/stats")"
+    PROXY_HITS="$PROXY_HITS $R"
+done
+for inst in ledger-0 ledger-1 ledger-2; do
+    if ! printf '%s' "$PROXY_HITS" | grep -q "\"$inst\""; then
+        echo "ERROR: --proxy :19290 did not Round-Robin to $inst! hits=$PROXY_HITS"
+        kill "$SEL_PID" 2>/dev/null || true
+        exit 1
+    fi
+done
+echo "Built-in --proxy Round-Robin LB PASS: single :19290 URL balanced across ledger-0, ledger-1 & ledger-2!"
+
+# Verify standalone `dev:logs -f` live follow + SIGTERM
+FOLLOW_LOG="$(mktemp /tmp/kboot-dev-follow.XXXXXX)"
+"$KBOOT_BIN" dev:logs --dir "$CLUSTER_DIR" ledger --tail 2 -f > "$FOLLOW_LOG" 2>&1 &
+FOLLOW_PID=$!
+sleep 0.3
+"$KBOOT_BIN" dev:restart --dir "$CLUSTER_DIR" ledger >/dev/null
+f_ok=0
+for _ in $(seq 1 40); do
+    if grep -q '\[ledger-0\]' "$FOLLOW_LOG" 2>/dev/null; then
+        f_ok=1; break
+    fi
+    sleep 0.1
+done
+kill -TERM "$FOLLOW_PID" 2>/dev/null || true
+wait "$FOLLOW_PID" 2>/dev/null || true
+if [ "$f_ok" -ne 1 ]; then
+    echo "ERROR: dev:logs -f did not capture live restarted [ledger-0] line!"
+    cat "$FOLLOW_LOG"
+    kill "$SEL_PID" 2>/dev/null || true
+    exit 1
+fi
+rm -f "$FOLLOW_LOG"
+echo "Standalone dev:logs -f live follow PASS!"
 
 # Verify --logs multiplexed worker log streaming captured [ledger-0]
 log_ok=0

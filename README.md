@@ -46,8 +46,8 @@ make test-dev-server
 
 # Built-in kpm-powered Development Server (parallel build, selective hot reload, live topology reload & log stream)
 ./build/kboot doctor
-./build/kboot dev --dir examples/orders_api --port 8000 --workers 2 # zero-config multi-worker + hot reload
-./build/kboot dev --dir tests/kpm_cluster --logs                    # multi-service kboot.dev.kcl + live logs
+./build/kboot dev --dir examples/orders_api --port 8000 --workers 2 --proxy 8080 # multi-worker + built-in Round-Robin LB
+./build/kboot dev --dir tests/kpm_cluster --logs --proxy 19290 --proxy-service ledger # multi-service + live logs + LB
 ./build/kboot dev --dir tests/kpm_cluster --once                    # background kpm cluster mode
 ./build/kboot dev:ps --dir tests/kpm_cluster
 ./build/kboot dev:status --dir tests/kpm_cluster --json
