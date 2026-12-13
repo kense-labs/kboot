@@ -1,0 +1,15 @@
+# model-check-design freeze: spec=DistributedLock.tla config=DistributedLock.cfg at 2026-12-13T02:03Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv e1640fc5f3f30da7f076b9481ffd02bcc37113d701374abe9e28fc7385e839b0 MutualExclusion
+inv e89d17d5f9cbe8f0b1f47726813a04115a91b4d4e4c6562b4585816f6e1649c5 FencingEpochMonotonic
+inv 4800a37274f38a3d90fa1dd385babf14703ceb2acf886239fb0269737a57ad4d NoStaleRelease
+inv eab52e0cd4539d9ce3f027770ba36896c2e5589ccea0f3da00ce9a40d19f5cca NoStaleRenew
+const Clients {c1, c2}
+const MaxEpoch 2
+action Acquire
+action Done
+action FencedWrite
+action LeaseExpire
+action Release
+action Renew
+deadlock on

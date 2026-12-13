@@ -238,5 +238,42 @@ fn main() {
     let dt_hub = clock_ns() - t7;
     print_metric("wakehub_publish", 50000, dt_hub, "ops/s");
 
+    // 9. Zero-Macro Struct <-> JSON Codec (50,000 roundtrips)
+    var json_buf: u8[>..] = [];
+    var decoded = BenchInput { .. };
+    let t8 = clock_ns();
+    for _ in 50000 {
+        json_buf.clear();
+        kboot_validation::to_json(inp, json_buf);
+        let ok = kboot_validation::from_json(json_buf[..], decoded);
+        assert(ok);
+    }
+    let dt_codec = clock_ns() - t8;
+    print_metric("struct_json_rt", 50000, dt_codec, "ops/s");
+
+    // 10. Durable Cache Put+Get & Lease-Fenced Distributed Lock (10,000 ops)
+    assert(!kboot_ddd::is_err(kboot_orm::init_cache_and_lock_tables(db)));
+    var cval: u8[>..] = [];
+    let t9 = clock_ns();
+    for i in 10000 {
+        cval.clear();
+        let _ = kboot_orm::cache_put(db, "bench:k", "bench-val-payload", 60000, 1000 + i);
+        let hit = kboot_orm::cache_get(db, "bench:k", 1000 + i, cval);
+        assert(hit);
+    }
+    let dt_cache = clock_ns() - t9;
+    print_metric("cache_put_get", 10000, dt_cache, "ops/s");
+
+    var dlock = kboot_orm::DistributedLock { .. };
+    let t10 = clock_ns();
+    for i in 5000 {
+        let ok_a, _ = kboot_orm::lock_acquire(db, "bench:lock", 5000, 1000 + i, dlock);
+        assert(ok_a);
+        let ok_r, _ = kboot_orm::lock_release(db, dlock);
+        assert(ok_r);
+    }
+    let dt_lock = clock_ns() - t10;
+    print_metric("dist_lock_cycle", 5000, dt_lock, "ops/s");
+
     assert(sha_acc != 999999999999);
 }

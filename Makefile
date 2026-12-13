@@ -48,6 +48,9 @@ verify:
 	done; \
 	echo "=== Formal Verify (TLA+ / TLC): JobChainHandoff ==="; \
 	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/JobChainHandoff.tla" --repo packages/kboot-queue; \
-	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/JobChainHandoff.tla" --config "specs/tla/JobChainHandoff.cfg"
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/JobChainHandoff.tla" --config "specs/tla/JobChainHandoff.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): DistributedLock ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/DistributedLock.tla" --repo packages/kboot-orm; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/DistributedLock.tla" --config "specs/tla/DistributedLock.cfg"
 
 all: lock audit test test-c-asan build-cli

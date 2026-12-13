@@ -33,7 +33,7 @@ import kboot_cli;
 
 struct AppSettings {
     name: u8[..63] = "KBoot App",
-    version: u8[..31] = "0.4.0",
+    version: u8[..31] = "0.5.0",
     host: u8[..63] = "0.0.0.0",
     port: i32 = 8000,
     db_path: u8[..255] = ":memory:",
@@ -88,18 +88,21 @@ fn server_config(app: const AppSettings&) -> kboot_http::ServerConfig {
 }
 
 // Run one maintenance sweep: reclaim expired job leases, expired outbox leases,
-// and wake durable sleeping workflows. Returns total items recovered/woken.
+// wake durable sleeping workflows, and prune expired cache entries.
 fn maintenance_tick(db: const kboot_orm::Db&, queue: const u8[:], now_ms: i64) -> i64 {
     let q_rec, _ = kboot_queue::reclaim_expired_leases(db, queue, now_ms);
     let ob_rec, _ = kboot_orm::outbox_reclaim_expired(db, now_ms);
     let wf_woke = kboot_workflow::wf_wake_due_sleepers(db, now_ms);
+    let _ = kboot_orm::cache_prune_expired(db, now_ms);
     return q_rec + ob_rec + wf_woke;
 }
 
-// Initialize all KBoot core persistence tables (migrations, DDD outbox, queues, workflows).
+// Initialize all KBoot core persistence tables (migrations, DDD outbox, cache/locks, queues, workflows).
 fn bootstrap_storage(db: const kboot_orm::Db&) -> kboot_ddd::DomainError {
     let e1 = kboot_orm::init_framework_tables(db);
     if kboot_ddd::is_err(e1) { return e1; }
+    let e1b = kboot_orm::init_cache_and_lock_tables(db);
+    if kboot_ddd::is_err(e1b) { return e1b; }
     let e2 = kboot_queue::init_queue_tables(db);
     if kboot_ddd::is_err(e2) { return e2; }
     return kboot_workflow::init_workflow_tables(db);

@@ -10,11 +10,11 @@ It composes **11 independent public sub-repositories** (`kense-labs/kboot-*`) mo
 |---|---|---|---|
 | [kense-labs/kboot-ddd](https://github.com/kense-labs/kboot-ddd) | `packages/kboot-ddd` | `kboot_ddd` | Deep DDD Kernel: `@BoundedContext`, `@Aggregate`, `@Entity`, `@ValueObject`, `@CommandHandler`, `@QueryHandler`, `@Policy`, checked `Money`, `AggregateMeta` optimistic locking, `EventCollector`, `UnitOfWork`, `Specification` |
 | [kense-labs/kboot-config](https://github.com/kense-labs/kboot-config) | `packages/kboot-config` | `kboot_config` | `.env` parser, layered `Config`, secret-redacting JSON `Logger`, O(1) hash-indexed Prometheus counters/gauges/summaries |
-| [kense-labs/kboot-auth](https://github.com/kense-labs/kboot-auth) | `packages/kboot-auth` | `kboot_auth` | Pure-K SHA-256, precomputed-midstate HMAC/PBKDF2-SHA256, Base64URL, fast-path HS256 JWT, Personal Access Tokens (`pat_*`), CSRF double-submit tokens, OAuth 2.1 PKCE S256 (`oauth_*`), signed cookies, unified DDD Access Policy Gate |
-| [kense-labs/kboot-validation](https://github.com/kense-labs/kboot-validation) | `packages/kboot-validation` | `kboot_validation` | `#[laravel::input]` equivalent: compile-time `@Required`, `@MinLen`, `@MaxLen`, `@Range`, `@Email`, `@Slug`, `@OneOf`, hardened SSRF `@PublicUrl`, `@Sensitive`, tri-state `Patch<T>`, RFC 422 bags |
-| [kense-labs/kboot-http](https://github.com/kense-labs/kboot-http) | `packages/kboot-http` | `kboot_http` | Native TCP HTTP/1.1 Keep-Alive Server & Client, `@Get`/`@Post`/`@Put`/`@Patch`/`@Delete`, zero-alloc `:param`/`{param}`/`*wildcard` matching, coalesced writes, RFC 7578 `parse_multipart`, ETag `serve_static_file`, `resp_set_cookie`, security headers, CORS, SSE, O(1) `RateLimiter` |
-| [kense-labs/kboot-orm](https://github.com/kense-labs/kboot-orm) | `packages/kboot-orm` | `kboot_orm` | Eloquent-inspired Typed ORM: `@Table`/`@Column`/`@PrimaryKey` DDL, SQLite3 WAL C FFI with 64-slot LRU stmt cache & single-call JSON rows, typed `QueryBuilder` (`qb_where_int`/`qb_where_in`/`qb_count`/`qb_first_json`/`qb_delete`/`qb_paginate_json`), pure-K PostgreSQL v3 wire driver (`pg_exec_simple`), CAS locks, rollbackable migrations, lease-fenced Outbox Relay |
-| [kense-labs/kboot-realtime](https://github.com/kense-labs/kboot-realtime) | `packages/kboot-realtime` | `kboot_realtime` | Pure-K RFC 6455 WebSocket handshake (SHA-1), live TCP `ws_upgrade_request`/`ws_send_text`/`ws_recv_frame`, `PresenceRegistry`, Redis RESP2 client, circular-ring `WakeHub` SSE fan-out |
+| [kense-labs/kboot-auth](https://github.com/kense-labs/kboot-auth) | `packages/kboot-auth` | `kboot_auth` | Pure-K SHA-256, precomputed-midstate HMAC/PBKDF2-SHA256, Base64URL, fast-path HS256 JWT, Personal Access Tokens (`pat_*`), CSRF double-submit tokens, OAuth 2.1 PKCE S256 (`oauth_*`), Temporary Signed URLs (`signed_url_*`), Hierarchical Scope RBAC (`scopes_allow`), signed cookies, DDD Policy Gate |
+| [kense-labs/kboot-validation](https://github.com/kense-labs/kboot-validation) | `packages/kboot-validation` | `kboot_validation` | `#[laravel::input]` equivalent: compile-time `@Required`, `@MinLen`, `@MaxLen`, `@Range`, `@Email`, `@Slug`, `@OneOf`, hardened SSRF `@PublicUrl`, `@Sensitive`, `@JsonName`, `@JsonIgnore`, zero-macro `fields<T>` Struct↔JSON & URL-encoded form/query codec, tri-state `Patch<T>`, RFC 422 bags |
+| [kense-labs/kboot-http](https://github.com/kense-labs/kboot-http) | `packages/kboot-http` | `kboot_http` | Native TCP HTTP/1.1 Keep-Alive Server & Client, specificity-ordered `@Get`/`@Post`/`@Put`/`@Patch`/`@Delete`/`@Route`, `@RequireAuth`/`@RequireRole`/`@Throttle`/`@UseMiddleware`/`@CacheControl`/`@Deprecated`/`@OpenApi`, OpenAPI 3.1.0 generator, `bind_json`/`bind_query`/`bind_form`/`bind_and_validate`, weak ETag 304, RFC 7578 `parse_multipart`, static ETag server, security headers, CORS, SSE, O(1) `RateLimiter` |
+| [kense-labs/kboot-orm](https://github.com/kense-labs/kboot-orm) | `packages/kboot-orm` | `kboot_orm` | Eloquent-inspired Typed ORM: `@Table`/`@Column`/`@PrimaryKey`/`@Indexed` auto-migration, typed hydration (`find_by_id`/`insert_model`/`update_model`/`delete_by_id`/`count_models`/`paginate_model_json`), `db_transaction`, SQLite3 WAL C FFI with 64-slot LRU stmt cache, durable TTL Cache (`cache_*`), lease-fenced `DistributedLock` (`lock_*`), pure-K PostgreSQL v3 wire driver, CAS locks, rollbackable migrations, lease-fenced Outbox Relay |
+| [kense-labs/kboot-realtime](https://github.com/kense-labs/kboot-realtime) | `packages/kboot-realtime` | `kboot_realtime` | Pure-K RFC 6455 WebSocket handshake (SHA-1), live TCP `ws_upgrade_request`/`ws_send_text`/`ws_recv_frame`, room broadcast `WsHub`, `PresenceRegistry`, Redis RESP2 client, circular-ring `WakeHub` SSE fan-out |
 | [kense-labs/kboot-queue](https://github.com/kense-labs/kboot-queue) | `packages/kboot-queue` | `kboot_queue` | `@Job` & `@Scheduled`, durable DB job queue with `lease_epoch` fencing, crash lease reclaim, idempotent `enqueue_unique`, atomic job chaining (`enqueue_chain_next`), exponential backoff, atomic job batches, DLQ replay, 5-field Cron scheduler |
 | [kense-labs/kboot-workflow](https://github.com/kense-labs/kboot-workflow) | `packages/kboot-workflow` | `kboot_workflow` | Durable multi-step Workflows: memoized `wf_step`, atomic `BEGIN IMMEDIATE` signal wait/deliver, durable sleep timers, Saga compensation preservation, terminal immutability |
 | [kense-labs/kboot-inertia](https://github.com/kense-labs/kboot-inertia) | `packages/kboot-inertia` | `kboot_inertia` | First-class Inertia.js v2 server protocol (`X-Inertia`, `409 Conflict`, `Partial-Data` & `Partial-Except`, validation errors, HTML SPA shell) |
@@ -28,13 +28,13 @@ It composes **11 independent public sub-repositories** (`kense-labs/kboot-*`) mo
 git clone --recursive https://github.com/kense-labs/kboot.git
 cd kboot
 
-# Lock, audit, run all 15 K test suites (incl. v0.2/v0.3/v0.4 decorator E2E), C FFI ASan/UBSan harness, and build CLI
+# Lock, audit, run all 16 K test suites (incl. v0.2/v0.3/v0.4/v0.5 full-stack E2E), C FFI ASan/UBSan harness, and build CLI
 make all
 
 # Run native -O3 --lto --cpu=native microbenchmarks
 make bench
 
-# Run TLA+/TLC formal verification across all 5 concurrency & consistency specs (16 invariants)
+# Run TLA+/TLC formal verification across all 6 concurrency & consistency specs (20 invariants)
 make verify
 
 # Use the compiled Artisan-style CLI
@@ -66,6 +66,7 @@ All core state machines and concurrency protocols are formally modeled in TLA+ (
 - [`specs/tla/OutboxRelay.tla`](specs/tla/OutboxRelay.tla) — Transactional UoW rollback/commit atomicity, multi-relay lease fencing, no phantom or double-published events.
 - [`specs/tla/OptimisticLock.tla`](specs/tla/OptimisticLock.tla) — Aggregate CAS optimistic concurrency (`WHERE id = ? AND version = loaded_version`), zero lost updates.
 - [`specs/tla/JobChainHandoff.tla`](specs/tla/JobChainHandoff.tla) — Idempotent `enqueue_unique` deduplication, strict parent-before-child chain handoff (`waiting_chain` → `pending`), zero premature child execution on parent failure.
+- [`specs/tla/DistributedLock.tla`](specs/tla/DistributedLock.tla) — Lease-fenced distributed mutex (`lock_acquire` / `lock_renew` / `lock_release` / `lock_fence_check`): strict mutual exclusion, monotonic fencing epochs, zero stale release or renewal by zombie holders.
 
 ## License
 
