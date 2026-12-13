@@ -1,0 +1,19 @@
+// KBoot built-in kpm dev server topology (`kboot dev`)
+// Runs a 5-process microservices cluster: 3 x ledger-svc + 2 x gateway-svc (--depends ledger)
+
+service "ledger" {
+    entry = "ledger_svc.k"
+    host = "127.0.0.1"
+    port = 19100
+    numprocs = 3
+    env = "DATABASE_PATH=.kboot/dev.db"
+}
+
+service "gateway" {
+    entry = "gateway_svc.k"
+    host = "127.0.0.1"
+    port = 19200
+    numprocs = 2
+    depends = "ledger"
+    env = "DATABASE_PATH=.kboot/dev.db"
+}

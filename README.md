@@ -18,7 +18,7 @@ It composes **12 independent public sub-repositories** (`kense-labs/kboot-*`) mo
 | [kense-labs/kboot-queue](https://github.com/kense-labs/kboot-queue) | `packages/kboot-queue` | `kboot_queue` | `@Job` & `@Scheduled`, durable DB job queue with `lease_epoch` fencing, crash lease reclaim, idempotent `enqueue_unique`, atomic job chaining (`enqueue_chain_next`), exponential backoff, atomic job batches, DLQ replay, 5-field Cron scheduler |
 | [kense-labs/kboot-workflow](https://github.com/kense-labs/kboot-workflow) | `packages/kboot-workflow` | `kboot_workflow` | Durable multi-step Workflows: memoized `wf_step`, atomic `BEGIN IMMEDIATE` signal wait/deliver, durable sleep timers, Saga compensation preservation, terminal immutability |
 | [kense-labs/kboot-inertia](https://github.com/kense-labs/kboot-inertia) | `packages/kboot-inertia` | `kboot_inertia` | First-class Inertia.js v2 server protocol (`X-Inertia`, `409 Conflict`, `Partial-Data` & `Partial-Except`, validation errors, HTML SPA shell) |
-| [kense-labs/kboot-cli](https://github.com/kense-labs/kboot-cli) | `packages/kboot-cli` | `kboot_cli` | Artisan-style CLI executable (`new` full DDD app scaffold, `make:aggregate`, `make:controller`, `make:migration`, `make:job`, `make:workflow`, `doctor`, `version`) |
+| [kense-labs/kboot-cli](https://github.com/kense-labs/kboot-cli) | `packages/kboot-cli` | `kboot_cli` | Artisan-style CLI + built-in `kpm`-powered dev server (`dev` with hot reload & multi-service `kboot.dev.kcl`, `dev:ps`, `dev:logs`, `dev:restart`, `dev:stop`, `new`, `make:*`, `doctor`, `version`) |
 | [kense-labs/kboot-mesh](https://github.com/kense-labs/kboot-mesh) | `packages/kboot-mesh` | `kboot_mesh` | Microservices Runtime & Governance (`v0.6.0`): `@Service`/`@RpcEndpoint`, lease-fenced `ServiceRegistry` + Round-Robin failover discovery, `CircuitBreaker` (`Closed → Open → HalfOpen` probe cap), typed JSON RPC client (`X-Trace-Id`, `Idempotency-Key`), multi-process `Idempotency-Key` store, HMAC-SHA256 signed Outbox→Webhook Relay & Consumer Inbox |
 | **Umbrella Crate** (this repo) | `packages/kboot` | `kboot` | Composes all 12 submodules via `kboot::configure()`, `import kboot.prelude;`, 64-conn Keep-Alive reactor `serve_forever()`, `maintenance_tick()`, full-stack E2E tests & benchmarks |
 
@@ -41,8 +41,19 @@ make verify
 # Run multi-process ./kpm microservices concurrency race-condition E2E (3 x ledger + 2 x gateway)
 make test-kpm-race
 
-# Use the compiled Artisan-style CLI
+# Run built-in kboot dev server E2E (multi-service kboot.dev.kcl + zero-config hot-reload)
+make test-dev-server
+
+# Built-in kpm-powered Development Server (hot reload + multi-process supervision)
 ./build/kboot doctor
+./build/kboot dev --dir examples/orders_api --port 8000             # zero-config single-service + hot reload
+./build/kboot dev --dir tests/kpm_cluster --once                    # multi-service kboot.dev.kcl cluster (background)
+./build/kboot dev:ps --dir tests/kpm_cluster
+./build/kboot dev:logs --dir tests/kpm_cluster ledger
+./build/kboot dev:restart --dir tests/kpm_cluster gateway
+./build/kboot dev:stop --dir tests/kpm_cluster
+
+# Artisan-style DDD code generators
 ./build/kboot make:aggregate billing Invoice
 ./build/kboot make:job billing charge_card
 ./build/kboot make:workflow payout_saga

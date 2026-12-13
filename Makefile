@@ -5,7 +5,7 @@ TLA_SKILL ?= /Users/roylin/.gemini/config/plugins/dmoka-skills/skills/model-chec
 SUBMODULES := kboot-ddd kboot-config kboot-auth kboot-validation kboot-http kboot-orm kboot-realtime kboot-queue kboot-workflow kboot-inertia kboot-cli kboot-mesh
 PACKAGES := $(SUBMODULES) kboot
 
-.PHONY: lock audit test test-c-asan build-cli bench verify test-kpm-race all
+.PHONY: lock audit test test-c-asan build-cli bench verify test-kpm-race test-dev-server all
 
 lock:
 	@set -e; for pkg in $(SUBMODULES); do \
@@ -61,5 +61,8 @@ verify:
 
 test-kpm-race:
 	bash tests/kpm_cluster/run_kpm_race_e2e.sh
+
+test-dev-server: build-cli
+	bash tests/kpm_cluster/test_kboot_dev_e2e.sh
 
 all: lock audit test test-c-asan build-cli
