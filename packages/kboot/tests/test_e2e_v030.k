@@ -1,7 +1,7 @@
 // End-to-End Integration Test for KBoot v0.3.0 Features:
 //  1. Multipart/form-data file upload parsing + Static file server (ETag/304 + traversal block)
 //  2. Security headers & Set-Cookie headers
-//  3. Eloquent QueryBuilder (where_int, where_in, count, first_json, paginate_json, delete) + migration rollback
+//  3. Parameterized QueryBuilder (where_int, where_in, count, first_json, paginate_json, delete) + migration rollback
 //  4. PAT API keys, CSRF HMAC tokens, OAuth 2.1 PKCE S256 verification
 //  5. Idempotent Queue enqueue_unique + Atomic Job Chaining (waiting_chain -> pending on parent complete)
 //  6. Live TCP WebSocket Upgrade + PING/PONG + Text Echo + Channel Presence Registry
@@ -96,7 +96,7 @@ fn main() {
     assert(found_nosniff && found_cookie);
 
     // =========================================================================
-    // 2. Eloquent QueryBuilder Extensions & Migration Rollback
+    // 2. Parameterized QueryBuilder Extensions & Migration Rollback
     // =========================================================================
     var db, eopen = kboot_orm::db_open_sqlite(":memory:");
     assert(!kboot_ddd::is_err(eopen));

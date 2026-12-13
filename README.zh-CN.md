@@ -1,0 +1,263 @@
+# KBoot — 纯 K 语言全栈 DDD 与微服务框架
+
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+**KBoot**（`kense-labs/kboot`）是为 [K 编程语言](https://github.com/kense-labs/klang) 打造的企业级、**100% 纯 K 语言**全栈 Web、领域驱动设计（DDD）与微服务框架。
+
+基于**第一性原理**构建，KBoot 深度释放 K 语言的原生 AOT 编译、编译期类型化装饰器与零 GC 内存模型，在一个高度内聚的 Monorepo 中同时交付**系统级性能与体量**、**声明式工程体验**以及**经过形式化验证的分布式一致性**。
+
+---
+
+## 为什么是 KBoot？第一性原理视角
+
+现代后端架构长期受困于一个由传统技术栈强加的“**不可能三角**”：
+
+- **高生产力运行时框架**往往依赖虚拟机、垃圾回收与运行时反射，带来高内存占用、冷启动抖动与隐式性能税。
+- **底层系统开发框架**虽然足够快，却迫使团队手写大量路由、鉴权、校验、队列、事务外箱与多进程协调胶水代码。
+- **并发与故障场景下的正确性**（更新丢失、僵尸锁持有者、Webhook 重复投递、工作流信号丢失）几乎无法靠普通单元测试发现，往往在生产多进程部署中静默爆发。
+
+KBoot 从底层的四个语言与系统原语出发，一次性打破这一对立：
+
+1. **100% 纯 K 实现——零自定义 C/C++ 胶水技术债**
+   `packages/` 下所有子包均为纯 K 源码（`make pure-k-check` 强制校验 `0` 个 `.c`/`.h`/`.cpp` 文件）。密码学（16 字滑动窗口 SHA-256、预计算中态 HMAC/PBKDF2、支持零停机密钥轮换的 HS256 JWT）、128 字节位掩码 LUT 校验器、HTTP/1.1 Keep-Alive Reactor、RFC 6455 WebSocket、PostgreSQL v3 线协议以及直连 `extern "sqlite3"` 动态库绑定均**无需任何 C 编译器或第三方 C 头文件 SDK**，在 **macOS ARM64、Linux ARM64/x86_64、Windows x86_64** 上一次编写即可编译出 **< 500 KB** 的原生二进制。
+2. **编译期类型化装饰器——零运行时反射开销**
+   依托 K 原生的 `decorator` 声明、AOP `wrap { next() }` 拦截器以及针对 `decorated<D, ...>` 和 `fields<T>` 的 `const for` 编译期展开，路由（`@Get`/`@Post`）、数据表模型（`@Table`/`@Column`）、输入校验（`@Required`/`@Email`/`@Uuid`/`@Sensitive`）、访问控制（`@RequireAuth`/`@RequireRole`/`@Throttle`）、异步任务（`@Job`/`@Scheduled`）、持久化工作流（`@WorkflowDef`）及 OpenAPI 3.1.0 文档全部在编译期完成展开。仅需一行 `import kboot.prelude;`，即可使用无命名空间前缀的简洁装饰器语法，同时保持零运行时反射损耗。
+3. **内核原生领域驱动设计（DDD）与原子一致性**
+   战略与战术 DDD 原语（`@BoundedContext`、`@Aggregate`、`@Entity`、`@ValueObject`、防溢出 `Money`、`Specification`、`@Policy`）位于整个依赖图最底层。`UnitOfWork` + `EventCollector` + `flush_uow_outbox` 确保聚合状态变更与领域事件在同一 ACID 事务内原子提交，并内置 CAS 乐观锁、嵌套 Savepoint 事务以及带校验和防漂移检查的数据库迁移引擎。
+4. **形式化验证 + 真实多进程竞态压测的分布式运行时**
+   全部 8 套核心并发与分布式协议均通过 **TLA+ / TLC 2.19 穷举模型检验（28 条安全不变量，Fail-Closed，100% 动作覆盖率）**，并在基于 `kpm` 拉起的**真实 5 进程微服务集群**上通过 6 项高并发竞态风暴压测。框架内置基于 `kpm` 的 `kboot dev` 开发服务器，开箱支持按需增量热重载、多服务编排以及内置 Round-Robin 开发代理。
+
+---
+
+## 30 秒速览：声明式纯 K 业务服务
+
+引入 `import kboot.prelude;` 后，领域模型、输入校验、HTTP 路由、OpenAPI 文档、限流与幂等后台任务即可直接编译为单个无反射原生可执行文件：
+
+```k
+import std;
+import kboot;
+import kboot.prelude;
+import kboot_ddd;
+import kboot_http;
+import kboot_orm;
+import kboot_queue;
+
+@Aggregate("Order", "billing")
+@Table("orders")
+struct kboot_models::Order {
+    @PrimaryKey @Column("id", "TEXT", false)
+    id: u8[..63] = "",
+
+    @Indexed @Column("customer_email", "TEXT", false)
+    customer_email: u8[..127] = "",
+
+    @Column("amount_cents", "INTEGER", false)
+    amount_cents: i64 = 0,
+
+    @Column("status", "TEXT", false)
+    status: u8[..31] = "created",
+}
+
+struct CreateOrderInput {
+    @Required @Email @JsonName("customerEmail")
+    customer_email: u8[..127] = "",
+
+    @Range(1, 100000000) @JsonName("amountCents")
+    amount_cents: i64 = 0,
+}
+
+@Post("/v1/orders")
+@Throttle(60, 60000)
+@OpenApi("Create order", "Orders")
+fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
+    var input = CreateOrderInput { .. };
+    if !kboot_http::bind_and_validate(req, resp, input) { return; }
+
+    let oid = kboot_ddd::entity_id_new("ord");
+    let order = kboot_models::Order {
+        id: oid.raw,
+        customer_email: input.customer_email,
+        amount_cents: input.amount_cents,
+        status: "created",
+    };
+    let err = kboot_orm::insert_model(ctx.db, order);
+    if kboot_ddd::is_err(err) { kboot_http::resp_error(resp, err); return; }
+
+    var jid: u8[>..] = [];
+    let _, _ = kboot_queue::enqueue_unique(ctx.db, "default", "send_receipt", "{}", order.id[..], 0, 3, "", jid);
+    kboot_http::resp_json_struct(resp, 201, order);
+}
+
+@Job("default", 3)
+fn kboot_jobs::send_receipt(db: const Db&, ctx: AppCtx&, job: ClaimedJob, payload: const u8[:]) -> DomainError {
+    let _ = db; let _ = ctx; let _ = job; let _ = payload;
+    return kboot_ddd::ok_err();
+}
+```
+
+完整可运行示例请参考 [`examples/orders_api/main.k`](examples/orders_api/main.k)。
+
+---
+
+## 模块化架构（12 个独立子仓库 + 总装配包）
+
+KBoot 保持严格无环的分层依赖结构（`kboot-ddd` 与 `kboot-config` 位于最底层且零内部依赖）。每个子包均作为独立公共仓库（`kense-labs/kboot-*`）维护，并以 Git Submodule 挂载在 `packages/` 下：
+
+| 子仓库 | 挂载路径 | 模块名 | 核心职责与能力 |
+|---|---|---|---|
+| [kense-labs/kboot-ddd](https://github.com/kense-labs/kboot-ddd) | `packages/kboot-ddd` | `kboot_ddd` | 零依赖 DDD 内核：`@BoundedContext`、`@Aggregate`、`@Entity`、`@ValueObject`、`@CommandHandler`、`@QueryHandler`、`@Policy`、防溢出 `Money`、`AggregateMeta` 乐观锁、`EventCollector`、`UnitOfWork`、`Specification` |
+| [kense-labs/kboot-config](https://github.com/kense-labs/kboot-config) | `packages/kboot-config` | `kboot_config` | `.env` 与系统环境变量分层配置、启动期 Fail-Fast 校验（`ConfigReport`/`config_require`）、敏感字段脱敏 JSON 日志、O(1) Prometheus 指标与 8 桶延迟直方图（`LatencyHistogram`） |
+| [kense-labs/kboot-auth](https://github.com/kense-labs/kboot-auth) | `packages/kboot-auth` | `kboot_auth` | 纯 K 16 字滑动窗口 SHA-256、8 槽中态缓存 HMAC 与寄存器内 PBKDF2-SHA256、128 字节 LUT Base64URL、严格 HS256 JWT（`iss`/`aud`/`leeway` 与多密钥零停机轮换）、仅存哈希的 `api_key_generate`/`api_key_verify`、PAT、CSRF、OAuth 2.1 PKCE S256、临时签名 URL、层级 RBAC |
+| [kense-labs/kboot-validation](https://github.com/kense-labs/kboot-validation) | `packages/kboot-validation` | `kboot_validation` | 编译期 `@Required`、`@MinLen`、`@MaxLen`、`@Range`、`@Email`、`@Slug`、`@Uuid`、`@AlphaNum`、`@OneOf`、防 SSRF `@PublicUrl`、`@Sensitive`、`@JsonName`、`@JsonIgnore`；128 字节 ASCII 位掩码 LUT；零宏 `fields<T>` JSON 与表单编解码；三态 `Patch<T>`；RFC 422 错误包 |
+| [kense-labs/kboot-http](https://github.com/kense-labs/kboot-http) | `packages/kboot-http` | `kboot_http` | 纯 K TCP HTTP/1.1 Keep-Alive Reactor（自适应轮询 + 空闲连接超时回收）与客户端；按特异性排序的 `@Get`/`@Post`/`@Put`/`@Patch`/`@Delete`/`@Route`；`@RequireAuth`/`@RequireRole`/`@Throttle`/`@CacheControl`/`@Deprecated`/`@OpenApi`；实时 OpenAPI 3.1.0；`bind_and_validate`、RFC 9110 ETag `304`、`405` + `Allow`、OWASP 安全头、结构化 JSON 访问日志、RFC 7578 Multipart、CORS、SSE、O(1) 限流器 |
+| [kense-labs/kboot-orm](https://github.com/kense-labs/kboot-orm) | `packages/kboot-orm` | `kboot_orm` | 纯 K 类型化 ORM：直连 `extern "sqlite3"`（256 连接池、64 槽 LRU 预编译语句缓存、`SQLITE_BUSY` 退避重试）+ 纯 K PostgreSQL v3 线协议；`@Table`/`@Column`/`@PrimaryKey`/`@Indexed` 自动建表；`insert_model`/`find_by_id`/`paginate_model_json`；嵌套 Savepoint 事务；SQL 标识符防注入守卫；校验和防漂移迁移（`run_migration_checked`）；持久化 TTL 缓存；租约围栏分布式锁；事务外箱中继 |
+| [kense-labs/kboot-realtime](https://github.com/kense-labs/kboot-realtime) | `packages/kboot-realtime` | `kboot_realtime` | 纯 K RFC 6455 WebSocket 握手（SHA-1）与 TCP 帧收发、房间广播 `WsHub`、`PresenceRegistry` 在线状态注册表、Redis RESP2 客户端、定长环形缓冲 `WakeHub` SSE 扇出 |
+| [kense-labs/kboot-queue](https://github.com/kense-labs/kboot-queue) | `packages/kboot-queue` | `kboot_queue` | `@Job` 与 `@Scheduled`、单调 `lease_epoch` 围栏持久化任务队列、崩溃租约自动回收、幂等入队 `enqueue_unique`、原子父子任务链（`enqueue_chain_next`）、指数退避重试、原子任务批次、死信队列重放、5 字段 Cron 调度 |
+| [kense-labs/kboot-workflow](https://github.com/kense-labs/kboot-workflow) | `packages/kboot-workflow` | `kboot_workflow` | 持久化多步检查点工作流引擎：确定性步骤记忆化（`wf_step`）、`BEGIN IMMEDIATE` 原子信号等待/投递（零丢失唤醒）、持久化休眠定时器、Saga 补偿链路保护、终态不可变保证 |
+| [kense-labs/kboot-inertia](https://github.com/kense-labs/kboot-inertia) | `packages/kboot-inertia` | `kboot_inertia` | 原生 Inertia.js v2 服务端协议适配（`X-Inertia`、`409 Conflict` 版本刷新、`Partial-Data`/`Partial-Except` 局部刷新、校验错误包、安全转义 HTML SPA 外壳） |
+| [kense-labs/kboot-cli](https://github.com/kense-labs/kboot-cli) | `packages/kboot-cli` | `kboot_cli` | 开发者 CLI 与内置 `kpm` 开发服务器（`dev` 增量热重载、多服务 `kboot.dev.kcl` 集群编排与内置 Round-Robin 代理；`dev:ps`/`dev:status`/`dev:logs`/`dev:restart`/`dev:stop`；`new`、`make:*` DDD 生成器、`doctor`、`version`） |
+| [kense-labs/kboot-mesh](https://github.com/kense-labs/kboot-mesh) | `packages/kboot-mesh` | `kboot_mesh` | 微服务运行时与治理：`@Service`/`@RpcEndpoint`、租约围栏服务注册发现与 Round-Robin 故障转移、熔断器 `CircuitBreaker`（`Closed → Open → HalfOpen` 探针上限）、带 `X-Trace-Id`/`Idempotency-Key` 透传的 RPC 客户端、跨进程幂等键存储、HMAC-SHA256 签名 Outbox→Webhook 中继与消费收件箱 |
+| **总装配包**（本仓库） | `packages/kboot` | `kboot` | 聚合全部 12 个子包，提供 `kboot::configure()`、`import kboot.prelude;`、`bootstrap_app()`、`serve_forever()`、`maintenance_tick()`、全栈 E2E 测试与性能基准套件 |
+
+---
+
+## 快速开始
+
+```bash
+# 1. 递归克隆主仓库及全部 12 个子模块
+git clone --recursive https://github.com/kense-labs/kboot.git
+cd kboot
+
+# 2. 执行纯 K 门禁（校验 0 个 C/C++ 文件）、锁定/审计依赖、运行全部 17 套 K 测试并构建 CLI
+make all
+
+# 3. 运行 16 项纯 K 原生 AOT 性能基准测试（-O3 --lto --cpu=native）
+make bench
+
+# 4. 运行 TLA+/TLC 形式化验证（8 套规约，28 条不变量，Fail-Closed）
+make verify
+
+# 5. 运行真实 5 进程 ./kpm 微服务并发竞态端到端压测（3 × ledger + 2 × gateway）
+make test-kpm-race
+
+# 6. 运行内置 kboot dev 开发服务器端到端测试（单服务热重载 + 多服务 kboot.dev.kcl 集群）
+make test-dev-server
+```
+
+### 内置 `kpm` 开发服务器与 DDD 代码生成器
+
+```bash
+# 运行环境体检
+./build/kboot doctor
+
+# 启动单服务 2 进程工作集群 + 内置 Round-Robin 开发代理 + 源码热重载
+./build/kboot dev --dir examples/orders_api --port 8000 --workers 2 --proxy 8080
+
+# 启动由 kboot.dev.kcl 描述的多微服务集群 + 实时聚合日志 + 负载均衡代理
+./build/kboot dev --dir tests/kpm_cluster --logs --proxy 19290 --proxy-service ledger
+
+# 查看与运维开发集群
+./build/kboot dev:ps --dir tests/kpm_cluster
+./build/kboot dev:status --dir tests/kpm_cluster --json
+./build/kboot dev:logs --dir tests/kpm_cluster ledger --tail 50 -f
+./build/kboot dev:restart --dir tests/kpm_cluster gateway
+./build/kboot dev:stop --dir tests/kpm_cluster
+
+# 初始化项目与生成 DDD 构件
+./build/kboot new acme-billing
+./build/kboot make:aggregate billing Invoice
+./build/kboot make:controller billing Invoices
+./build/kboot make:job billing charge_card
+./build/kboot make:workflow payout_saga
+```
+
+---
+
+## 编译期约定命名空间
+
+只需 `import kboot.prelude;`，框架即通过 5 个编译期约定命名空间自动发现并装配全部业务构件，零运行时反射扫描：
+
+| 命名空间 | 装饰器 | 编译期 / 启动期行为 |
+|---|---|---|
+| `kboot_models` | `@Table`、`@Column`、`@PrimaryKey`、`@Indexed`、`@Aggregate` | `kboot::bootstrap_app(db)` 自动建表与建索引；支持 `insert_model`、`find_by_id_json`、`paginate_model_json`、`delete_by_id` |
+| `kboot_routes` | `@Get`、`@Post`、`@Put`、`@Patch`、`@Delete`、`@Route`、`@RequireAuth`、`@RequireRole`、`@Throttle`、`@CacheControl`、`@Deprecated`、`@OpenApi` | 按特异性自动排序的编译期路由分发，自动绑定校验 `bind_and_validate` 与结构体序列化 `resp_json_struct`，内置 `/openapi.json`（OpenAPI 3.1.0）与 `/_routes` |
+| `kboot_listeners` | `@EventListener("order.created")` / `@EventListener("*")` | `UnitOfWork` 提交后的编译期领域事件扇出（`uow_dispatch_listeners`） |
+| `kboot_jobs` | `@Job`、`@Scheduled` | 自动发现队列 Worker（`run_worker_once`）与按分钟去重的定时任务（`tick_scheduled_jobs`） |
+| `kboot_workflows` | `@WorkflowDef` | 自动发现并调度持久化工作流（`dispatch_workflow`） |
+| **AOP 拦截器** | `@Traced("label")`、`@TracedAsync("label")` | 零开销 `wrap { next() }` / `wrap { await next() }` 链路观测切面 |
+
+---
+
+## 形式化验证与多进程并发竞态实测
+
+### 1. TLA+ / TLC 2.19 形式化验证（`specs/tla/` — 8 套规约，28 条不变量）
+
+每份 TLA+ 规约均与核心源码精确行号锚定（`anchors.sh`），经 TLC 2.19 穷举探索（开启死锁检测、100% 动作覆盖率、Fail-Closed `VERDICT: PASS`），并逐条注入缺陷突变体证明所有不变量均具备检出能力：
+
+| 规约文件 | 验证协议 | 核心安全不变量 |
+|---|---|---|
+| [`JobQueueLease.tla`](specs/tla/JobQueueLease.tla) | 队列租约认领与崩溃恢复 | 单调 `lease_epoch` 围栏、过期 Worker ACK/Fail 严格拒绝、批次计数精确一致 |
+| [`WorkflowSignal.tla`](specs/tla/WorkflowSignal.tla) | 工作流信号与 Saga 补偿 | `BEGIN IMMEDIATE` 原子等待/投递（零丢失唤醒）、单次消费、Saga 补偿完整保留、终态不可变 |
+| [`OutboxRelay.tla`](specs/tla/OutboxRelay.tla) | 事务外箱中继 | UoW 提交/回滚原子性、多中继器租约围栏、零幻影发布与零重复发布 |
+| [`OptimisticLock.tla`](specs/tla/OptimisticLock.tla) | 聚合 CAS 乐观并发 | `WHERE id = ? AND version = loaded_version` 严格保证零更新丢失 |
+| [`JobChainHandoff.tla`](specs/tla/JobChainHandoff.tla) | 幂等入队与任务链交接 | `enqueue_unique` 严格去重、父任务成功后才将子任务由 `waiting_chain` 转为 `pending` |
+| [`DistributedLock.tla`](specs/tla/DistributedLock.tla) | 租约围栏分布式互斥锁 | 严格互斥、跨释放/重获取单调递增围栏纪元、僵尸持有者续约与释放彻底拦截 |
+| [`CircuitBreaker.tla`](specs/tla/CircuitBreaker.tla) | 微服务熔断器 | `HalfOpen` 并发探针数严格有界、`Open` 冷却期内零放行、半开失败立刻重开、`Closed` 计数归零 |
+| [`IdempotencyInbox.tla`](specs/tla/IdempotencyInbox.tla) | 跨进程幂等键与收件箱 | 跨 OS 进程至多执行一次副作用、载荷哈希冲突返回 `422`、确定性缓存重放、零幻影完成 |
+
+### 2. 真实 5 进程 `./kpm` 微服务并发竞态压测（`tests/kpm_cluster/`）
+
+`make test-kpm-race` 实时编译两个微服务（`ledger-svc`、`gateway-svc`），由 `kpm` 拉起 **5 进程集群（3 × `ledger-svc` + 2 × `gateway-svc`）** 并执行 6 场并发风暴验证：
+
+1. **CAS 乐观锁扣款风暴**：60 并发扣款跨 3 个账本 OS 进程 → 余额精确一致，`0` 更新丢失。
+2. **跨进程 Idempotency-Key 风暴**：30 并发 + 重放请求跨 2 网关 → 3 账本 → 精确扣款 `1` 次、缓存响应完全一致、载荷篡改返回 `422`。
+3. **租约围栏分布式锁风暴**：跨 3 进程并发进入临界区 → 围栏纪元严格单调 `1..N`，`0` 区间重叠。
+4. **多进程任务队列争抢**：80 次重复入队 → 40 成功 / 40 去重，3 个竞争进程消费 → 40/40 精确一次执行。
+5. **签名 Outbox 中继与 Webhook 收件箱风暴**：HMAC 篡改严格 `401`，30 倍重复签名投递仅受理 `1` 次，双中继器竞争实现精确 1-to-1 投递。
+6. **实时杀进程故障转移与熔断恢复**：`kpm stop ledger-0` 后 10/10 自动故障转移；全部停止后触发 `503 circuit_open`；重启后经 `HalfOpen → Closed` 自动恢复。
+
+---
+
+## 纯 K 性能表现与跨平台体量
+
+以下 16 项核心子系统微基准全部运行 **100% 纯 K 代码**（Apple Silicon ARM64，`k build -O3 --lto --cpu=native`，`make bench`）——零自定义 C/C++ 代码，零 GC 停顿：
+
+| 子系统 | 基准项 | 纯 K 吞吐量 |
+|---|---|---:|
+| **密码学与认证** | `sha256_64kb`（16 字滑动窗口纯 K SHA-256） | **436.7 MB/s** |
+| **密码学与认证** | `sha256_4kb`（16 字滑动窗口纯 K SHA-256） | **271.0 MB/s** |
+| **密码学与认证** | `pbkdf2_5k`（寄存器内 `u32[8]` 纯 K PBKDF2-SHA256） | **3.92M iter/s** |
+| **密码学与认证** | `jwt_sign_verify`（中态缓存 HMAC + 128B LUT Base64URL） | **766.6K ops/s** |
+| **解析 / 路由 / JSON** | `match_route_20_table`（Prefix8 编译期路由表） | **80.13M ops/s** |
+| **解析 / 路由 / JSON** | `validate_struct`（128B ASCII 位掩码 LUT + `const for`） | **32.11M ops/s** |
+| **解析 / 路由 / JSON** | `match_route_param`（零分配参数路由匹配） | **31.08M ops/s** |
+| **解析 / 路由 / JSON** | `struct_json_rt`（零宏 `fields<T>` 结构体↔JSON 往返） | **11.38M ops/s** |
+| **解析 / 路由 / JSON** | `http_req_parse`（单遍直偏移 HTTP/1.1 解析器） | **7.43M ops/s** |
+| **存储 / 队列 / 实时** | `metrics_inc_64`（开放寻址 O(1) Prometheus 指标表） | **202.02M ops/s** |
+| **存储 / 队列 / 实时** | `wakehub_publish`（定长环形缓冲 SSE 扇出） | **78.74M ops/s** |
+| **存储 / 队列 / 实时** | `sqlite_select_json`（`extern "sqlite3"` + 64 槽 LRU 语句缓存） | **4.08M qps** |
+| **存储 / 队列 / 实时** | `cache_put_get`（持久化 SQLite WAL TTL 缓存） | **1.30M ops/s** |
+| **存储 / 队列 / 实时** | `dist_lock_cycle`（租约围栏分布式锁完整周期） | **630.0K ops/s** |
+| **存储 / 队列 / 实时** | `queue_enqueue_claim_ack`（持久化入队 + 租约认领 + 确认） | **210.2K ops/s** |
+| **存储 / 队列 / 实时** | `json_100_rows`（100 行 SQLite 查询直接输出 JSON 数组） | **123.6K qps** |
+
+### 跨平台原生二进制体量（100% 纯 K，无需 C 工具链）
+
+| 目标平台 | 架构 | 构建命令 | 验证门禁 | Strip 后体积 |
+|---|---|---|---|---:|
+| **macOS** | ARM64 (Apple Silicon) | `k build -O3 --lto --cpu=native` | 17/17 K 测试 + 8/8 TLA+ + 6/6 `kpm` 竞态 + `dev` E2E | **~240 KB** |
+| **Linux** | ARM64 (Ubuntu / UTM) | `k build -O3 --lto --cpu=native` | 17/17 K 测试 + 16/16 纯 K 基准 | **~285 KB** |
+| **Windows 11** | x86_64 | `k build -O3` | 16/16 纯 K 基准（动态链接 `sqlite3.dll`） | **~484 KB** |
+
+---
+
+## 更多文档
+
+- [`README.md`](README.md) — Full English Documentation
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — DDD 分层架构、编译期保证与并发运行时模型
+- [`AGENTS.md`](AGENTS.md) — 面向贡献者与 AI 编程代理的工程不变量与验证清单
+- [`examples/orders_api/main.k`](examples/orders_api/main.k) — 端到端声明式装饰器参考服务
+
+## 许可证
+
+MIT © Kense Labs

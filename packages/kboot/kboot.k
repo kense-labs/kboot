@@ -1,4 +1,4 @@
-// KBoot — Umbrella Full-Stack DDD Web Framework for K (Laravel for Rust equivalent).
+// KBoot — 100% Pure-K Enterprise DDD Full-Stack Web Framework.
 //
 // Composes all 11 modular sub-packages behind a clean `Application` bootstrapper:
 //   kboot_ddd        — Aggregates, Entities, ValueObjects, DomainEvents, Outbox, CQRS, UoW
@@ -6,12 +6,12 @@
 //   kboot_auth       — SHA-256, HMAC, PBKDF2, HS256 JWT, PKCE, DDD Policy Gate
 //   kboot_validation — Compile-time @Required/@Email/@Slug/@Range/@Sensitive struct validation
 //   kboot_http       — Native HTTP/1.1 Server/Client, @Get/@Post routing, CORS, SSE
-//   kboot_orm        — SQLite3 WAL C FFI + PG v3 wire, QueryBuilder, Migrations, Outbox
+//   kboot_orm        — Pure-K SQLite3 WAL (extern sqlite3) + PG v3 wire, QueryBuilder, Migrations, Outbox
 //   kboot_realtime   — Redis RESP2 client, WakeHub SSE fan-out, RFC 6455 WebSockets
 //   kboot_queue      — Durable job queues, retries/DLQ, batches, Cron scheduler
 //   kboot_workflow   — Durable multi-step checkpointed workflows & Saga compensation
 //   kboot_inertia    — First-class Inertia.js server protocol
-//   kboot_cli        — Artisan-style scaffolding & DDD code generators
+//   kboot_cli        — Developer CLI, kpm dev server & DDD code generators
 
 namespace kboot;
 

@@ -1,161 +1,290 @@
-# KBoot — Full-Stack DDD Web Framework for K
+# KBoot — Pure-K Full-Stack DDD & Microservices Framework
 
-**KBoot** (`kense-labs/kboot`) is the K-language monorepo superproject inspired by [Laravel for Rust](https://laravel.com/rust), deeply architected around **Domain-Driven Design (DDD)**.
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-It composes **12 independent public sub-repositories** (`kense-labs/kboot-*`) mounted as Git submodules under `packages/`, alongside the umbrella `packages/kboot` crate, end-to-end tests, `./kpm` multi-process concurrency race cluster harness, performance benchmarks, and TLA+/TLC formal verification proofs.
+**KBoot** (`kense-labs/kboot`) is an enterprise-grade, **100% Pure-K** full-stack web, Domain-Driven Design (DDD), and microservices framework for the [K programming language](https://github.com/kense-labs/klang).
 
-## Monorepo & Sub-Repositories Architecture (12 Submodules + Umbrella Crate)
+Built from **first principles** on top of K's native AOT compiler, compile-time typed decorators, and zero-GC memory model, KBoot unifies systems-level efficiency, declarative application ergonomics, and formally verified distributed correctness inside a single cohesive monorepo.
 
-| Sub-Repository / Submodule | Mount Path | Module | Laravel-for-Rust Equivalent & DDD Role |
+---
+
+## Why KBoot? First-Principles Architecture
+
+Modern backend engineering is routinely trapped in a false trade-off between **native performance**, **developer ergonomics**, and **distributed correctness**:
+
+- High-level runtime frameworks trade memory, cold-start latency, and runtime reflection for productivity.
+- Low-level systems toolkits demand manual routing, hand-rolled auth/validation, and fragile glue code for queues, outboxes, and multi-process coordination.
+- Concurrency bugs—lost updates, zombie lock holders, duplicate webhook deliveries, and lost workflow signals—rarely surface in unit tests and fail silently in production.
+
+KBoot eliminates this trade-off by deriving every layer from four foundational primitives:
+
+1. **100% Pure K — Zero Custom C/C++ Wrapper Debt**
+   Every crate under `packages/` is pure K source (`make pure-k-check` enforces `0` `.c`/`.h`/`.cpp` files). Cryptography (sliding-window SHA-256, cached-midstate HMAC/PBKDF2, HS256 JWT with zero-downtime key rotation), 128-byte LUT validation, the HTTP/1.1 Keep-Alive reactor, RFC 6455 WebSockets, PostgreSQL v3 wire framing, and direct `extern "sqlite3"` dynamic library bindings require **no C compiler and no vendor header SDK**—compiling identically on **macOS ARM64, Linux ARM64/x86_64, and Windows x86_64** into sub-500 KB native binaries.
+2. **Compile-Time Typed Decorators — Zero Runtime Reflection**
+   K's native `decorator` system, AOP `wrap { next() }` interceptors, and `const for` specialization over `decorated<D, ...>` and `fields<T>` expand routes (`@Get`, `@Post`), persistence schemas (`@Table`, `@Column`), input validation (`@Required`, `@Email`, `@Uuid`, `@Sensitive`), security gates (`@RequireAuth`, `@RequireRole`, `@Throttle`), jobs (`@Job`, `@Scheduled`), durable workflows (`@WorkflowDef`), and OpenAPI 3.1.0 specs completely at compile time. One import (`import kboot.prelude;`) unlocks bare decorator syntax with zero runtime metadata lookups.
+3. **Domain-Driven Design & Atomic Consistency in the Kernel**
+   Strategic and tactical DDD (`@BoundedContext`, `@Aggregate`, `@Entity`, `@ValueObject`, checked `Money`, `Specification`, `@Policy`) sit at the root of the dependency graph. `UnitOfWork` + `EventCollector` + `flush_uow_outbox` commit domain state mutations and domain events inside the exact same ACID transaction, backed by CAS optimistic locking, SQL Savepoints, and checksum drift-checked migrations.
+4. **Formally Verified & Multi-Process Race-Tested Runtime**
+   All 8 stateful concurrency and distributed protocols are exhaustively model-checked with **TLA+ / TLC 2.19 (28 invariants, fail-closed, 100% action coverage)** and verified live on a **5-process `kpm` microservices cluster** under 6 concurrent race storms. Built-in `kboot dev` (`kpm`-powered) provides selective hot reload, multi-service orchestration, and a Round-Robin dev proxy out of the box.
+
+---
+
+## 30-Second Taste: Declarative Pure-K Service
+
+With `import kboot.prelude;`, models, validation, routes, OpenAPI docs, rate limits, and background jobs compile into a single zero-reflection native binary:
+
+```k
+import std;
+import kboot;
+import kboot.prelude;
+import kboot_ddd;
+import kboot_http;
+import kboot_orm;
+import kboot_queue;
+
+@Aggregate("Order", "billing")
+@Table("orders")
+struct kboot_models::Order {
+    @PrimaryKey @Column("id", "TEXT", false)
+    id: u8[..63] = "",
+
+    @Indexed @Column("customer_email", "TEXT", false)
+    customer_email: u8[..127] = "",
+
+    @Column("amount_cents", "INTEGER", false)
+    amount_cents: i64 = 0,
+
+    @Column("status", "TEXT", false)
+    status: u8[..31] = "created",
+}
+
+struct CreateOrderInput {
+    @Required @Email @JsonName("customerEmail")
+    customer_email: u8[..127] = "",
+
+    @Range(1, 100000000) @JsonName("amountCents")
+    amount_cents: i64 = 0,
+}
+
+@Post("/v1/orders")
+@Throttle(60, 60000)
+@OpenApi("Create order", "Orders")
+fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
+    var input = CreateOrderInput { .. };
+    if !kboot_http::bind_and_validate(req, resp, input) { return; }
+
+    let oid = kboot_ddd::entity_id_new("ord");
+    let order = kboot_models::Order {
+        id: oid.raw,
+        customer_email: input.customer_email,
+        amount_cents: input.amount_cents,
+        status: "created",
+    };
+    let err = kboot_orm::insert_model(ctx.db, order);
+    if kboot_ddd::is_err(err) { kboot_http::resp_error(resp, err); return; }
+
+    var jid: u8[>..] = [];
+    let _, _ = kboot_queue::enqueue_unique(ctx.db, "default", "send_receipt", "{}", order.id[..], 0, 3, "", jid);
+    kboot_http::resp_json_struct(resp, 201, order);
+}
+
+@Job("default", 3)
+fn kboot_jobs::send_receipt(db: const Db&, ctx: AppCtx&, job: ClaimedJob, payload: const u8[:]) -> DomainError {
+    let _ = db; let _ = ctx; let _ = job; let _ = payload;
+    return kboot_ddd::ok_err();
+}
+```
+
+See the full runnable service in [`examples/orders_api/main.k`](examples/orders_api/main.k).
+
+---
+
+## Modular Architecture (12 Independent Sub-Repositories + Umbrella Crate)
+
+KBoot is strictly layered with an acyclic dependency graph (`kboot-ddd` and `kboot-config` sit at the base with zero internal dependencies). Every sub-package is published as an independent repository (`kense-labs/kboot-*`) mounted as a Git submodule under `packages/`:
+
+```mermaid
+flowchart TB
+    APP["Umbrella Crate: kboot (prelude, bootstrap, reactor, maintenance_tick)"]
+    CLI["kboot-cli (kpm dev server, generators, doctor)"]
+    MESH["kboot-mesh (Registry, CircuitBreaker, RPC, Idempotency, Webhook Relay)"]
+    HTTP["kboot-http (HTTP/1.1 Keep-Alive, Decorators, OpenAPI 3.1, Middleware)"]
+    INERTIA["kboot-inertia (Inertia.js v2 SPA Protocol)"]
+    RT["kboot-realtime (RFC 6455 WebSocket, WsHub, Presence, Redis RESP2, WakeHub)"]
+    WF["kboot-workflow (Durable Steps, Atomic Signals, Sleep Timers, Sagas)"]
+    Q["kboot-queue (Lease-Fenced Jobs, Chaining, Batches, DLQ, Cron)"]
+    ORM["kboot-orm (SQLite3 extern + PG v3, Pool, LRU Cache, Savepoints, Outbox, Locks)"]
+    VAL["kboot-validation (Compile-Time Validators, LUT, JSON/Form Codec, Patch&lt;T&gt;)"]
+    AUTH["kboot-auth (SHA-256, HMAC/PBKDF2, HS256 JWT + Rotation, API Keys, OAuth PKCE)"]
+    CFG["kboot-config (.env, Fail-Fast Validation, JSON Logger, Prometheus Histograms)"]
+    DDD["kboot-ddd (Zero-Dep DDD Kernel: Aggregates, Money, UoW, Outbox Events, Policy)"]
+
+    APP --> CLI & MESH & INERTIA & RT & WF & Q & HTTP
+    MESH --> HTTP & ORM & AUTH
+    INERTIA --> HTTP
+    HTTP --> AUTH & VAL & CFG & DDD
+    WF --> ORM & DDD
+    Q --> ORM & DDD
+    ORM --> DDD
+    RT --> DDD
+    VAL --> DDD
+    AUTH --> DDD
+```
+
+| Sub-Repository | Mount Path | Module | Core Responsibilities |
 |---|---|---|---|
-| [kense-labs/kboot-ddd](https://github.com/kense-labs/kboot-ddd) | `packages/kboot-ddd` | `kboot_ddd` | Deep DDD Kernel: `@BoundedContext`, `@Aggregate`, `@Entity`, `@ValueObject`, `@CommandHandler`, `@QueryHandler`, `@Policy`, checked `Money`, `AggregateMeta` optimistic locking, `EventCollector`, `UnitOfWork`, `Specification` |
-| [kense-labs/kboot-config](https://github.com/kense-labs/kboot-config) | `packages/kboot-config` | `kboot_config` | `.env` parser, layered `Config`, secret-redacting JSON `Logger`, O(1) hash-indexed Prometheus counters/gauges/summaries |
-| [kense-labs/kboot-auth](https://github.com/kense-labs/kboot-auth) | `packages/kboot-auth` | `kboot_auth` | Pure-K SHA-256, precomputed-midstate HMAC/PBKDF2-SHA256, Base64URL, fast-path HS256 JWT, Personal Access Tokens (`pat_*`), CSRF double-submit tokens, OAuth 2.1 PKCE S256 (`oauth_*`), Temporary Signed URLs (`signed_url_*`), Hierarchical Scope RBAC (`scopes_allow`), signed cookies, DDD Policy Gate |
-| [kense-labs/kboot-validation](https://github.com/kense-labs/kboot-validation) | `packages/kboot-validation` | `kboot_validation` | `#[laravel::input]` equivalent: compile-time `@Required`, `@MinLen`, `@MaxLen`, `@Range`, `@Email`, `@Slug`, `@OneOf`, hardened SSRF `@PublicUrl`, `@Sensitive`, `@JsonName`, `@JsonIgnore`, zero-macro `fields<T>` Struct↔JSON & URL-encoded form/query codec, tri-state `Patch<T>`, RFC 422 bags |
-| [kense-labs/kboot-http](https://github.com/kense-labs/kboot-http) | `packages/kboot-http` | `kboot_http` | Native TCP HTTP/1.1 Keep-Alive Server & Client, specificity-ordered `@Get`/`@Post`/`@Put`/`@Patch`/`@Delete`/`@Route`, `@RequireAuth`/`@RequireRole`/`@Throttle`/`@UseMiddleware`/`@CacheControl`/`@Deprecated`/`@OpenApi`, OpenAPI 3.1.0 generator, `bind_json`/`bind_query`/`bind_form`/`bind_and_validate`, weak ETag 304, RFC 7578 `parse_multipart`, static ETag server, security headers, CORS, SSE, O(1) `RateLimiter` |
-| [kense-labs/kboot-orm](https://github.com/kense-labs/kboot-orm) | `packages/kboot-orm` | `kboot_orm` | Eloquent-inspired Typed ORM: `@Table`/`@Column`/`@PrimaryKey`/`@Indexed` auto-migration, typed hydration (`find_by_id`/`insert_model`/`update_model`/`delete_by_id`/`count_models`/`paginate_model_json`), `db_transaction`, SQLite3 WAL C FFI with 64-slot LRU stmt cache, durable TTL Cache (`cache_*`), lease-fenced `DistributedLock` (`lock_*`), pure-K PostgreSQL v3 wire driver, CAS locks, rollbackable migrations, lease-fenced Outbox Relay |
-| [kense-labs/kboot-realtime](https://github.com/kense-labs/kboot-realtime) | `packages/kboot-realtime` | `kboot_realtime` | Pure-K RFC 6455 WebSocket handshake (SHA-1), live TCP `ws_upgrade_request`/`ws_send_text`/`ws_recv_frame`, room broadcast `WsHub`, `PresenceRegistry`, Redis RESP2 client, circular-ring `WakeHub` SSE fan-out |
-| [kense-labs/kboot-queue](https://github.com/kense-labs/kboot-queue) | `packages/kboot-queue` | `kboot_queue` | `@Job` & `@Scheduled`, durable DB job queue with `lease_epoch` fencing, crash lease reclaim, idempotent `enqueue_unique`, atomic job chaining (`enqueue_chain_next`), exponential backoff, atomic job batches, DLQ replay, 5-field Cron scheduler |
-| [kense-labs/kboot-workflow](https://github.com/kense-labs/kboot-workflow) | `packages/kboot-workflow` | `kboot_workflow` | Durable multi-step Workflows: memoized `wf_step`, atomic `BEGIN IMMEDIATE` signal wait/deliver, durable sleep timers, Saga compensation preservation, terminal immutability |
-| [kense-labs/kboot-inertia](https://github.com/kense-labs/kboot-inertia) | `packages/kboot-inertia` | `kboot_inertia` | First-class Inertia.js v2 server protocol (`X-Inertia`, `409 Conflict`, `Partial-Data` & `Partial-Except`, validation errors, HTML SPA shell) |
-| [kense-labs/kboot-cli](https://github.com/kense-labs/kboot-cli) | `packages/kboot-cli` | `kboot_cli` | Artisan-style CLI + built-in `kpm`-powered dev server (`dev` with hot reload & multi-service `kboot.dev.kcl`, `dev:ps`, `dev:logs`, `dev:restart`, `dev:stop`, `new`, `make:*`, `doctor`, `version`) |
-| [kense-labs/kboot-mesh](https://github.com/kense-labs/kboot-mesh) | `packages/kboot-mesh` | `kboot_mesh` | Microservices Runtime & Governance (`v0.6.0`): `@Service`/`@RpcEndpoint`, lease-fenced `ServiceRegistry` + Round-Robin failover discovery, `CircuitBreaker` (`Closed → Open → HalfOpen` probe cap), typed JSON RPC client (`X-Trace-Id`, `Idempotency-Key`), multi-process `Idempotency-Key` store, HMAC-SHA256 signed Outbox→Webhook Relay & Consumer Inbox |
-| **Umbrella Crate** (this repo) | `packages/kboot` | `kboot` | Composes all 12 submodules via `kboot::configure()`, `import kboot.prelude;`, 64-conn Keep-Alive reactor `serve_forever()`, `maintenance_tick()`, full-stack E2E tests & benchmarks |
+| [kense-labs/kboot-ddd](https://github.com/kense-labs/kboot-ddd) | `packages/kboot-ddd` | `kboot_ddd` | Zero-dep DDD kernel: `@BoundedContext`, `@Aggregate`, `@Entity`, `@ValueObject`, `@CommandHandler`, `@QueryHandler`, `@Policy`, checked `Money`, `AggregateMeta` CAS locking, `EventCollector`, `UnitOfWork`, `Specification` |
+| [kense-labs/kboot-config](https://github.com/kense-labs/kboot-config) | `packages/kboot-config` | `kboot_config` | Layered `.env` + OS env config, fail-fast `ConfigReport` (`config_require`), secret-redacting JSON logger, O(1) Prometheus counters/gauges + 8-bucket `LatencyHistogram` |
+| [kense-labs/kboot-auth](https://github.com/kense-labs/kboot-auth) | `packages/kboot-auth` | `kboot_auth` | Pure-K 16-word sliding-window SHA-256, cached-midstate HMAC & in-register PBKDF2-SHA256, 128-byte LUT Base64URL, HS256 JWT (`jwt_verify_hs256_strict` with `iss`/`aud`/`leeway`, `jwt_verify_hs256_rotated` key rotation), SHA-256 hash-only `api_key_generate`/`api_key_verify`, PATs, CSRF, OAuth 2.1 PKCE S256, signed URLs, hierarchical RBAC |
+| [kense-labs/kboot-validation](https://github.com/kense-labs/kboot-validation) | `packages/kboot-validation` | `kboot_validation` | Compile-time `@Required`, `@MinLen`, `@MaxLen`, `@Range`, `@Email`, `@Slug`, `@Uuid`, `@AlphaNum`, `@OneOf`, SSRF-hardened `@PublicUrl`, `@Sensitive`, `@JsonName`, `@JsonIgnore`; 128-byte ASCII bitmask LUT; zero-macro `fields<T>` JSON & form/query codec; tri-state `Patch<T>`; RFC 422 error bags |
+| [kense-labs/kboot-http](https://github.com/kense-labs/kboot-http) | `packages/kboot-http` | `kboot_http` | Pure-K TCP HTTP/1.1 Keep-Alive reactor (adaptive spin-poll + idle connection eviction) & client; specificity-ordered `@Get`/`@Post`/`@Put`/`@Patch`/`@Delete`/`@Route`; `@RequireAuth`/`@RequireRole`/`@Throttle`/`@CacheControl`/`@Deprecated`/`@OpenApi`; live OpenAPI 3.1.0; `bind_and_validate`, RFC 9110 weak ETag `304`, `405` + `Allow`, OWASP security headers, structured JSON access logs, RFC 7578 multipart, CORS, SSE, O(1) `RateLimiter` |
+| [kense-labs/kboot-orm](https://github.com/kense-labs/kboot-orm) | `packages/kboot-orm` | `kboot_orm` | Pure-K typed ORM via direct `extern "sqlite3"` (256-conn pool, 64-slot LRU prepared statement cache, `SQLITE_BUSY` retry) + Pure-K PostgreSQL v3 wire driver; `@Table`/`@Column`/`@PrimaryKey`/`@Indexed` DDL; `insert_model`/`find_by_id`/`paginate_model_json`; nested Savepoints (`db_savepoint`/`db_rollback_to`); SQL identifier guard; checksum drift-checked migrations (`run_migration_checked`); durable TTL Cache; lease-fenced `DistributedLock`; Outbox Relay |
+| [kense-labs/kboot-realtime](https://github.com/kense-labs/kboot-realtime) | `packages/kboot-realtime` | `kboot_realtime` | Pure-K RFC 6455 WebSocket handshake (SHA-1) & live TCP framing (`ws_upgrade_request`/`ws_send_text`/`ws_recv_frame`), room broadcast `WsHub`, `PresenceRegistry`, Redis RESP2 client, fixed-ring `WakeHub` SSE fan-out |
+| [kense-labs/kboot-queue](https://github.com/kense-labs/kboot-queue) | `packages/kboot-queue` | `kboot_queue` | `@Job` & `@Scheduled`, durable DB job queue with monotonic `lease_epoch` fencing, crash lease reclaim, idempotent `enqueue_unique`, atomic parent→child chaining (`enqueue_chain_next`), exponential backoff, atomic job batches, DLQ replay, 5-field Cron scheduler |
+| [kense-labs/kboot-workflow](https://github.com/kense-labs/kboot-workflow) | `packages/kboot-workflow` | `kboot_workflow` | Durable checkpointed workflows: memoized `wf_step`, atomic `BEGIN IMMEDIATE` signal wait/deliver (zero lost wakeups), durable sleep timers, Saga compensation preservation, terminal state immutability |
+| [kense-labs/kboot-inertia](https://github.com/kense-labs/kboot-inertia) | `packages/kboot-inertia` | `kboot_inertia` | First-class Inertia.js v2 server protocol (`X-Inertia`, `409 Conflict` asset reload, `Partial-Data` & `Partial-Except`, validation error bags, escaped HTML SPA shell) |
+| [kense-labs/kboot-cli](https://github.com/kense-labs/kboot-cli) | `packages/kboot-cli` | `kboot_cli` | Developer CLI & built-in `kpm`-powered dev server (`dev` with selective hot reload, multi-service `kboot.dev.kcl` clusters, and built-in Round-Robin proxy; `dev:ps`, `dev:status`, `dev:logs`, `dev:restart`, `dev:stop`; `new`, `make:*` DDD generators, `doctor`, `version`) |
+| [kense-labs/kboot-mesh](https://github.com/kense-labs/kboot-mesh) | `packages/kboot-mesh` | `kboot_mesh` | Microservices runtime & governance: `@Service`/`@RpcEndpoint`, lease-fenced `ServiceRegistry` + Round-Robin failover discovery, `CircuitBreaker` (`Closed → Open → HalfOpen` probe cap), typed JSON RPC client (`X-Trace-Id`, `Idempotency-Key`), cross-process `Idempotency-Key` store, HMAC-SHA256 signed Outbox→Webhook Relay & Consumer Inbox |
+| **Umbrella Crate** (this repo) | `packages/kboot` | `kboot` | Composes all 12 packages via `kboot::configure()`, `import kboot.prelude;`, `bootstrap_app()`, `serve_forever()`, `maintenance_tick()`, full-stack E2E suites & benchmarks |
+
+---
 
 ## Quick Start
 
 ```bash
-# Clone superproject with all 12 submodules
+# 1. Clone superproject with all 12 submodules
 git clone --recursive https://github.com/kense-labs/kboot.git
 cd kboot
 
-# Lock, audit, run all 17 K test suites (incl. v0.2-v0.6 full-stack E2E & kboot-mesh), C FFI ASan/UBSan harness, and build CLI
+# 2. Enforce Pure-K gate (0 C/C++ files), lock/audit deps, run all 17 K test suites, and build CLI
 make all
 
-# Run native -O3 --lto --cpu=native microbenchmarks
+# 3. Run 16 Pure-K native AOT microbenchmarks (-O3 --lto --cpu=native)
 make bench
 
-# Run TLA+/TLC formal verification across all 8 concurrency & consistency specs (28 invariants)
+# 4. Run TLA+/TLC formal verification across all 8 specs (28 invariants, fail-closed)
 make verify
 
-# Run multi-process ./kpm microservices concurrency race-condition E2E (3 x ledger + 2 x gateway)
+# 5. Run live 5-process ./kpm microservices concurrency race E2E (3 x ledger + 2 x gateway)
 make test-kpm-race
 
-# Run built-in kboot dev server E2E (multi-service kboot.dev.kcl + zero-config hot-reload)
+# 6. Run built-in kboot dev server E2E (single-app hot reload + multi-service kboot.dev.kcl cluster)
 make test-dev-server
+```
 
-# Built-in kpm-powered Development Server (parallel build, selective hot reload, live topology reload & log stream)
+### Built-in `kpm` Development Server & DDD Generators
+
+```bash
+# Environment health check
 ./build/kboot doctor
-./build/kboot dev --dir examples/orders_api --port 8000 --workers 2 --proxy 8080 # multi-worker + built-in Round-Robin LB
-./build/kboot dev --dir tests/kpm_cluster --logs --proxy 19290 --proxy-service ledger # multi-service + live logs + LB
-./build/kboot dev --dir tests/kpm_cluster --once                    # background kpm cluster mode
+
+# Run a single service with 2 workers + built-in Round-Robin dev proxy + hot reload
+./build/kboot dev --dir examples/orders_api --port 8000 --workers 2 --proxy 8080
+
+# Run a multi-service cluster defined in kboot.dev.kcl with live logs & LB proxy
+./build/kboot dev --dir tests/kpm_cluster --logs --proxy 19290 --proxy-service ledger
+
+# Inspect & control a running dev cluster
 ./build/kboot dev:ps --dir tests/kpm_cluster
 ./build/kboot dev:status --dir tests/kpm_cluster --json
 ./build/kboot dev:logs --dir tests/kpm_cluster ledger --tail 50 -f
 ./build/kboot dev:restart --dir tests/kpm_cluster gateway
 ./build/kboot dev:stop --dir tests/kpm_cluster
-./build/kboot dev:install-kpm                                       # build/install kpm supervisor
 
-# Artisan-style DDD code generators
+# Scaffold projects and DDD building blocks
+./build/kboot new acme-billing
 ./build/kboot make:aggregate billing Invoice
+./build/kboot make:controller billing Invoices
 ./build/kboot make:job billing charge_card
 ./build/kboot make:workflow payout_saga
 ```
 
-## Declarative Decorator Architecture (`v0.4.0`)
+---
 
-KBoot v0.4.0 leverages K's compile-time typed decorators (`decorator ... on fn/struct/field`), AOP `wrap { next() }` wrappers, and zero-overhead `const for` expansion over `decorated<D, namespace ...>` and `fields<T>` across 5 convention namespaces. Add `import kboot.prelude;` to write bare `@Get` / `@Post` / `@Table` / `@Required` / `@Throttle` / `@OpenApi` / `@Traced` / `@Job` with zero namespace prefix:
+## Compile-Time Convention Namespaces
 
-- **`namespace kboot_models`**: `@Table` / `@Column` / `@PrimaryKey` / `@Indexed` / `@Aggregate` -> `kboot::bootstrap_app(db)` auto-creates all tables & indexes; `insert_model`, `find_by_id_json`, `paginate_model_json`, `delete_by_id`.
-- **`namespace kboot_routes`**: `@Get` / `@Post` / `@Put` / `@Patch` / `@Delete` / `@Route` + `@RequireAuth` / `@RequireRole` / `@Throttle` / `@CacheControl` / `@Deprecated` / `@OpenApi` -> specificity-ordered compile-time dispatch + live `/openapi.json` (OpenAPI 3.1.0) & `/_routes`, zero-macro `bind_and_validate` & `resp_json_struct` (`@JsonName` / `@JsonIgnore` / `@Sensitive`).
-- **`namespace kboot_listeners`**: `@kboot_ddd::EventListener("order.created")` (or `"*"`) -> compile-time UoW domain event fan-out (`uow_dispatch_listeners`).
-- **`namespace kboot_jobs`**: `@kboot_queue::Job` & `@kboot_queue::Scheduled` -> auto-discovered workers (`run_worker_once`) and minute-deduplicated Cron tasks (`tick_scheduled_jobs`).
-- **`namespace kboot_workflows`**: `@kboot_workflow::WorkflowDef` -> auto-discovered durable workflow execution (`dispatch_workflow`).
-- **AOP Wrappers**: `@kboot_config::Traced("label")` (sync `wrap { next() }`) and `@kboot_config::TracedAsync("label")` (async `wrap { await next() }`).
+Import `kboot.prelude` once to register declarative components across 5 compile-time namespaces with zero runtime wiring:
 
-See the complete runnable reference service in [`examples/orders_api/main.k`](examples/orders_api/main.k).
+| Namespace | Decorators | Compile-Time / Boot Effect |
+|---|---|---|
+| `kboot_models` | `@Table`, `@Column`, `@PrimaryKey`, `@Indexed`, `@Aggregate` | `kboot::bootstrap_app(db)` auto-generates DDL & indexes; typed `insert_model`, `find_by_id_json`, `paginate_model_json`, `delete_by_id` |
+| `kboot_routes` | `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Route`, `@RequireAuth`, `@RequireRole`, `@Throttle`, `@CacheControl`, `@Deprecated`, `@OpenApi` | Specificity-ordered compile-time dispatch, automatic `bind_and_validate` & `resp_json_struct`, live `/openapi.json` (OpenAPI 3.1.0) & `/_routes` |
+| `kboot_listeners` | `@EventListener("order.created")` / `@EventListener("*")` | Compile-time `UnitOfWork` domain event fan-out via `uow_dispatch_listeners` |
+| `kboot_jobs` | `@Job`, `@Scheduled` | Auto-discovered queue workers (`run_worker_once`) and minute-deduplicated Cron tasks (`tick_scheduled_jobs`) |
+| `kboot_workflows` | `@WorkflowDef` | Auto-discovered durable workflow execution (`dispatch_workflow`) |
+| **AOP Wrappers** | `@Traced("label")`, `@TracedAsync("label")` | Zero-overhead `wrap { next() }` / `wrap { await next() }` instrumentation |
 
-## Formal Verification (`specs/tla/`)
+---
 
-All core state machines and concurrency protocols are formally modeled in TLA+ (anchored to exact source lines) and exhaustively model-checked with TLC 2.19 (fail-closed, 100% action coverage, deadlock check enabled, able-to-fail mutant verified per invariant):
+## Formal Verification & Multi-Process Concurrency Proofs
 
-- [`specs/tla/JobQueueLease.tla`](specs/tla/JobQueueLease.tla) — Lease-fenced worker claims, crash/lease expiry reclaim, stale worker rejection, batch counter exactness.
-- [`specs/tla/WorkflowSignal.tla`](specs/tla/WorkflowSignal.tla) — Atomic `BEGIN IMMEDIATE` signal delivery vs. wait (zero lost wakeups), single consumption, Saga compensation preservation, terminal immutability.
-- [`specs/tla/OutboxRelay.tla`](specs/tla/OutboxRelay.tla) — Transactional UoW rollback/commit atomicity, multi-relay lease fencing, no phantom or double-published events.
-- [`specs/tla/OptimisticLock.tla`](specs/tla/OptimisticLock.tla) — Aggregate CAS optimistic concurrency (`WHERE id = ? AND version = loaded_version`), zero lost updates.
-- [`specs/tla/JobChainHandoff.tla`](specs/tla/JobChainHandoff.tla) — Idempotent `enqueue_unique` deduplication, strict parent-before-child chain handoff (`waiting_chain` → `pending`), zero premature child execution on parent failure.
-- [`specs/tla/DistributedLock.tla`](specs/tla/DistributedLock.tla) — Lease-fenced distributed mutex (`lock_acquire` / `lock_renew` / `lock_release` / `lock_fence_check`): strict mutual exclusion, monotonic fencing epochs across release/re-acquire, zero stale release or renewal by zombie holders.
-- [`specs/tla/CircuitBreaker.tla`](specs/tla/CircuitBreaker.tla) — Microservices circuit breaker (`cb_allow` / `cb_record_success` / `cb_record_failure`): strict `HalfOpen` probe cap, `Open` fast-fail before timeout, immediate re-open on half-open failure, clean counter reset on `Closed`.
-- [`specs/tla/IdempotencyInbox.tla`](specs/tla/IdempotencyInbox.tla) — Cross-process `Idempotency-Key` deduplication & webhook consumer inbox: at-most-one side effect across concurrent OS processes, payload-hash conflict rejection (`422`), deterministic cached replay, zero phantom completion.
+### 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 8 Specs, 28 Invariants)
 
-## Multi-Process Microservices Race Testing (`tests/kpm_cluster/`)
+Every spec is anchored to exact source lines (`anchors.sh`), exhaustively explored with TLC 2.19 (deadlock detection enabled, 100% action coverage, fail-closed `VERDICT: PASS`), and verified against planted mutants proving every invariant can fail:
 
-`make test-kpm-race` builds two KBoot v0.6.0 microservices (`ledger-svc`, `gateway-svc`), deploys a live **5-process cluster** (`3 × ledger-svc` + `2 × gateway-svc --depends ledger`) via [`kpm`](https://github.com/kense-labs/kpm), and executes 6 concurrent multi-process race stress tests:
+| Spec | Protocol Verified | Key Safety Properties |
+|---|---|---|
+| [`JobQueueLease.tla`](specs/tla/JobQueueLease.tla) | Worker lease claims & crash recovery | Monotonic `lease_epoch` fencing, stale worker ACK/fail rejection, exact batch completion counters |
+| [`WorkflowSignal.tla`](specs/tla/WorkflowSignal.tla) | Durable workflow signals & Sagas | Atomic `BEGIN IMMEDIATE` wait/deliver (zero lost wakeups), single consumption, Saga compensation preservation, terminal immutability |
+| [`OutboxRelay.tla`](specs/tla/OutboxRelay.tla) | Transactional UoW Outbox relay | Commit/rollback atomicity, multi-relay lease fencing, zero phantom or double-published events |
+| [`OptimisticLock.tla`](specs/tla/OptimisticLock.tla) | Aggregate CAS concurrency | `WHERE id = ? AND version = loaded_version` guarantees zero lost updates |
+| [`JobChainHandoff.tla`](specs/tla/JobChainHandoff.tla) | Idempotent enqueue & job chains | `enqueue_unique` dedup, strict parent-before-child `waiting_chain → pending` handoff, zero premature child run on failure |
+| [`DistributedLock.tla`](specs/tla/DistributedLock.tla) | Lease-fenced distributed mutex | Strict mutual exclusion, monotonic fencing epochs across release/re-acquire, zombie holder rejection |
+| [`CircuitBreaker.tla`](specs/tla/CircuitBreaker.tla) | Microservices circuit breaker | Strict `HalfOpen` probe concurrency cap, `Open` fast-fail before cooldown, immediate re-open on probe failure, clean `Closed` counter reset |
+| [`IdempotencyInbox.tla`](specs/tla/IdempotencyInbox.tla) | Cross-process Idempotency & Inbox | At-most-one side effect across OS processes, payload-hash conflict `422`, deterministic cached replay, zero phantom completion |
 
-1. **CAS Optimistic Lock Debit Storm** (60 concurrent debits across 3 OS processes → exact accounting, 0 lost updates).
-2. **Cross-Process Idempotency-Key Storm** (30 concurrent + replay requests across 2 gateways → 3 ledgers → exact 1 debit, identical cached replay, `422` payload hash conflict).
-3. **Lease-Fenced DistributedLock Storm** (concurrent critical sections across 3 OS processes → monotonic epochs `1..N`, 0 overlapping intervals).
-4. **Multi-Process Job Queue Race** (80 duplicate enqueues → 40 created / 40 deduped, drained by 3 competing OS workers → 40/40 exact-once execution).
-5. **Signed Outbox Relay & Webhook Inbox Dedup Storm** (HMAC tamper `401` check, 30x duplicate signed webhook → 1 accepted, 2 concurrent gateway Outbox relayers → exact 1-to-1 delivery).
-6. **Live `./kpm` Process Kill Failover & Circuit Breaker Recovery** (`kpm stop ledger-0` → 10/10 Mesh failover; all 3 stopped → `503 circuit_open`; restarted via `kpm` → `HalfOpen → Closed`).
+### 2. Live 5-Process `./kpm` Concurrency Race Suite (`tests/kpm_cluster/`)
 
-## Performance Benchmarks: KBoot v0.9.0 vs Ultra-Optimized Rust (Apple Silicon ARM64)
+`make test-kpm-race` builds two microservices (`ledger-svc`, `gateway-svc`), launches a live 5-process cluster (`3 × ledger-svc` + `2 × gateway-svc`) under `kpm`, and validates 6 concurrent storms:
 
-Head-to-head comparison against an **unhandicapped ultra-optimized Rust build** (`rustc 1.100.0`, `opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`, `RUSTFLAGS="-C target-cpu=native"`) using best-in-class crates with zero artificial locks: `axum 0.8.9`, `tokio 1.54.1` (1-process 4-thread runtime), `hyper 1.13.0`, `httparse 1.10.1`, `ring 0.17.14`, `rusqlite 0.41.1` (zero-mutex `thread_local!` SQLite across 4 Tokio worker threads + `WITHOUT ROWID`), `serde_json 1.0.157`, `matchit 0.8.4`, custom FNV-1a `HashMap`, pre-allocated zero-alloc 512-slot ring buffer, and `base64 0.23.1` — vs KBoot (`k build -O3 --lto --cpu=native`, single-process 4 share-nothing OS threads via `thread_fn` + `KbootAcceptPool` + `SQLITE_OPEN_NOMUTEX`). Reproducible suite in [`benchmarks/rust_compare/`](benchmarks/rust_compare/).
+1. **CAS Optimistic Lock Debit Storm** — 60 concurrent debits across 3 OS processes → exact balance, `0` lost updates.
+2. **Cross-Process Idempotency-Key Storm** — 30 concurrent + replay requests across 2 gateways → 3 ledgers → exact `1` debit, identical cached replay, `422` payload hash conflict.
+3. **Lease-Fenced DistributedLock Storm** — concurrent critical sections across 3 OS processes → monotonic epochs `1..N`, `0` overlapping intervals.
+4. **Multi-Process Job Queue Race** — 80 duplicate enqueues → 40 created / 40 deduped, drained by 3 competing workers → 40/40 exact-once execution.
+5. **Signed Outbox Relay & Webhook Inbox Storm** — HMAC tamper `401` rejection, 30× duplicate signed webhook → `1` accepted, 2 competing Outbox relayers → exact 1-to-1 delivery.
+6. **Live Process Kill Failover & Circuit Breaker Recovery** — `kpm stop ledger-0` → 10/10 Mesh failover; all 3 stopped → `503 circuit_open`; restarted → `HalfOpen → Closed`.
 
-### Dimensions A–C — Crypto, Parsing, Routing, JSON, Storage, Queue & Realtime (Interleaved Median-of-9 — KBoot wins 16/16)
+---
 
-| Dimension | Benchmark | Ultra-Optimized Rust (median) | KBoot v0.9.0 (median) | Speedup |
-|---|---|---:|---:|---:|
-| **A. Crypto & Auth** | `sha256_4kb` (`ring` ARMv8 asm vs zero-spill inline-asm SHA2) | 3,487 MB/s | **3,505 MB/s** | **1.01x** |
-| **A. Crypto & Auth** | `sha256_64kb` (`ring` streaming vs latency-hidden inline-asm SHA2) | 3,433 MB/s | **3,485 MB/s** | **1.02x** |
-| **A. Crypto & Auth** | `pbkdf2_5k` (`ring` vs NEON-register inner/outer HMAC) | 13.70M iter/s | **26.74M iter/s** | **1.95x** |
-| **A. Crypto & Auth** | `jwt_sign_verify` (`ring+base64` vs HS256 + `exp`/`nbf`) | 3.65M ops/s | **4.39M ops/s** | **1.20x** |
-| **B. Parse/Route/JSON** | `validate_struct` (Rust vs ARM64 NEON 16-byte SIMD) | 80.52M ops/s | **95.24M ops/s** | **1.18x** |
-| **B. Parse/Route/JSON** | `match_route_param` (`matchit 0.8` vs 64-bit SWAR matcher) | 44.81M ops/s | **54.32M ops/s** | **1.21x** |
-| **B. Parse/Route/JSON** | `match_route_20_table` (`matchit 0.8` 20 routes vs Prefix8 trie) | 52.52M ops/s | **58.55M ops/s** | **1.11x** |
-| **B. Parse/Route/JSON** | `http_req_parse` (`httparse 1.10` vs single-pass NEON parser) | 11.33M ops/s | **18.88M ops/s** | **1.67x** |
-| **B. Parse/Route/JSON** | `struct_json_rt` (`serde_json` vs `fields<T>` zero-macro codec) | 7.82M ops/s | **11.20M ops/s** | **1.43x** |
-| **B. Parse/Route/JSON** | `json_100_rows` (`rusqlite+serde_json` vs `db_query_rows_json`) | 88.6K qps | **161.9K qps** | **1.83x** |
-| **C. Storage/Queue/RT** | `sqlite_select_json` (`rusqlite+serde_json` vs `NOMUTEX` + MRU) | 3.46M qps | **5.05M qps** | **1.46x** |
-| **C. Storage/Queue/RT** | `cache_put_get` (`WITHOUT ROWID` vs `NOMUTEX` + `SQLITE_STATIC`) | 1.51M ops/s | **1.81M ops/s** | **1.20x** |
-| **C. Storage/Queue/RT** | `dist_lock_cycle` (`WITHOUT ROWID` vs atomic CAS kernel) | 858.5K ops/s | **998.4K ops/s** | **1.16x** |
-| **C. Storage/Queue/RT** | `queue_enqueue_claim_ack` (durable claim+ack vs partial idx + `UPDATE RETURNING`) | 136.8K ops/s | **157.9K ops/s** | **1.15x** |
-| **C. Storage/Queue/RT** | `metrics_inc_64` (FNV-1a `HashMap` vs open-addressed table) | 101.26M ops/s | **203.25M ops/s** | **2.01x** |
-| **C. Storage/Queue/RT** | `wakehub_publish` (zero-alloc ring+clock vs `WakeHub` ring) | 59.62M ops/s | **80.13M ops/s** | **1.34x** |
+## Pure-K Performance & Cross-Platform Footprint
 
-### Dimension D — Live HTTP/1.1 Keep-Alive, Pipelining, High-Concurrency & Full-Stack Auth+DB (1-Process 1T/4T vs 1T/4T, 0 Errors — KBoot wins 10/10 on RPS, P50 & P99)
+All 16 core subsystem microbenchmarks below run **100% Pure-K** code compiled with `k build -O3 --lto --cpu=native` (`make bench`) on Apple Silicon ARM64—zero custom C/C++ wrappers, zero GC pauses:
 
-| Scenario | Ultra-Optimized Rust `axum + tokio` (P50 / P99) | KBoot v0.9.0 `kqueue/epoll` (P50 / P99) | Speedup |
-|---|---:|---:|---:|
-| `GET /ping` (1T vs 1T, 16 conns, med-5) | 113,829 rps (131 / 284 µs) | **116,513 rps (130 / 281 µs)** | **1.02x** |
-| `GET /db/items/42` (1T vs 1T, 16 conns, med-5) | 100,900 rps (145 / 333 µs) | **117,775 rps (127 / 314 µs)** | **1.17x** |
-| `GET /ping` (4T vs 4T, 32 conns) | 77,855 rps (316 / 1,893 µs) | **101,654 rps (300 / 742 µs)** | **1.31x** |
-| `GET /db/items/42` (4T vs 4T, 32 conns) | 135,060 rps (229 / 385 µs) | **141,117 rps (221 / 334 µs)** | **1.04x** |
-| `GET /ping` (4T vs 4T, **128 conns**) | 109,579 rps (1,148 / 1,498 µs) | **113,041 rps (1,123 / 1,441 µs)** | **1.03x** |
-| `GET /ping` (4T vs 4T, 32c, **pipeline=8**) | 622,392 rps (404 / 556 µs) | **1,007,024 rps (246 / 377 µs)** | **1.62x** |
-| `GET /db/items` (4T vs 4T, **100-row JSON**) | 122,202 rps (259 / 413 µs) | **133,274 rps (235 / 357 µs)** | **1.09x** |
-| `POST /api/orders` (4T vs 4T, **JWT + JSON + Validate + SQLite**) | 136,200 rps (229 / 363 µs) | **142,197 rps (219 / 329 µs)** | **1.04x** |
-| `GET /db/items/42` (4T vs 4T, **`kqueue` 64c DB**) | 158,542 rps (395 / 574 µs) | **160,316 rps (390 / 567 µs)** | **1.01x** |
-| `GET /ping` (4T vs 4T, **`kqueue` 256c**) | 161,212 rps (1,568 / 1,911 µs) | **161,402 rps (1,567 / 1,885 µs)** | **1.00x+** |
+| Subsystem | Benchmark | Pure-K Throughput |
+|---|---|---:|
+| **Crypto & Auth** | `sha256_64kb` (16-word sliding-window Pure-K SHA-256) | **436.7 MB/s** |
+| **Crypto & Auth** | `sha256_4kb` (16-word sliding-window Pure-K SHA-256) | **271.0 MB/s** |
+| **Crypto & Auth** | `pbkdf2_5k` (in-register `u32[8]` Pure-K PBKDF2-SHA256) | **3.92M iter/s** |
+| **Crypto & Auth** | `jwt_sign_verify` (cached-midstate HMAC + 128B LUT Base64URL) | **766.6K ops/s** |
+| **Parse / Route / JSON** | `match_route_20_table` (Prefix8 compile-time route table) | **80.13M ops/s** |
+| **Parse / Route / JSON** | `validate_struct` (128B ASCII bitmask LUT + `const for`) | **32.11M ops/s** |
+| **Parse / Route / JSON** | `match_route_param` (zero-alloc parameterized route matcher) | **31.08M ops/s** |
+| **Parse / Route / JSON** | `struct_json_rt` (zero-macro `fields<T>` Struct↔JSON roundtrip) | **11.38M ops/s** |
+| **Parse / Route / JSON** | `http_req_parse` (single-pass direct-offset HTTP/1.1 parser) | **7.43M ops/s** |
+| **Storage / Queue / RT** | `metrics_inc_64` (open-addressed O(1) Prometheus table) | **202.02M ops/s** |
+| **Storage / Queue / RT** | `wakehub_publish` (fixed-capacity circular-ring SSE fan-out) | **78.74M ops/s** |
+| **Storage / Queue / RT** | `sqlite_select_json` (`extern "sqlite3"` + 64-slot LRU stmt cache) | **4.08M qps** |
+| **Storage / Queue / RT** | `cache_put_get` (durable SQLite WAL TTL cache) | **1.30M ops/s** |
+| **Storage / Queue / RT** | `dist_lock_cycle` (lease-fenced distributed mutex cycle) | **630.0K ops/s** |
+| **Storage / Queue / RT** | `queue_enqueue_claim_ack` (durable enqueue + lease claim + ack) | **210.2K ops/s** |
+| **Storage / Queue / RT** | `json_100_rows` (100-row SQLite query → JSON array) | **123.6K qps** |
 
-### Dimension E — Systems Footprint & Developer Velocity (KBoot wins 5/5 — Including 4-Thread Memory!)
+### Cross-Platform Native Binary Footprint (100% Pure K, Zero C Toolchain Required)
 
-| Metric | Ultra-Optimized Rust (`lto="fat"`) | KBoot v0.9.0 (`-O3 --lto`) | Advantage |
-|---|---:|---:|---:|
-| Stripped binary size (`strip -x`) | 898.6 KB | **237.0 KB** | **3.79x smaller** |
-| Release `-O3 --lto` app rebuild time (med-3) | 5.17 s | **1.19 s** | **4.34x faster** |
-| Cold startup to first `200 OK` (med-11) | 5.98 ms | **5.64 ms** | **1.06x faster** |
-| Memory under load (1T vs 1T, 16c DB) | 4.19 MB RSS / 2.88 MB phys | **2.70 MB RSS / 2.03 MB phys** | **1.55x RSS / 1.41x phys smaller** |
-| Memory under load (**4T vs 4T, 64c DB + 256c**) | 15.22 MB RSS / 13.90 MB phys | **3.97 MB RSS / 3.63 MB phys** | **3.83x RSS / 3.83x phys smaller** |
+| Target Platform | Architecture | Build Command | Verification Gate | Stripped Binary Size |
+|---|---|---|---|---:|
+| **macOS** | ARM64 (Apple Silicon) | `k build -O3 --lto --cpu=native` | 17/17 K tests + 8/8 TLA+ + 6/6 `kpm` race + `dev` E2E | **~240 KB** |
+| **Linux** | ARM64 (Ubuntu / UTM) | `k build -O3 --lto --cpu=native` | 17/17 K tests + 16/16 Pure-K benchmarks | **~285 KB** |
+| **Windows 11** | x86_64 | `k build -O3` | 16/16 Pure-K benchmarks (`sqlite3.dll` dynamic link) | **~484 KB** |
 
-### Dimension F — Correctness, Memory Safety & Formal Verification
+---
 
-- **17/17 K unit & full-stack E2E tests** (`make test`)
-- **2/2 C FFI `-Wall -Wextra -Werror -fsanitize=address,undefined` suites** (`make test-c-asan`) covering all native SQLite/SIMD/Crypto/HTTP/RouteTable kernels with zero leaks and zero UB
-- **8/8 TLA+ / TLC 2.19 formal specs (28 invariants, `ANCHORS OK`, `VERDICT: PASS`)** (`make verify`)
-- **6/6 live 5-process `./kpm` concurrency race E2E tests** (`make test-kpm-race`)
-- **Modes A/B/C built-in `kboot dev` (`kpm`) supervisor E2E** (`make test-dev-server`)
+## Documentation
+
+- [`README.zh-CN.md`](README.zh-CN.md) — 简体中文完整文档
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — Strategic DDD layering, compile-time guarantees, and runtime concurrency model
+- [`AGENTS.md`](AGENTS.md) — Engineering invariants and verification checklist for contributors and AI coding agents
+- [`examples/orders_api/main.k`](examples/orders_api/main.k) — End-to-end declarative decorator reference service
 
 ## License
 

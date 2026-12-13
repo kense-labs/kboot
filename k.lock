@@ -3,16 +3,16 @@ project		.		11d5827019601053d8e5de65f3a714c2c00dab6171951594f75629bc62da686d
 project	kboot_ddd	packages/kboot-ddd	0.5.0	869e9f1ededdb65e091b352c79925b990b41d776f2a41adce85a1816a54a5a73
 project	kboot_config	packages/kboot-config	0.5.0	3bff3abf97be497ab0ce68a79b1e415ce27335f471be63f199e1eec0b4bd445e
 project	kboot_auth	packages/kboot-auth	0.5.0	e714771afa276514291c347e5ef092504b51a1cd32191d0909ac2a3b9540925e
-project	kboot_validation	packages/kboot-validation	0.5.0	ca1f27c89b52d87e4907fc2615d325b10e2d5cc8db0b5628ec7cfddd4a714ad5
+project	kboot_validation	packages/kboot-validation	0.5.0	8a211fbd9e149decd9a39f6d7317b262c46d5c734325c5d4ab281717b6b7574c
 project	kboot_http	packages/kboot-http	0.5.0	73d9841ccfef5968b84f6f3581cdf5c6f5de97db5dc033cba53908139f3386b8
-project	kboot_orm	packages/kboot-orm	0.5.0	4369b41357179ebc4950d191b016ba3a335377599fdc128d70bd503ba662df0b
+project	kboot_orm	packages/kboot-orm	0.5.0	e098041f12455fc19970d19c7b63ce5c887b6cb77f6739f89f400e9c40504eae
 project	kboot_realtime	packages/kboot-realtime	0.5.0	57c32520bfab649431ce84274894a453c876f165b985e27fced4efbecb090ef1
-project	kboot_queue	packages/kboot-queue	0.5.0	d9756ebde27af414db531f4e26a9608ce9db61cbc0685cca998e426946bebda2
-project	kboot_workflow	packages/kboot-workflow	0.5.0	53cb97688c4f5d6ac9f74fdfda97cf0c601a951b1a601cc3ce3971bc7e005e0e
+project	kboot_queue	packages/kboot-queue	0.5.0	eaf38a587c71acaf8ed1dc4a8130110255120a30e84a76c4b02e473275a367f4
+project	kboot_workflow	packages/kboot-workflow	0.5.0	f2f0fcb42d71c55611d7fe1c33760947079722de3f804572678cb12a55b81581
 project	kboot_inertia	packages/kboot-inertia	0.5.0	c6367e97f191505e4c3f4442edb31ad8259cabb1cadca7ece0e98539099add88
-project	kboot_cli	packages/kboot-cli	0.6.0	1dc5524de964d621276794dc8e17c9d999645482b5459f2b8dc388bbc521cf69
+project	kboot_cli	packages/kboot-cli	0.6.0	4cb2f4ed10cd2d76ae0739530a42cb59bfd1cd1104636b3b59b13dfc7308dd56
 project	kboot_mesh	packages/kboot-mesh	0.6.0	4fc46c1d4b6b45dc97ba84cac1d0ff5091be38c9464430412d82c33c86d68c9a
-project	kboot	packages/kboot	0.6.0	eed93cf7c09d5425b5c023c3977ec33fb471421603ddebb4b3d5bb4c34776fe4
+project	kboot	packages/kboot	0.6.0	b8f17d01076e38e3497a7d58236cf91edf49d2c0beb0fece8698e0d6e164cf40
 edge	3	1	run	
 edge	4	1	run	
 edge	5	1	run	
@@ -49,4 +49,4 @@ edge	13	9	run
 edge	13	10	run	
 edge	13	11	run	
 edge	13	12	run	
-checksum	6d0e0ce3bf0e5af5c05b19be276117ef4b1093b39f9175ae22d951f3694ebc90
+checksum	0568f2735b7fae008a81a8951828246dcb307dad8b6045f87bb2d896f7d58d5c
