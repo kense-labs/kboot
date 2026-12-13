@@ -28,7 +28,7 @@ It composes **11 independent public sub-repositories** (`kense-labs/kboot-*`) mo
 git clone --recursive https://github.com/kense-labs/kboot.git
 cd kboot
 
-# Lock, audit, run all 14 K test suites (incl. v0.2 & v0.3 full-stack E2E), C FFI ASan/UBSan harness, and build CLI
+# Lock, audit, run all 15 K test suites (incl. v0.2/v0.3/v0.4 decorator E2E), C FFI ASan/UBSan harness, and build CLI
 make all
 
 # Run native -O3 --lto --cpu=native microbenchmarks
@@ -43,6 +43,19 @@ make verify
 ./build/kboot make:job billing charge_card
 ./build/kboot make:workflow payout_saga
 ```
+
+## Declarative Decorator Architecture (`v0.4.0`)
+
+KBoot v0.4.0 leverages K's compile-time typed decorators (`decorator ... on fn/struct/field`), AOP `wrap { next() }` wrappers, and zero-overhead `const for` expansion over `decorated<D, namespace ...>` and `fields<T>` across 5 convention namespaces:
+
+- **`namespace kboot_models`**: `@Table` / `@Column` / `@PrimaryKey` / `@Indexed` / `@Aggregate` -> `kboot::bootstrap_app(db)` auto-creates all tables & indexes; `insert_model`, `find_by_id_json`, `paginate_model_json`, `delete_by_id`.
+- **`namespace kboot_routes`**: `@Get` / `@Post` / `@Put` / `@Patch` / `@Delete` / `@Route` + `@RequireAuth` / `@RequireRole` / `@Throttle` / `@CacheControl` / `@Deprecated` / `@OpenApi` -> specificity-ordered compile-time dispatch + live `/openapi.json` (OpenAPI 3.1.0) & `/_routes`, zero-macro `bind_and_validate` & `resp_json_struct` (`@JsonName` / `@JsonIgnore` / `@Sensitive`).
+- **`namespace kboot_listeners`**: `@kboot_ddd::EventListener("order.created")` (or `"*"`) -> compile-time UoW domain event fan-out (`uow_dispatch_listeners`).
+- **`namespace kboot_jobs`**: `@kboot_queue::Job` & `@kboot_queue::Scheduled` -> auto-discovered workers (`run_worker_once`) and minute-deduplicated Cron tasks (`tick_scheduled_jobs`).
+- **`namespace kboot_workflows`**: `@kboot_workflow::WorkflowDef` -> auto-discovered durable workflow execution (`dispatch_workflow`).
+- **AOP Wrappers**: `@kboot_config::Traced("label")` (sync `wrap { next() }`) and `@kboot_config::TracedAsync("label")` (async `wrap { await next() }`).
+
+See the complete runnable reference service in [`examples/orders_api/main.k`](examples/orders_api/main.k).
 
 ## Formal Verification (`specs/tla/`)
 

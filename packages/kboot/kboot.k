@@ -33,7 +33,7 @@ import kboot_cli;
 
 struct AppSettings {
     name: u8[..63] = "KBoot App",
-    version: u8[..31] = "0.3.0",
+    version: u8[..31] = "0.4.0",
     host: u8[..63] = "0.0.0.0",
     port: i32 = 8000,
     db_path: u8[..255] = ":memory:",
@@ -299,4 +299,89 @@ fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 
         if peers[i] > 0 { net::close(peers[i]); }
     }
     return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Declarative Application Bootstrapper & Single-Call Server (v0.4.0)
+// Combines auto-migrated @Table models, /health /ready /metrics /openapi.json /_routes,
+// compile-time @Get/@Post/@RequireRole/@Throttle route dispatch, and @Job/@Scheduled workers!
+// ---------------------------------------------------------------------------
+
+fn bootstrap_app(db: const kboot_orm::Db&) -> kboot_ddd::DomainError {
+    let e0 = bootstrap_storage(db);
+    if kboot_ddd::is_err(e0) { return e0; }
+    let _, em = kboot_orm::auto_migrate_models(db);
+    return em;
+}
+
+fn handle_builtin_endpoints(app: const AppSettings&, db: const kboot_orm::Db&,
+                            metrics: const kboot_config::Metrics&,
+                            req: kboot_http::Request&, resp: kboot_http::Response&) -> bool {
+    if kboot_http::match_route("GET", "/health", req) {
+        handle_health(app, resp);
+        kboot_http::resp_apply_security_headers(resp);
+        return true;
+    }
+    if kboot_http::match_route("GET", "/ready", req) {
+        handle_ready(db, resp);
+        kboot_http::resp_apply_security_headers(resp);
+        return true;
+    }
+    if kboot_http::match_route("GET", "/metrics", req) {
+        var prom: u8[>..] = [];
+        kboot_config::metrics_render_prometheus(metrics, prom);
+        kboot_http::resp_text(resp, 200, prom[..]);
+        kboot_http::resp_apply_security_headers(resp);
+        return true;
+    }
+    if kboot_http::match_route("GET", "/openapi.json", req) {
+        var doc: u8[>..] = [];
+        kboot_http::openapi_json(app.name[..], app.version[..], doc);
+        kboot_http::resp_json(resp, 200, doc[..]);
+        kboot_http::resp_apply_security_headers(resp);
+        return true;
+    }
+    if kboot_http::match_route("GET", "/_routes", req) {
+        var man: u8[>..] = [];
+        kboot_http::routes_manifest_json(man);
+        kboot_http::resp_json(resp, 200, man[..]);
+        kboot_http::resp_apply_security_headers(resp);
+        return true;
+    }
+    return false;
+}
+
+fn handle_app_request<Ctx, CheckAuth>(app: const AppSettings&, db: const kboot_orm::Db&, ctx: Ctx&,
+                                      rl: kboot_http::RateLimiter&, metrics: kboot_config::Metrics&,
+                                      req: kboot_http::Request&, resp: kboot_http::Response&) {
+    if handle_builtin_endpoints(app, db, metrics, req, resp) { return; }
+    let matched = kboot_http::dispatch_routes_guarded(ctx, rl, metrics, req, resp) { c, rq, rs, min_role =>
+        CheckAuth(c, rq, rs, min_role)
+    };
+    if !matched {
+        kboot_http::resp_apply_security_headers(resp);
+        kboot_http::resp_error(resp, kboot_ddd::err_not_found("route", req.path[..]));
+    }
+}
+
+fn run_app_tick<Ctx>(db: const kboot_orm::Db&, ctx: Ctx&, now_ms: i64) {
+    let _ = maintenance_tick(db, "default", now_ms);
+    let _ = kboot_queue::tick_scheduled_jobs(db, ctx, now_ms);
+    let _, _ = kboot_queue::run_worker_once(db, ctx, "default", now_ms, 30000);
+}
+
+// Launch a complete declarative KBoot application in one call.
+// Trailing block `CheckAuth`: `{ ctx, req, resp, min_role => bool }`.
+fn serve_app<Ctx, CheckAuth>(app: const AppSettings&, db: const kboot_orm::Db&, ctx: Ctx&,
+                             rl: kboot_http::RateLimiter&, metrics: kboot_config::Metrics&,
+                             tick_interval_ms: i32) -> i32 {
+    return serve_forever(app, tick_interval_ms) { is_tick, req, resp, now =>
+        if is_tick {
+            run_app_tick(db, ctx, now);
+        } else {
+            handle_app_request(app, db, ctx, rl, metrics, req, resp) { c, rq, rs, r =>
+                CheckAuth(c, rq, rs, r)
+            };
+        }
+    };
 }
