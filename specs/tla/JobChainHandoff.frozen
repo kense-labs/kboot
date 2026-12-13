@@ -1,0 +1,14 @@
+# model-check-design freeze: spec=JobChainHandoff.tla config=JobChainHandoff.cfg at 2026-12-13T01:24Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv f697c5a8fb08f0c8ea6f4db64bf41cab470ecdd71818604489bcb69331757a7f IdempotentCreation
+inv fe17254238065da0afb44e0d6d48d16b12da2f9e3636d927de8fc12ef77ba66f ChainOrderStrict
+inv 8dbaccbae9c80888db50f7399b06475b49502701f9a6ee34e9b26409dae139d5 NoPrematureChildOnParentFail
+const Producers {p1, p2}
+action AttachChain
+action ClaimAndFinishChild
+action ClaimParent
+action CompleteParent
+action Done
+action EnqueueUnique
+action FailParent
+deadlock on

@@ -2,11 +2,15 @@ K ?= /Volumes/GXF-Q-8T/kense/kcl/build/k
 CLANG ?= clang
 JAVA_BIN ?= /opt/homebrew/opt/openjdk@21/bin
 TLA_SKILL ?= /Users/roylin/.gemini/config/plugins/dmoka-skills/skills/model-check-design
-PACKAGES := kboot-ddd kboot-config kboot-auth kboot-validation kboot-http kboot-orm kboot-realtime kboot-queue kboot-workflow kboot-inertia kboot-cli kboot
+SUBMODULES := kboot-ddd kboot-config kboot-auth kboot-validation kboot-http kboot-orm kboot-realtime kboot-queue kboot-workflow kboot-inertia kboot-cli
+PACKAGES := $(SUBMODULES) kboot
 
 .PHONY: lock audit test test-c-asan build-cli bench verify all
 
 lock:
+	@set -e; for pkg in $(SUBMODULES); do \
+		(cd packages/$$pkg && $(K) lock >/dev/null); \
+	done
 	$(K) lock
 
 audit:
@@ -41,6 +45,9 @@ verify:
 		echo "=== Formal Verify (TLA+ / TLC): $$spec ==="; \
 		bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/$$spec.tla" --repo .; \
 		bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/$$spec.tla" --config "specs/tla/$$spec.cfg"; \
-	done
+	done; \
+	echo "=== Formal Verify (TLA+ / TLC): JobChainHandoff ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/JobChainHandoff.tla" --repo packages/kboot-queue; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/JobChainHandoff.tla" --config "specs/tla/JobChainHandoff.cfg"
 
 all: lock audit test test-c-asan build-cli

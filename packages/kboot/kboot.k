@@ -33,7 +33,7 @@ import kboot_cli;
 
 struct AppSettings {
     name: u8[..63] = "KBoot App",
-    version: u8[..31] = "0.2.0",
+    version: u8[..31] = "0.3.0",
     host: u8[..63] = "0.0.0.0",
     port: i32 = 8000,
     db_path: u8[..255] = ":memory:",
