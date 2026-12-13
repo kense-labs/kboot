@@ -42,3 +42,6 @@
 	path = packages/kboot-cli
 	url = https://github.com/kense-labs/kboot-cli.git
 	branch = main
+[submodule "packages/kboot-mesh"]
+	path = packages/kboot-mesh
+	url = https://github.com/kense-labs/kboot-mesh.git

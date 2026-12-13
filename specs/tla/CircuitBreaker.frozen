@@ -1,0 +1,17 @@
+# model-check-design freeze: spec=CircuitBreaker.tla config=CircuitBreaker.cfg at 2026-12-13T02:13Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv d7c067f1e61ea38049bf5834ed8c55fbc1bf8910331cf5d40fc3ed303c0c96a5 HalfOpenProbeBounded
+inv f4e87c68b959c6c31caa57709ff0e3d927bdb27ace4808a703d995741e97cec0 OpenRejectsBeforeTimeout
+inv 308de46b5fe8d48dd88c449854c89659cc0f01efa603ea0adad412e2b1b2d143 HalfOpenFailureReopens
+inv fadc08b90f8bca13409cb2d3a1828aa13798b27250a3ce18d5dc9ef5a5bc7cb4 ClosedResetsCounters
+const FailureThreshold 2
+const SuccessThreshold 2
+const MaxHalfOpenProbes 1
+const MaxTransitions 7
+action AdmitHalfOpenProbe
+action AllowOpenBeforeTimeout
+action CooldownElapses
+action Done
+action RecordFailure
+action RecordSuccess
+deadlock on

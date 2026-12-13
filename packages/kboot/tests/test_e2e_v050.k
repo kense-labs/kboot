@@ -206,9 +206,14 @@ fn main() {
     assert(!stale_rel);
     assert(kboot_orm::lock_fence_check(db, lock_b, 9200));
 
-    // Valid holder B releases cleanly
+    // Valid holder B releases cleanly; next acquisition MUST advance fencing epoch to 3 (never reset to 1!)
     let rel_b, _ = kboot_orm::lock_release(db, lock_b);
     assert(rel_b && !kboot_orm::lock_fence_check(db, lock_b, 9300));
+    var lock_c = DistributedLock { .. };
+    let acq_c, _ = kboot_orm::lock_acquire(db, "payout:batch-1", 5000, 9300, lock_c);
+    assert(acq_c && lock_c.lease_epoch == 3);
+    let rel_c, _ = kboot_orm::lock_release(db, lock_c);
+    assert(rel_c);
 
     // 5. HTTP @UseMiddleware + bind_query + Weak ETag 304 + bind_form_and_validate
     var ctx = AppCtx { db: db, .. };

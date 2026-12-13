@@ -11,6 +11,7 @@ workspace {
         "packages/kboot-workflow",
         "packages/kboot-inertia",
         "packages/kboot-cli",
+        "packages/kboot-mesh",
         "packages/kboot",
     ]
 }

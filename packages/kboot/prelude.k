@@ -18,6 +18,7 @@ import kboot_orm;
 import kboot_realtime;
 import kboot_queue;
 import kboot_workflow;
+import kboot_mesh;
 
 // HTTP Route, Policy, Caching & OpenAPI Decorators
 type Get = kboot_http::Get;
@@ -69,10 +70,12 @@ type Sensitive = kboot_validation::Sensitive;
 type JsonName = kboot_validation::JsonName;
 type JsonIgnore = kboot_validation::JsonIgnore;
 
-// Queue, Scheduler & Workflow Decorators
+// Queue, Scheduler, Workflow & Mesh Decorators
 type Job = kboot_queue::Job;
 type Scheduled = kboot_queue::Scheduled;
 type WorkflowDef = kboot_workflow::WorkflowDef;
+type Service = kboot_mesh::Service;
+type RpcEndpoint = kboot_mesh::RpcEndpoint;
 
 // Core Framework Types
 type Request = kboot_http::Request;
@@ -81,5 +84,7 @@ type RateLimiter = kboot_http::RateLimiter;
 type Db = kboot_orm::Db;
 type DistributedLock = kboot_orm::DistributedLock;
 type WsHub = kboot_realtime::WsHub;
+type CircuitBreaker = kboot_mesh::CircuitBreaker;
+type ServiceInstance = kboot_mesh::ServiceInstance;
 type DomainError = kboot_ddd::DomainError;
 type ClaimedJob = kboot_queue::ClaimedJob;

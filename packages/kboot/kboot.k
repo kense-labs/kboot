@@ -30,10 +30,11 @@ import kboot_queue;
 import kboot_workflow;
 import kboot_inertia;
 import kboot_cli;
+import kboot_mesh;
 
 struct AppSettings {
     name: u8[..63] = "KBoot App",
-    version: u8[..31] = "0.5.0",
+    version: u8[..31] = "0.6.0",
     host: u8[..63] = "0.0.0.0",
     port: i32 = 8000,
     db_path: u8[..255] = ":memory:",
@@ -105,7 +106,9 @@ fn bootstrap_storage(db: const kboot_orm::Db&) -> kboot_ddd::DomainError {
     if kboot_ddd::is_err(e1b) { return e1b; }
     let e2 = kboot_queue::init_queue_tables(db);
     if kboot_ddd::is_err(e2) { return e2; }
-    return kboot_workflow::init_workflow_tables(db);
+    let e3 = kboot_workflow::init_workflow_tables(db);
+    if kboot_ddd::is_err(e3) { return e3; }
+    return kboot_mesh::init_mesh_tables(db);
 }
 
 // Built-in /health and /ready handlers verifying live DB pool connectivity.

@@ -1,5 +1,5 @@
 KLOCK	1
-project		.		c426ace926c193d4ce6da3fb52fb46a8477b7a4020e99038bf1a0c5bc824e20e
+project		.		11d5827019601053d8e5de65f3a714c2c00dab6171951594f75629bc62da686d
 project	kboot_ddd	packages/kboot-ddd	0.5.0	869e9f1ededdb65e091b352c79925b990b41d776f2a41adce85a1816a54a5a73
 project	kboot_config	packages/kboot-config	0.5.0	3bff3abf97be497ab0ce68a79b1e415ce27335f471be63f199e1eec0b4bd445e
 project	kboot_auth	packages/kboot-auth	0.5.0	e714771afa276514291c347e5ef092504b51a1cd32191d0909ac2a3b9540925e
@@ -11,7 +11,8 @@ project	kboot_queue	packages/kboot-queue	0.5.0	d9756ebde27af414db531f4e26a9608ce
 project	kboot_workflow	packages/kboot-workflow	0.5.0	53cb97688c4f5d6ac9f74fdfda97cf0c601a951b1a601cc3ce3971bc7e005e0e
 project	kboot_inertia	packages/kboot-inertia	0.5.0	c6367e97f191505e4c3f4442edb31ad8259cabb1cadca7ece0e98539099add88
 project	kboot_cli	packages/kboot-cli	0.5.0	b27c75175ac1ce528fcf19e8f319054c8cc536d4810e632f710214a332addf7f
-project	kboot	packages/kboot	0.5.0	1b551fd88b11acb1f360a96d6378e40150b527280f4b1f2d3d7d593d66105309
+project	kboot_mesh	packages/kboot-mesh	0.6.0	4fc46c1d4b6b45dc97ba84cac1d0ff5091be38c9464430412d82c33c86d68c9a
+project	kboot	packages/kboot	0.6.0	eed93cf7c09d5425b5c023c3977ec33fb471421603ddebb4b3d5bb4c34776fe4
 edge	3	1	run	
 edge	4	1	run	
 edge	5	1	run	
@@ -36,9 +37,16 @@ edge	12	3	run
 edge	12	4	run	
 edge	12	5	run	
 edge	12	6	run	
-edge	12	7	run	
-edge	12	8	run	
-edge	12	9	run	
-edge	12	10	run	
-edge	12	11	run	
-checksum	d8f2beaf7a723ae6b011bd79082db9bfb95ac43931a2d75a86cae2ae03f3dbbf
+edge	13	1	run	
+edge	13	2	run	
+edge	13	3	run	
+edge	13	4	run	
+edge	13	5	run	
+edge	13	6	run	
+edge	13	7	run	
+edge	13	8	run	
+edge	13	9	run	
+edge	13	10	run	
+edge	13	11	run	
+edge	13	12	run	
+checksum	537c01941ee4fe770b44e9191e2e3bb2c209c439724af230791a98366bfa1cab

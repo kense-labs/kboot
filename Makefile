@@ -2,10 +2,10 @@ K ?= /Volumes/GXF-Q-8T/kense/kcl/build/k
 CLANG ?= clang
 JAVA_BIN ?= /opt/homebrew/opt/openjdk@21/bin
 TLA_SKILL ?= /Users/roylin/.gemini/config/plugins/dmoka-skills/skills/model-check-design
-SUBMODULES := kboot-ddd kboot-config kboot-auth kboot-validation kboot-http kboot-orm kboot-realtime kboot-queue kboot-workflow kboot-inertia kboot-cli
+SUBMODULES := kboot-ddd kboot-config kboot-auth kboot-validation kboot-http kboot-orm kboot-realtime kboot-queue kboot-workflow kboot-inertia kboot-cli kboot-mesh
 PACKAGES := $(SUBMODULES) kboot
 
-.PHONY: lock audit test test-c-asan build-cli bench verify all
+.PHONY: lock audit test test-c-asan build-cli bench verify test-kpm-race all
 
 lock:
 	@set -e; for pkg in $(SUBMODULES); do \
@@ -51,6 +51,15 @@ verify:
 	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/JobChainHandoff.tla" --config "specs/tla/JobChainHandoff.cfg"; \
 	echo "=== Formal Verify (TLA+ / TLC): DistributedLock ==="; \
 	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/DistributedLock.tla" --repo packages/kboot-orm; \
-	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/DistributedLock.tla" --config "specs/tla/DistributedLock.cfg"
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/DistributedLock.tla" --config "specs/tla/DistributedLock.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): CircuitBreaker ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/CircuitBreaker.tla" --repo packages/kboot-mesh; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/CircuitBreaker.tla" --config "specs/tla/CircuitBreaker.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): IdempotencyInbox ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/IdempotencyInbox.tla" --repo packages/kboot-mesh; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/IdempotencyInbox.tla" --config "specs/tla/IdempotencyInbox.cfg"
+
+test-kpm-race:
+	bash tests/kpm_cluster/run_kpm_race_e2e.sh
 
 all: lock audit test test-c-asan build-cli

@@ -2,9 +2,9 @@
 
 **KBoot** (`kense-labs/kboot`) is the K-language monorepo superproject inspired by [Laravel for Rust](https://laravel.com/rust), deeply architected around **Domain-Driven Design (DDD)**.
 
-It composes **11 independent public sub-repositories** (`kense-labs/kboot-*`) mounted as Git submodules under `packages/`, alongside the umbrella `packages/kboot` crate, end-to-end tests, performance benchmarks, and TLA+/TLC formal verification proofs.
+It composes **12 independent public sub-repositories** (`kense-labs/kboot-*`) mounted as Git submodules under `packages/`, alongside the umbrella `packages/kboot` crate, end-to-end tests, `./kpm` multi-process concurrency race cluster harness, performance benchmarks, and TLA+/TLC formal verification proofs.
 
-## Monorepo & Sub-Repositories Architecture (11 Submodules + Umbrella Crate)
+## Monorepo & Sub-Repositories Architecture (12 Submodules + Umbrella Crate)
 
 | Sub-Repository / Submodule | Mount Path | Module | Laravel-for-Rust Equivalent & DDD Role |
 |---|---|---|---|
@@ -19,23 +19,27 @@ It composes **11 independent public sub-repositories** (`kense-labs/kboot-*`) mo
 | [kense-labs/kboot-workflow](https://github.com/kense-labs/kboot-workflow) | `packages/kboot-workflow` | `kboot_workflow` | Durable multi-step Workflows: memoized `wf_step`, atomic `BEGIN IMMEDIATE` signal wait/deliver, durable sleep timers, Saga compensation preservation, terminal immutability |
 | [kense-labs/kboot-inertia](https://github.com/kense-labs/kboot-inertia) | `packages/kboot-inertia` | `kboot_inertia` | First-class Inertia.js v2 server protocol (`X-Inertia`, `409 Conflict`, `Partial-Data` & `Partial-Except`, validation errors, HTML SPA shell) |
 | [kense-labs/kboot-cli](https://github.com/kense-labs/kboot-cli) | `packages/kboot-cli` | `kboot_cli` | Artisan-style CLI executable (`new` full DDD app scaffold, `make:aggregate`, `make:controller`, `make:migration`, `make:job`, `make:workflow`, `doctor`, `version`) |
-| **Umbrella Crate** (this repo) | `packages/kboot` | `kboot` | Composes all 11 submodules via `kboot::configure()`, 64-conn Keep-Alive reactor `serve_forever()`, `maintenance_tick()`, full-stack E2E tests & benchmarks |
+| [kense-labs/kboot-mesh](https://github.com/kense-labs/kboot-mesh) | `packages/kboot-mesh` | `kboot_mesh` | Microservices Runtime & Governance (`v0.6.0`): `@Service`/`@RpcEndpoint`, lease-fenced `ServiceRegistry` + Round-Robin failover discovery, `CircuitBreaker` (`Closed → Open → HalfOpen` probe cap), typed JSON RPC client (`X-Trace-Id`, `Idempotency-Key`), multi-process `Idempotency-Key` store, HMAC-SHA256 signed Outbox→Webhook Relay & Consumer Inbox |
+| **Umbrella Crate** (this repo) | `packages/kboot` | `kboot` | Composes all 12 submodules via `kboot::configure()`, `import kboot.prelude;`, 64-conn Keep-Alive reactor `serve_forever()`, `maintenance_tick()`, full-stack E2E tests & benchmarks |
 
 ## Quick Start
 
 ```bash
-# Clone superproject with all 11 submodules
+# Clone superproject with all 12 submodules
 git clone --recursive https://github.com/kense-labs/kboot.git
 cd kboot
 
-# Lock, audit, run all 16 K test suites (incl. v0.2/v0.3/v0.4/v0.5 full-stack E2E), C FFI ASan/UBSan harness, and build CLI
+# Lock, audit, run all 17 K test suites (incl. v0.2-v0.6 full-stack E2E & kboot-mesh), C FFI ASan/UBSan harness, and build CLI
 make all
 
 # Run native -O3 --lto --cpu=native microbenchmarks
 make bench
 
-# Run TLA+/TLC formal verification across all 6 concurrency & consistency specs (20 invariants)
+# Run TLA+/TLC formal verification across all 8 concurrency & consistency specs (28 invariants)
 make verify
+
+# Run multi-process ./kpm microservices concurrency race-condition E2E (3 x ledger + 2 x gateway)
+make test-kpm-race
 
 # Use the compiled Artisan-style CLI
 ./build/kboot doctor
@@ -66,7 +70,20 @@ All core state machines and concurrency protocols are formally modeled in TLA+ (
 - [`specs/tla/OutboxRelay.tla`](specs/tla/OutboxRelay.tla) — Transactional UoW rollback/commit atomicity, multi-relay lease fencing, no phantom or double-published events.
 - [`specs/tla/OptimisticLock.tla`](specs/tla/OptimisticLock.tla) — Aggregate CAS optimistic concurrency (`WHERE id = ? AND version = loaded_version`), zero lost updates.
 - [`specs/tla/JobChainHandoff.tla`](specs/tla/JobChainHandoff.tla) — Idempotent `enqueue_unique` deduplication, strict parent-before-child chain handoff (`waiting_chain` → `pending`), zero premature child execution on parent failure.
-- [`specs/tla/DistributedLock.tla`](specs/tla/DistributedLock.tla) — Lease-fenced distributed mutex (`lock_acquire` / `lock_renew` / `lock_release` / `lock_fence_check`): strict mutual exclusion, monotonic fencing epochs, zero stale release or renewal by zombie holders.
+- [`specs/tla/DistributedLock.tla`](specs/tla/DistributedLock.tla) — Lease-fenced distributed mutex (`lock_acquire` / `lock_renew` / `lock_release` / `lock_fence_check`): strict mutual exclusion, monotonic fencing epochs across release/re-acquire, zero stale release or renewal by zombie holders.
+- [`specs/tla/CircuitBreaker.tla`](specs/tla/CircuitBreaker.tla) — Microservices circuit breaker (`cb_allow` / `cb_record_success` / `cb_record_failure`): strict `HalfOpen` probe cap, `Open` fast-fail before timeout, immediate re-open on half-open failure, clean counter reset on `Closed`.
+- [`specs/tla/IdempotencyInbox.tla`](specs/tla/IdempotencyInbox.tla) — Cross-process `Idempotency-Key` deduplication & webhook consumer inbox: at-most-one side effect across concurrent OS processes, payload-hash conflict rejection (`422`), deterministic cached replay, zero phantom completion.
+
+## Multi-Process Microservices Race Testing (`tests/kpm_cluster/`)
+
+`make test-kpm-race` builds two KBoot v0.6.0 microservices (`ledger-svc`, `gateway-svc`), deploys a live **5-process cluster** (`3 × ledger-svc` + `2 × gateway-svc --depends ledger`) via [`kpm`](https://github.com/kense-labs/kpm), and executes 6 concurrent multi-process race stress tests:
+
+1. **CAS Optimistic Lock Debit Storm** (60 concurrent debits across 3 OS processes → exact accounting, 0 lost updates).
+2. **Cross-Process Idempotency-Key Storm** (30 concurrent + replay requests across 2 gateways → 3 ledgers → exact 1 debit, identical cached replay, `422` payload hash conflict).
+3. **Lease-Fenced DistributedLock Storm** (concurrent critical sections across 3 OS processes → monotonic epochs `1..N`, 0 overlapping intervals).
+4. **Multi-Process Job Queue Race** (80 duplicate enqueues → 40 created / 40 deduped, drained by 3 competing OS workers → 40/40 exact-once execution).
+5. **Signed Outbox Relay & Webhook Inbox Dedup Storm** (HMAC tamper `401` check, 30x duplicate signed webhook → 1 accepted, 2 concurrent gateway Outbox relayers → exact 1-to-1 delivery).
+6. **Live `./kpm` Process Kill Failover & Circuit Breaker Recovery** (`kpm stop ledger-0` → 10/10 Mesh failover; all 3 stopped → `503 circuit_open`; restarted via `kpm` → `HalfOpen → Closed`).
 
 ## License
 

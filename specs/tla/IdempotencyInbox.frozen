@@ -1,0 +1,13 @@
+# model-check-design freeze: spec=IdempotencyInbox.tla config=IdempotencyInbox.cfg at 2026-12-13T02:13Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 077ba8f09a0d229e3a96f2ca89e20fd919b3c49d6eaf317bae74cfc4feaa5f62 AtMostOneSideEffect
+inv d354ec706a61c822443f62657fe7da592e869747cca94ba2404e8277a1f87089 PayloadHashConflictRejected
+inv 6d799e67fd146fc915d6d95ba34b7dd6cbf80fce0f8add14d01d77dcee032691 ReplayMatchesOriginal
+inv ee06777a70548107ab94bac75914cea5b4c80ae1c8d6d91f01fbf096edf95690 NoPhantomComplete
+const Workers {w1, w2}
+action AbortBeforeSideEffect
+action BeginDifferentHash
+action BeginSameHash
+action Done
+action ExecuteAndComplete
+deadlock on
