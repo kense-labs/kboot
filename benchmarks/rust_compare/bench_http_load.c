@@ -1,18 +1,40 @@
 // Fast multi-threaded HTTP/1.1 Keep-Alive, Pipelining & Full-Stack POST Load Generator
 // Usage:
 //   ./bench_http_load <port> <path> <conns> <duration_sec> [--pipeline N] [--post-auth JWT BODY]
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#pragma comment(lib, "ws2_32.lib")
+typedef SOCKET sock_t;
+#define INVALID_SOCK INVALID_SOCKET
+#define CLOSE_SOCK(s) closesocket(s)
+#define SLEEP_MS(ms) Sleep(ms)
+#else
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <pthread.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
+typedef int sock_t;
+#define INVALID_SOCK (-1)
+#define CLOSE_SOCK(s) close(s)
+#define SLEEP_MS(ms) usleep((ms) * 1000)
+#endif
 
 typedef struct {
     int port;
@@ -28,42 +50,73 @@ typedef struct {
 } WorkerArg;
 
 static inline uint64_t now_ns(void) {
+#if defined(_WIN32)
+    static LARGE_INTEGER freq = {0};
+    if (freq.QuadPart == 0) QueryPerformanceFrequency(&freq);
+    LARGE_INTEGER cnt;
+    QueryPerformanceCounter(&cnt);
+    return (uint64_t)((double)cnt.QuadPart * 1e9 / (double)freq.QuadPart);
+#else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+#endif
 }
 
-static int connect_loopback(int port) {
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) return -1;
+static const char *find_ci(const char *hay, const char *needle) {
+    size_t nlen = strlen(needle);
+    for (const char *p = hay; *p; p++) {
+        size_t i = 0;
+        while (i < nlen) {
+            char a = p[i];
+            char b = needle[i];
+            if (a >= 'A' && a <= 'Z') a = (char)(a + 32);
+            if (b >= 'A' && b <= 'Z') b = (char)(b + 32);
+            if (a != b) break;
+            i++;
+        }
+        if (i == nlen) return p;
+    }
+    return NULL;
+}
+
+static sock_t connect_loopback(int port) {
+    sock_t fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd == INVALID_SOCK) return INVALID_SOCK;
     int one = 1;
-    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof(one));
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
     addr.sin_port = htons((uint16_t)port);
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
-        close(fd);
-        return -1;
+        CLOSE_SOCK(fd);
+        return INVALID_SOCK;
     }
     return fd;
 }
 
-static int send_all(int fd, const char *p, size_t len) {
+static int send_all(sock_t fd, const char *p, size_t len) {
     size_t off = 0;
     while (off < len) {
+#if defined(_WIN32)
+        int n = send(fd, p + off, (int)(len - off), 0);
+        if (n > 0) { off += (size_t)n; continue; }
+        return 0;
+#else
         ssize_t n = send(fd, p + off, len - off, 0);
         if (n > 0) { off += (size_t)n; continue; }
         if (n < 0 && errno == EINTR) continue;
         return 0;
+#endif
     }
     return 1;
 }
 
 /* Parse `count` complete HTTP/1.1 responses from `fd` using reusable buffer `buf`.
  * Returns number of 2xx responses parsed (== count on full success), or -1 on transport error. */
-static int read_http_responses(int fd, char *buf, size_t cap, int count) {
+static int read_http_responses(sock_t fd, char *buf, size_t cap, int count) {
     size_t used = 0;
     size_t pos = 0;
     int ok_2xx = 0;
@@ -76,7 +129,7 @@ static int read_http_responses(int fd, char *buf, size_t cap, int count) {
                     if (buf[i] == '\r' && buf[i+1] == '\n' && buf[i+2] == '\r' && buf[i+3] == '\n') {
                         hdr_end = i + 4;
                         buf[i] = '\0';
-                        char *cl = strcasestr(buf + pos, "Content-Length:");
+                        const char *cl = find_ci(buf + pos, "Content-Length:");
                         content_len = cl ? strtol(cl + 15, NULL, 10) : 0;
                         buf[i] = '\r';
                         break;
@@ -92,33 +145,37 @@ static int read_http_responses(int fd, char *buf, size_t cap, int count) {
             else if (pos > cap / 2) {
                 size_t rem = used - pos;
                 memmove(buf, buf + pos, rem);
-                used = rem; pos = 0;
                 if (hdr_end > 0) hdr_end -= pos;
+                used = rem; pos = 0;
             }
             if (used >= cap) return -1;
+#if defined(_WIN32)
+            int n = recv(fd, buf + used, (int)(cap - used), 0);
+            if (n <= 0) return -1;
+#else
             ssize_t n = recv(fd, buf + used, cap - used, 0);
             if (n < 0 && errno == EINTR) continue;
             if (n <= 0) return -1;
+#endif
             used += (size_t)n;
         }
     }
     return ok_2xx;
 }
 
-static void *worker_fn(void *p) {
-    WorkerArg *arg = (WorkerArg *)p;
+static void run_worker(WorkerArg *arg) {
     char *buf = malloc(131072);
-    int fd = connect_loopback(arg->port);
+    sock_t fd = connect_loopback(arg->port);
     uint64_t end_ns = now_ns() + (uint64_t)arg->duration_sec * 1000000000ULL;
 
     while (now_ns() < end_ns) {
-        if (fd < 0) {
+        if (fd == INVALID_SOCK) {
             fd = connect_loopback(arg->port);
-            if (fd < 0) { arg->errors++; usleep(1000); continue; }
+            if (fd == INVALID_SOCK) { arg->errors++; SLEEP_MS(1); continue; }
         }
         uint64_t t0 = now_ns();
         if (!send_all(fd, arg->req_buf, arg->req_len)) {
-            close(fd); fd = -1; arg->errors += (uint64_t)arg->pipeline; continue;
+            CLOSE_SOCK(fd); fd = INVALID_SOCK; arg->errors += (uint64_t)arg->pipeline; continue;
         }
         int ok = read_http_responses(fd, buf, 131072, arg->pipeline);
         uint64_t dt_us = (now_ns() - t0) / 1000;
@@ -127,13 +184,18 @@ static void *worker_fn(void *p) {
             if (arg->lat_len < arg->lat_cap) arg->lat_us[arg->lat_len++] = dt_us;
         } else {
             arg->errors += (uint64_t)(ok >= 0 ? (arg->pipeline - ok) : arg->pipeline);
-            if (ok < 0) { close(fd); fd = -1; }
+            if (ok < 0) { CLOSE_SOCK(fd); fd = INVALID_SOCK; }
         }
     }
-    if (fd >= 0) close(fd);
+    if (fd != INVALID_SOCK) CLOSE_SOCK(fd);
     free(buf);
-    return NULL;
 }
+
+#if defined(_WIN32)
+static DWORD WINAPI worker_fn(LPVOID p) { run_worker((WorkerArg *)p); return 0; }
+#else
+static void *worker_fn(void *p) { run_worker((WorkerArg *)p); return NULL; }
+#endif
 
 static int cmp_u64(const void *a, const void *b) {
     uint64_t va = *(const uint64_t *)a, vb = *(const uint64_t *)b;
@@ -181,7 +243,13 @@ int main(int argc, char **argv) {
         memcpy(batch_req + (size_t)i * (size_t)single_len, single_req, (size_t)single_len);
     }
 
+#if defined(_WIN32)
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+    HANDLE *ths = calloc((size_t)conns, sizeof(HANDLE));
+#else
     pthread_t *ths = calloc((size_t)conns, sizeof(pthread_t));
+#endif
     WorkerArg *args = calloc((size_t)conns, sizeof(WorkerArg));
     for (int i = 0; i < conns; i++) {
         args[i].port = port;
@@ -194,8 +262,15 @@ int main(int argc, char **argv) {
     }
 
     uint64_t t0 = now_ns();
+#if defined(_WIN32)
+    for (int i = 0; i < conns; i++) ths[i] = CreateThread(NULL, 0, worker_fn, &args[i], 0, NULL);
+    for (int i = 0; i < conns; i++) {
+        if (ths[i]) { WaitForSingleObject(ths[i], INFINITE); CloseHandle(ths[i]); }
+    }
+#else
     for (int i = 0; i < conns; i++) pthread_create(&ths[i], NULL, worker_fn, &args[i]);
     for (int i = 0; i < conns; i++) pthread_join(ths[i], NULL);
+#endif
     double secs = (double)(now_ns() - t0) / 1e9;
 
     uint64_t total_req = 0, total_err = 0;

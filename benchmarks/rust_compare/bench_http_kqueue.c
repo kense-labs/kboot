@@ -1,6 +1,7 @@
-// Event-driven kqueue HTTP/1.1 Keep-Alive Load Generator (wrk-style: 4 client threads x N multiplexed conns)
+// Event-driven kqueue (macOS) / epoll (Linux) HTTP/1.1 Keep-Alive Load Generator (wrk-style)
 // Eliminates 128/256-client-thread OS scheduler contention to expose true multi-core server saturation.
 // Usage: ./bench_http_kqueue <port> <path> <threads> <total_conns> <duration_sec>
+#define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -11,7 +12,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(__APPLE__) || defined(__FreeBSD__)
 #include <sys/event.h>
+#define USE_KQUEUE 1
+#elif defined(__linux__)
+#include <sys/epoll.h>
+#define USE_EPOLL 1
+#endif
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
@@ -77,17 +84,31 @@ static int send_req(Conn *c, const char *req, size_t len) {
 
 static void *kq_thread(void *p) {
     ThreadArg *arg = (ThreadArg *)p;
-    int kq = kqueue();
-    if (kq < 0) return NULL;
     Conn *conns = calloc((size_t)arg->nconns, sizeof(Conn));
+#ifdef USE_KQUEUE
+    int evfd = kqueue();
+    if (evfd < 0) { free(conns); return NULL; }
     struct kevent *evs = malloc(sizeof(struct kevent) * (size_t)arg->nconns);
+#else
+    int evfd = epoll_create1(EPOLL_CLOEXEC);
+    if (evfd < 0) { free(conns); return NULL; }
+    struct epoll_event *evs = malloc(sizeof(struct epoll_event) * (size_t)arg->nconns);
+#endif
 
     for (int i = 0; i < arg->nconns; i++) {
         conns[i].fd = connect_nonblock(arg->port);
         if (conns[i].fd < 0) { arg->errors++; continue; }
+#ifdef USE_KQUEUE
         struct kevent kev;
         EV_SET(&kev, (uintptr_t)conns[i].fd, EVFILT_READ, EV_ADD | EV_ENABLE, 0, 0, &conns[i]);
-        kevent(kq, &kev, 1, NULL, 0, NULL);
+        kevent(evfd, &kev, 1, NULL, 0, NULL);
+#else
+        struct epoll_event ev;
+        memset(&ev, 0, sizeof(ev));
+        ev.events = EPOLLIN;
+        ev.data.ptr = &conns[i];
+        epoll_ctl(evfd, EPOLL_CTL_ADD, conns[i].fd, &ev);
+#endif
         if (!send_req(&conns[i], arg->req, arg->req_len)) {
             arg->errors++;
             close(conns[i].fd);
@@ -96,13 +117,23 @@ static void *kq_thread(void *p) {
     }
 
     uint64_t end_ns = now_ns() + (uint64_t)arg->dur_sec * 1000000000ULL;
+#ifdef USE_KQUEUE
     struct timespec ts = { 0, 50000000L }; /* 50ms */
+#endif
 
     while (now_ns() < end_ns) {
-        int n = kevent(kq, NULL, 0, evs, arg->nconns, &ts);
+#ifdef USE_KQUEUE
+        int n = kevent(evfd, NULL, 0, evs, arg->nconns, &ts);
+#else
+        int n = epoll_wait(evfd, evs, arg->nconns, 50);
+#endif
         if (n <= 0) continue;
         for (int i = 0; i < n; i++) {
+#ifdef USE_KQUEUE
             Conn *c = (Conn *)evs[i].udata;
+#else
+            Conn *c = (Conn *)evs[i].data.ptr;
+#endif
             if (!c || c->fd < 0) continue;
             ssize_t r = recv(c->fd, c->buf + c->used, sizeof(c->buf) - 1 - c->used, 0);
             if (r <= 0) {
@@ -149,7 +180,7 @@ static void *kq_thread(void *p) {
     }
     free(evs);
     free(conns);
-    close(kq);
+    close(evfd);
     return NULL;
 }
 
