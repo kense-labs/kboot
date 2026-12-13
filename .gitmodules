@@ -1,0 +1,44 @@
+[submodule "packages/kboot-ddd"]
+	path = packages/kboot-ddd
+	url = https://github.com/kense-labs/kboot-ddd.git
+	branch = main
+[submodule "packages/kboot-config"]
+	path = packages/kboot-config
+	url = https://github.com/kense-labs/kboot-config.git
+	branch = main
+[submodule "packages/kboot-auth"]
+	path = packages/kboot-auth
+	url = https://github.com/kense-labs/kboot-auth.git
+	branch = main
+[submodule "packages/kboot-validation"]
+	path = packages/kboot-validation
+	url = https://github.com/kense-labs/kboot-validation.git
+	branch = main
+[submodule "packages/kboot-http"]
+	path = packages/kboot-http
+	url = https://github.com/kense-labs/kboot-http.git
+	branch = main
+[submodule "packages/kboot-orm"]
+	path = packages/kboot-orm
+	url = https://github.com/kense-labs/kboot-orm.git
+	branch = main
+[submodule "packages/kboot-realtime"]
+	path = packages/kboot-realtime
+	url = https://github.com/kense-labs/kboot-realtime.git
+	branch = main
+[submodule "packages/kboot-queue"]
+	path = packages/kboot-queue
+	url = https://github.com/kense-labs/kboot-queue.git
+	branch = main
+[submodule "packages/kboot-workflow"]
+	path = packages/kboot-workflow
+	url = https://github.com/kense-labs/kboot-workflow.git
+	branch = main
+[submodule "packages/kboot-inertia"]
+	path = packages/kboot-inertia
+	url = https://github.com/kense-labs/kboot-inertia.git
+	branch = main
+[submodule "packages/kboot-cli"]
+	path = packages/kboot-cli
+	url = https://github.com/kense-labs/kboot-cli.git
+	branch = main

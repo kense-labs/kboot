@@ -1,6 +1,6 @@
 package {
     name = "kboot"
-    version = "0.1.0"
+    version = "0.2.0"
     license = "MIT"
     description = "Umbrella KBoot full-stack DDD web framework for K (Laravel for Rust equivalent): Application::configure() orchestrating DDD, HTTP, ORM, Validation, Auth, Queues, Workflows, Realtime, Inertia, and CLI."
     edition = "2026"

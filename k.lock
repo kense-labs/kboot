@@ -1,17 +1,17 @@
 KLOCK	1
 project		.		c426ace926c193d4ce6da3fb52fb46a8477b7a4020e99038bf1a0c5bc824e20e
-project	kboot_ddd	packages/kboot-ddd	0.1.0	89cfe3101a281df4fd7f78c0a889df14702818e6a4f457409298ed2988ea5a15
-project	kboot_config	packages/kboot-config	0.1.0	9dfdbc3834af71b8a0525e416492e7d048f0b5b38474c64fe047812c1a9516a6
-project	kboot_auth	packages/kboot-auth	0.1.0	e083edf3168f1ff1637266618dc069b344513c5d44a57ba4ae24237c5ab07228
-project	kboot_validation	packages/kboot-validation	0.1.0	68035015cf2bd41d1c01131b9420f0275d4d0681bd5cbec9ca656d253923e298
-project	kboot_http	packages/kboot-http	0.1.0	b8ed5241852b081ffab7f663a4233f130f9afaddc6d08a6d7bbae6d2b1ac26f5
-project	kboot_orm	packages/kboot-orm	0.1.0	70e4c4e4bb36221bf3cc969aba3af8faf16388c2b9b6e6b3779202a2ddac1e06
-project	kboot_realtime	packages/kboot-realtime	0.1.0	3391d3191fe2783c7ec83ebd892ce3a331479457095d3d20b17c0e6d7bcfc882
-project	kboot_queue	packages/kboot-queue	0.1.0	ad5a6ed541eba58d819918ede00f562fd9dec6b10edb2da6d2df11995b40c2f4
-project	kboot_workflow	packages/kboot-workflow	0.1.0	bf635a5cec606656aa4df7b9b1e4ae34e2f3b51be5401ea2ba4f5e957f45a9a8
-project	kboot_inertia	packages/kboot-inertia	0.1.0	02b5053146c11cfe2ac9673d981c728dec8e24af1299eed38aada27cfda9913a
-project	kboot_cli	packages/kboot-cli	0.1.0	c0b1288904521f6ab19c574e82aae35da5fb3da7d86e77f766ef9a4f19d09d0c
-project	kboot	packages/kboot	0.1.0	3e035c44394c078298806d5b9eca855bb6c7c5b4687c656feec2bec2b4d31cf6
+project	kboot_ddd	packages/kboot-ddd	0.2.0	0ae75bd1634ed9e502bc5756fd677b950d9af19f895a2b440457ed3123f8b623
+project	kboot_config	packages/kboot-config	0.2.0	deb1009c1be8e966c44333c6d02384be1644b086051c498df40745dbb96d926e
+project	kboot_auth	packages/kboot-auth	0.2.0	ae14cc2b39090e1253b8890ad18985f8d02b2b8fc89600e7233455d7a515cd59
+project	kboot_validation	packages/kboot-validation	0.2.0	d030152a48d65bf12c898a0281d4b9027d9ba1ee89b8fd1d148089e5f84eb6e8
+project	kboot_http	packages/kboot-http	0.2.0	0960ea8c3370301725228107b4806e6aedd64eda5737df98713851ff68e96169
+project	kboot_orm	packages/kboot-orm	0.2.0	891a5ad22e87d054448f9ea2e310f58d7040e03d0a745e7332c4860bfd34ad49
+project	kboot_realtime	packages/kboot-realtime	0.2.0	2cd4f000750baf70c209c22f4876115bf53d1b44d3f161a360653041b3dfaa8e
+project	kboot_queue	packages/kboot-queue	0.2.0	5e0f8d55f1a37ac47418baa976338ee9b14c96236f78929c14db7ef8c898c12a
+project	kboot_workflow	packages/kboot-workflow	0.2.0	2054e4b5f50ca0ea46b7298c9106efcc8d7d93d4baa09e0164805e62fc038614
+project	kboot_inertia	packages/kboot-inertia	0.2.0	e4d6a448f9335ec8b1add8ab43806c801cd59d12bfa0d34f102abd12559e2e86
+project	kboot_cli	packages/kboot-cli	0.2.0	b28bbe29dd8aab546a87bea07500fa29d6e88376522216772e32c6803ad20aac
+project	kboot	packages/kboot	0.2.0	e0fa94eb19b53d5505b258b454298749982bd86aea4045d3bd3726c2a7e3bc1e
 edge	3	1	run	
 edge	4	1	run	
 edge	5	1	run	
@@ -40,4 +40,4 @@ edge	12	8	run
 edge	12	9	run	
 edge	12	10	run	
 edge	12	11	run	
-checksum	339d1119890345fb9c00d54ef622e955083eff787662dd60c566253106ad0482
+checksum	d6a0c3714fcafdddf2a4d3967368852180b4263504969498cec23cdaa93678a2
