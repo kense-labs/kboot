@@ -35,9 +35,21 @@ struct Project {
 
 fn main() {
     var cfg = kboot_config::Config { .. };
-    let _ = kboot_config::config_load_dotenv_str(cfg, "JWT_SECRET=kboot-test-secret\nCORS_ORIGINS=*\n", true);
+    let _ = cfg.load_dotenv("JWT_SECRET=kboot-test-secret\nCORS_ORIGINS=*\n", true);
     var app = kboot::configure("KSpace-E2E", "1.0.0");
-    kboot::with_config(app, cfg);
+    let _ = app
+        .with_host("127.0.0.1")
+        .with_port(8080)
+        .with_db(":memory:")
+        .with_cors("https://kense.ai")
+        .with_jwt_secret("override-me")
+        .with_workers(4)
+        .with_keepalive(true, 4000, 100)
+        .with_trust_proxy(true)
+        .apply_config(cfg);
+    assert(app.host[..] == "127.0.0.1" && app.port == 8080 && app.workers == 4);
+    assert(app.keepalive_enabled && app.keepalive_timeout_ms == 4000 && app.keepalive_max_requests == 100);
+    assert(app.trust_proxy && app.jwt_secret[..] == "kboot-test-secret" && app.cors_origins[..] == "*");
 
     var db, eopen = kboot_orm::db_open_sqlite(":memory:");
     assert(!kboot_ddd::is_err(eopen));
@@ -153,9 +165,9 @@ fn main() {
     kboot_http::serve_one(p3, scfg) { req, resp =>
         if kboot_http::match_route("GET", "/dashboard", req) {
             var page = kboot_inertia::InertiaPage { .. };
-            kboot_inertia::page_init(page, "Dashboard/Index", "/dashboard", "1");
-            kboot_inertia::page_prop_str(page, "brand", "KSpace by Kense");
-            kboot_inertia::render(req, resp, page);
+            page.init("Dashboard/Index", "/dashboard", "1")
+                .prop_str("brand", "KSpace by Kense")
+                .render_to(req, resp);
         }
     }
     net::close(p3);
@@ -172,6 +184,17 @@ fn main() {
     var jp: u8[>..] = [];
     let got_j, _ = kboot_queue::claim_next(db, "default", kboot_ddd::now_ms() + 1000, j, jp);
     assert(got_j && j.job_name[..] == "project_provision");
+
+    // Pass-5 regression: compact_partial_arena repacks live partial slices without losing data
+    var cfds: i64[256] = [-1; 256];
+    var coff: i64[256] = [0; 256];
+    var clen: i64[256] = [0; 256];
+    var carena: u8[>..] = [];
+    carena.append("DEAD____alphaDEAD____beta");
+    cfds[1] = 10; coff[1] = 8; clen[1] = 5;
+    cfds[2] = 11; coff[2] = 21; clen[2] = 4;
+    kboot::compact_partial_arena(cfds, coff, clen, carena);
+    assert(carena[..] == "alphabeta" && coff[1] == 0 && coff[2] == 5);
 
     print("kboot full-stack integration test passed");
 }

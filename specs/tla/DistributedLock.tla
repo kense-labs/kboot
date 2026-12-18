@@ -3,8 +3,8 @@
 \* Promises:
 \*  1. MutualExclusion: At most one client holds an active fenced critical-section lease at any time.
 \*  2. FencingEpochMonotonic: Every write passing lock_fence_check has a monotonic fencing epoch >= resEpoch.
-\*  3. NoStaleRelease: A stale holder after lease expiry can never clear a newer holder's lock row.
-\*  4. NoStaleRenew: An expired or superseded holder can never extend the lock lease.
+\*  3. OwnerEpochConsistent: Whenever a lock row exists, dbEpoch >= 1 and the owner holds that exact epoch.
+\*  4. InCSRequiresActiveOwner: Any client inside the critical section is the active, unexpired DB owner at dbEpoch.
 
 EXTENDS Naturals, FiniteSets
 
@@ -18,13 +18,10 @@ CONSTANTS Clients, MaxEpoch
 \* anchor inCS: model-only — clients currently executing inside the lock_fence_check critical section
 \* anchor resEpoch: model-only — highest fencing epoch committed to the protected resource
 \* anchor fencingViolation: model-only — set if a write commits with epoch < resEpoch
-\* anchor staleReleaseDetected: model-only — set if a stale holder clears a newer holder's lock
-\* anchor staleRenewDetected: model-only — set if an expired/stale holder un-expires a lock
-VARIABLES dbOwner, dbEpoch, dbExpired, clientHolding, clientEpoch, inCS, resEpoch,
-          fencingViolation, staleReleaseDetected, staleRenewDetected
+\* anchor renewCount: model-only — bounds valid lease renewals so Renew mutates state non-vacuously
+VARIABLES dbOwner, dbEpoch, dbExpired, clientHolding, clientEpoch, inCS, resEpoch, fencingViolation, renewCount
 
-vars == <<dbOwner, dbEpoch, dbExpired, clientHolding, clientEpoch, inCS, resEpoch,
-          fencingViolation, staleReleaseDetected, staleRenewDetected>>
+vars == <<dbOwner, dbEpoch, dbExpired, clientHolding, clientEpoch, inCS, resEpoch, fencingViolation, renewCount>>
 
 Init ==
     /\ dbOwner = "none"
@@ -35,8 +32,7 @@ Init ==
     /\ inCS = [c \in Clients |-> FALSE]
     /\ resEpoch = 0
     /\ fencingViolation = FALSE
-    /\ staleReleaseDetected = FALSE
-    /\ staleRenewDetected = FALSE
+    /\ renewCount = 0
 
 \* anchor Acquire: kboot_orm.k:1279-1298@bb3af8e
 Acquire(c) ==
@@ -49,7 +45,7 @@ Acquire(c) ==
     /\ clientHolding' = [clientHolding EXCEPT ![c] = TRUE]
     /\ clientEpoch' = [clientEpoch EXCEPT ![c] = dbEpoch + 1]
     /\ inCS' = [inCS EXCEPT ![c] = FALSE]
-    /\ UNCHANGED <<resEpoch, fencingViolation, staleReleaseDetected, staleRenewDetected>>
+    /\ UNCHANGED <<resEpoch, fencingViolation, renewCount>>
 
 \* anchor LeaseExpire: kboot_orm.k:1215@bb3af8e
 LeaseExpire ==
@@ -57,27 +53,35 @@ LeaseExpire ==
     /\ ~dbExpired
     /\ dbExpired' = TRUE
     /\ inCS' = [c \in Clients |-> FALSE]
-    /\ UNCHANGED <<dbOwner, dbEpoch, clientHolding, clientEpoch, resEpoch,
-                   fencingViolation, staleReleaseDetected, staleRenewDetected>>
+    /\ UNCHANGED <<dbOwner, dbEpoch, clientHolding, clientEpoch, resEpoch, fencingViolation, renewCount>>
 
 \* anchor Renew: kboot_orm.k:1301-1324@bb3af8e
 Renew(c) ==
     /\ clientHolding[c]
-    /\ IF dbOwner = c /\ clientEpoch[c] = dbEpoch /\ ~dbExpired
-       THEN /\ dbExpired' = FALSE
-            /\ UNCHANGED <<dbOwner, dbEpoch, staleRenewDetected>>
-       ELSE /\ UNCHANGED <<dbOwner, dbEpoch, dbExpired, staleRenewDetected>>
-    /\ UNCHANGED <<clientHolding, clientEpoch, inCS, resEpoch, fencingViolation, staleReleaseDetected>>
+    /\ dbOwner = c /\ clientEpoch[c] = dbEpoch /\ ~dbExpired
+    /\ renewCount < 2
+    /\ renewCount' = renewCount + 1
+    /\ dbExpired' = FALSE
+    /\ UNCHANGED <<dbOwner, dbEpoch, clientHolding, clientEpoch, inCS, resEpoch, fencingViolation>>
 
 \* anchor FencedWrite: kboot_orm.k:1334-1344@bb3af8e
 FencedWrite(c) ==
     /\ clientHolding[c]
-    /\ dbOwner = c /\ clientEpoch[c] = dbEpoch /\ ~dbExpired
-    /\ inCS' = [inCS EXCEPT ![c] = TRUE]
-    /\ fencingViolation' = (fencingViolation \/ (clientEpoch[c] < resEpoch))
-    /\ resEpoch' = IF clientEpoch[c] > resEpoch THEN clientEpoch[c] ELSE resEpoch
-    /\ UNCHANGED <<dbOwner, dbEpoch, dbExpired, clientHolding, clientEpoch,
-                   staleReleaseDetected, staleRenewDetected>>
+    /\ IF dbOwner = c /\ clientEpoch[c] = dbEpoch /\ ~dbExpired
+       THEN /\ inCS' = [inCS EXCEPT ![c] = TRUE]
+            /\ fencingViolation' = (fencingViolation \/ (clientEpoch[c] < resEpoch))
+            /\ resEpoch' = IF clientEpoch[c] > resEpoch THEN clientEpoch[c] ELSE resEpoch
+            /\ UNCHANGED <<dbOwner, dbEpoch, dbExpired, clientHolding, clientEpoch, renewCount>>
+       ELSE /\ dbOwner # c
+            /\ clientHolding' = [clientHolding EXCEPT ![c] = FALSE]
+            /\ inCS' = [inCS EXCEPT ![c] = FALSE]
+            /\ UNCHANGED <<dbOwner, dbEpoch, dbExpired, clientEpoch, resEpoch, fencingViolation, renewCount>>
+
+\* anchor LeaveCS: model-only — active owner exits critical section before releasing or expiring
+LeaveCS(c) ==
+    /\ inCS[c]
+    /\ inCS' = [inCS EXCEPT ![c] = FALSE]
+    /\ UNCHANGED <<dbOwner, dbEpoch, dbExpired, clientHolding, clientEpoch, resEpoch, fencingViolation, renewCount>>
 
 \* anchor Release: kboot_orm.k:1329-1331@bb3af8e
 Release(c) ==
@@ -87,9 +91,8 @@ Release(c) ==
     /\ IF dbOwner = c /\ clientEpoch[c] = dbEpoch
        THEN /\ dbOwner' = "none"
             /\ dbExpired' = FALSE
-            /\ UNCHANGED staleReleaseDetected
-       ELSE /\ UNCHANGED <<dbOwner, dbExpired, staleReleaseDetected>>
-    /\ UNCHANGED <<dbEpoch, clientEpoch, resEpoch, fencingViolation, staleRenewDetected>>
+       ELSE /\ UNCHANGED <<dbOwner, dbExpired>>
+    /\ UNCHANGED <<dbEpoch, clientEpoch, resEpoch, fencingViolation, renewCount>>
 
 \* anchor Done: model-only — absorbing state once MaxEpoch reached and all handles released
 Done ==
@@ -103,6 +106,7 @@ Next ==
     \/ LeaseExpire
     \/ \E c \in Clients : Renew(c)
     \/ \E c \in Clients : FencedWrite(c)
+    \/ \E c \in Clients : LeaveCS(c)
     \/ \E c \in Clients : Release(c)
     \/ Done
 
@@ -110,6 +114,8 @@ Spec == Init /\ [][Next]_vars
 
 MutualExclusion == Cardinality({c \in Clients : inCS[c]}) <= 1
 FencingEpochMonotonic == ~fencingViolation
-NoStaleRelease == ~staleReleaseDetected
-NoStaleRenew == ~staleRenewDetected
+OwnerEpochConsistent ==
+    (dbOwner # "none") => (dbEpoch >= 1 /\ clientHolding[dbOwner] /\ clientEpoch[dbOwner] = dbEpoch)
+InCSRequiresActiveOwner ==
+    \A c \in Clients : inCS[c] => (dbOwner = c /\ clientEpoch[c] = dbEpoch /\ ~dbExpired)
 ====

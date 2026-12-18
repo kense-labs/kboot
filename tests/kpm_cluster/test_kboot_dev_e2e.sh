@@ -2,10 +2,16 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-KBOOT_BIN="$ROOT_DIR/build/kboot"
+KBOOT_BIN="${KBOOT_BIN:-$ROOT_DIR/build/kboot}"
 CLUSTER_DIR="$ROOT_DIR/tests/kpm_cluster"
 ORDERS_DIR="$ROOT_DIR/examples/orders_api"
-GW_ORIG=""
+SEL_PID=""
+DEV_PID=""
+FOLLOW_PID=""
+SEL_LOG=""
+DEV_LOG=""
+FOLLOW_LOG=""
+MODEA_LOG="$(mktemp /tmp/kboot-dev-modea.XXXXXX)"
 
 if [ ! -x "$KBOOT_BIN" ]; then
     echo "ERROR: $KBOOT_BIN not built. Run 'make build-cli' first."
@@ -13,6 +19,12 @@ if [ ! -x "$KBOOT_BIN" ]; then
 fi
 
 cleanup() {
+    for p in "${FOLLOW_PID:-}" "${SEL_PID:-}" "${DEV_PID:-}"; do
+        if [ -n "$p" ]; then
+            kill "$p" 2>/dev/null || true
+            wait "$p" 2>/dev/null || true
+        fi
+    done
     if [ -n "${GW_BACKUP:-}" ] && [ -f "$GW_BACKUP" ]; then
         cp "$GW_BACKUP" "$CLUSTER_DIR/gateway_svc.k"
         rm -f "$GW_BACKUP"
@@ -23,6 +35,7 @@ cleanup() {
     fi
     "$KBOOT_BIN" dev:stop --dir "$CLUSTER_DIR" >/dev/null 2>&1 || true
     "$KBOOT_BIN" dev:stop --dir "$ORDERS_DIR" >/dev/null 2>&1 || true
+    rm -f "${MODEA_LOG:-}" "${SEL_LOG:-}" "${DEV_LOG:-}" "${FOLLOW_LOG:-}"
     rm -rf "$CLUSTER_DIR/.kboot" "$ORDERS_DIR/.kboot" "$ORDERS_DIR/orders.db"* "$ORDERS_DIR/_watch_probe.k"
 }
 trap cleanup EXIT
@@ -30,9 +43,87 @@ trap cleanup EXIT
 echo "=== [1/4] kboot doctor ==="
 "$KBOOT_BIN" doctor
 
+echo "=== [1b/4] Full CLI subcommands, scaffolding generators & validation E2E ==="
+CLI_TMP="$(mktemp -d /tmp/kboot-cli-e2e.XXXXXX)"
+"$KBOOT_BIN" >/dev/null
+"$KBOOT_BIN" --help >/dev/null
+"$KBOOT_BIN" --version | grep -q "kboot 1.0.0"
+(
+    cd "$CLI_TMP"
+    "$KBOOT_BIN" new demo_app >/dev/null
+    test -f demo_app/main.k
+    "$KBOOT_BIN" make:aggregate billing Invoice >/dev/null
+    "$KBOOT_BIN" make:model billing Invoice >/dev/null
+    "$KBOOT_BIN" make:listener InvoicePaid SendInvoiceReceipt >/dev/null
+    "$KBOOT_BIN" make:controller Orders >/dev/null
+    "$KBOOT_BIN" make:migration 001_init create_orders >/dev/null
+    "$KBOOT_BIN" make:job billing ChargeCard >/dev/null
+    "$KBOOT_BIN" make:workflow Checkout >/dev/null
+)
+# Negative validation checks (must exit non-zero cleanly)
+! "$KBOOT_BIN" unknown_cmd_xyz >/dev/null 2>&1
+! "$KBOOT_BIN" dev --host "bad host" >/dev/null 2>&1
+! "$KBOOT_BIN" dev --port 0 >/dev/null 2>&1
+! "$KBOOT_BIN" dev --workers 999 >/dev/null 2>&1
+! "$KBOOT_BIN" dev --proxy 99999 >/dev/null 2>&1
+! "$KBOOT_BIN" dev --unknown-flag >/dev/null 2>&1
+! "$KBOOT_BIN" dev --dir "$CLI_TMP/does_not_exist_999" --once >/dev/null 2>&1
+! "$KBOOT_BIN" dev --dir "$ORDERS_DIR" --host 127.0.0.1 --port 65535 --workers 2 --once >/dev/null 2>&1
+! "$KBOOT_BIN" dev:install-kpm --prefix >/dev/null 2>&1
+! "$KBOOT_BIN" dev:install-kpm --bad-flag >/dev/null 2>&1
+! env HOME="" "$KBOOT_BIN" dev:install-kpm >/dev/null 2>&1
+! "$KBOOT_BIN" dev:status --bad-flag >/dev/null 2>&1
+# Empty project dir & broken K source compile error path (also exercises --entry flag!)
+mkdir -p "$CLI_TMP/empty_proj" "$CLI_TMP/broken_proj"
+! "$KBOOT_BIN" dev --dir "$CLI_TMP/empty_proj" --once >/dev/null 2>&1
+printf 'fn main() { invalid syntax ??? }\n' > "$CLI_TMP/broken_proj/bad.k"
+! "$KBOOT_BIN" dev --dir "$CLI_TMP/broken_proj" --entry bad.k --once >/dev/null 2>&1
+# Unknown depends in kboot.dev.kcl rejected before kpm shutdown
+mkdir -p "$CLI_TMP/bad_dep"
+cat > "$CLI_TMP/bad_dep/kboot.dev.kcl" <<'EOF'
+service "api" {
+    cmd = "sleep 5"
+    depends = "missing_dep"
+}
+EOF
+! "$KBOOT_BIN" dev --dir "$CLI_TMP/bad_dep" --config "$CLI_TMP/bad_dep/kboot.dev.kcl" --no-watch --once >/dev/null 2>&1
+# cmd + health_cmd + health_every + pre_start + abs cwd service topology smoke
+mkdir -p "$CLI_TMP/cmd_svc"
+cat > "$CLI_TMP/cmd_svc/kboot.dev.kcl" <<EOF
+service "worker" {
+    cmd = "sleep 30"
+    cwd = "$CLI_TMP/cmd_svc"
+    pre_start = "true"
+    health_cmd = "true"
+    health_every = 5
+}
+EOF
+"$KBOOT_BIN" dev --dir "$CLI_TMP/cmd_svc" --config "$CLI_TMP/cmd_svc/kboot.dev.kcl" --host 127.0.0.1 --no-watch --once >/dev/null
+"$KBOOT_BIN" dev:stop --dir "$CLI_TMP/cmd_svc" >/dev/null 2>&1 || true
+# dev:install-kpm local stub checkout path (with explicit --prefix AND default $HOME/.local)
+mkdir -p "$CLI_TMP/kpm" "$CLI_TMP/proj" "$CLI_TMP/inst_prefix" "$CLI_TMP/fakehome"
+printf '#!/bin/sh\necho stub-kpm-installed "$@"\nexit 0\n' > "$CLI_TMP/kpm/install.sh"
+chmod +x "$CLI_TMP/kpm/install.sh"
+# Copy binary into isolated dir so resource_dir does not point at the workspace's sibling ../../kpm/install.sh
+cp "$KBOOT_BIN" "$CLI_TMP/proj/kboot_probe"
+(
+    cd "$CLI_TMP/proj"
+    ./kboot_probe dev:install-kpm --prefix "$CLI_TMP/inst_prefix" | grep -q "stub-kpm-installed"
+    HOME="$CLI_TMP/fakehome" ./kboot_probe dev:install-kpm | grep -q "stub-kpm-installed"
+    # Exercise find_k_bin & find_kpm_bin fallback probes when PATH/env are empty (preserving LLVM_PROFILE_FILE when set)
+    env -i PATH="/nonexistent" HOME="$CLI_TMP/fakehome" ${LLVM_PROFILE_FILE:+LLVM_PROFILE_FILE="$LLVM_PROFILE_FILE"} ./kboot_probe doctor >/dev/null 2>&1 || true
+    mkdir -p "$CLI_TMP/fakehome/.local/bin"
+    printf '#!/bin/sh\nexit 0\n' > "$CLI_TMP/fakehome/.local/bin/k"
+    printf '#!/bin/sh\nexit 0\n' > "$CLI_TMP/fakehome/.local/bin/kpm"
+    chmod +x "$CLI_TMP/fakehome/.local/bin/k" "$CLI_TMP/fakehome/.local/bin/kpm"
+    env -i PATH="/nonexistent" HOME="$CLI_TMP/fakehome" ${LLVM_PROFILE_FILE:+LLVM_PROFILE_FILE="$LLVM_PROFILE_FILE"} ./kboot_probe doctor >/dev/null 2>&1 || true
+)
+rm -rf "$CLI_TMP"
+echo "CLI subcommands & validation E2E PASS!"
+
 echo "=== [2/4] Mode A: Multi-service kboot dev (parallel build + TCP [READY] banner + dev:status) ==="
-"$KBOOT_BIN" dev --dir "$CLUSTER_DIR" --once | tee /tmp/kboot-dev-modea.log
-grep -q '\[READY\]' /tmp/kboot-dev-modea.log
+"$KBOOT_BIN" dev --dir "$CLUSTER_DIR" --once | tee "$MODEA_LOG"
+grep -q '\[READY\]' "$MODEA_LOG"
 
 PS_OUT="$("$KBOOT_BIN" dev:ps --dir "$CLUSTER_DIR")"
 RUNNING="$(printf '%s\n' "$PS_OUT" | grep -c 'RUNNING' || true)"
@@ -53,7 +144,7 @@ echo "$RESP" | grep -q '"balance_cents":4700'
 "$KBOOT_BIN" dev:logs --dir "$CLUSTER_DIR" ledger --tail 5 | head -n 5
 "$KBOOT_BIN" dev:restart --dir "$CLUSTER_DIR" gateway
 "$KBOOT_BIN" dev:stop --dir "$CLUSTER_DIR"
-rm -f /tmp/kboot-dev-modea.log
+rm -f "$MODEA_LOG"
 echo "Mode A PASS!"
 
 echo "=== [3/4] Mode B: Per-service selective hot-reload + --logs + --proxy Round-Robin LB + live kboot.dev.kcl scale-up ==="
@@ -93,6 +184,26 @@ for inst in ledger-0 ledger-1 ledger-2; do
     fi
 done
 echo "Built-in --proxy Round-Robin LB PASS: single :19290 URL balanced across ledger-0, ledger-1 & ledger-2!"
+
+# Exercise --proxy Expect: 100-continue, Transfer-Encoding: chunked, Content-Length POST, and malformed chunked/Host rejection
+curl -fsS -H "Expect: 100-continue" -H "Content-Type: application/json" -X POST \
+    -d '{"id":"proxy_acc1","balance_cents":500}' "http://127.0.0.1:19290/v1/accounts/seed" >/dev/null
+curl -fsS -H "Transfer-Encoding: chunked" -H "Content-Type: application/json" -X POST \
+    -d '{"id":"proxy_acc2","balance_cents":600}' "http://127.0.0.1:19290/v1/accounts/seed" >/dev/null
+python3 - <<'PYEOF'
+import socket
+for raw in [
+    b"POST /v1/accounts/seed HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\n\r\nZZ\r\n",
+    b"GET /v1/stats HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n",
+    b"BADLINE\r\n\r\n",
+]:
+    s = socket.create_connection(("127.0.0.1", 19290), timeout=2)
+    s.sendall(raw)
+    resp = s.recv(512)
+    s.close()
+    assert b"400" in resp, f"expected 400 from proxy, got {resp!r}"
+PYEOF
+echo "Built-in --proxy 100-continue, chunked & malformed request hardening PASS!"
 
 # Verify standalone `dev:logs -f` live follow + SIGTERM
 FOLLOW_LOG="$(mktemp /tmp/kboot-dev-follow.XXXXXX)"
@@ -201,6 +312,66 @@ if [ "$ok" -ne 1 ]; then
     exit 1
 fi
 echo "Zero-config 2-worker orders_api healthy on BOTH :19310 AND :19311!"
+
+# Pass-5 E2E: exercise orders_api @RequireAuth / @RequireRole / @Email / @Range / pagination across both workers + invalid make:* exit code
+set +e
+"$KBOOT_BIN" make:model "BadName" 'bad";pwn()' >/dev/null 2>&1
+BAD_MAKE_RC=$?
+set -e
+if [ "$BAD_MAKE_RC" -ne 2 ]; then
+    echo "ERROR: invalid make:model should exit 2, got $BAD_MAKE_RC"
+    kill "$DEV_PID" 2>/dev/null || true
+    exit 1
+fi
+python3 - <<'PY'
+import base64, hashlib, hmac, json, time, urllib.error, urllib.request
+
+def b64u(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+def sign_jwt(claims: dict, secret: str) -> str:
+    h = b64u(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+    p = b64u(json.dumps(claims, separators=(",", ":")).encode())
+    sig = b64u(hmac.new(secret.encode(), f"{h}.{p}".encode(), hashlib.sha256).digest())
+    return f"{h}.{p}.{sig}"
+
+def req(port: int, method: str, path: str, body=None, token=None):
+    data = json.dumps(body).encode() if body is not None else None
+    hdrs = {}
+    if data is not None:
+        hdrs["Content-Type"] = "application/json"
+    if token:
+        hdrs["Authorization"] = f"Bearer {token}"
+    r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, headers=hdrs, method=method)
+    try:
+        with urllib.request.urlopen(r, timeout=5) as resp:
+            return resp.status, resp.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode()
+
+sec = "dev-orders-secret"
+now = int(time.time())
+viewer_tok = sign_jwt({"sub": "u1", "role": "viewer", "exp": now + 300}, sec)
+op_tok = sign_jwt({"sub": "u2", "role": "operator", "exp": now + 300}, sec)
+
+st, _ = req(19310, "GET", "/v1/orders")
+assert st == 401, f"expected 401 unauth, got {st}"
+st, _ = req(19310, "POST", "/v1/orders", {"customerEmail": "a@b.com", "amountCents": 100}, viewer_tok)
+assert st == 403, f"expected 403 viewer role, got {st}"
+st, _ = req(19310, "POST", "/v1/orders", {"customerEmail": "not-an-email", "amountCents": 100}, op_tok)
+assert st == 422, f"expected 422 bad email, got {st}"
+st, raw = req(19310, "POST", "/v1/orders", {"customerEmail": "  alice@example.com  ", "amountCents": 2500}, op_tok)
+assert st == 201, f"expected 201 create order, got {st} {raw}"
+created = json.loads(raw)
+assert created["customerEmail"] == "alice@example.com" and created["amountCents"] == 2500, created
+oid = created["id"]
+st, raw2 = req(19311, "GET", f"/v1/orders/{oid}", token=viewer_tok)
+assert st == 200 and oid in raw2, f"cross-worker GET failed: {st} {raw2}"
+st, raw3 = req(19311, "GET", "/v1/orders?page=1&per_page=5", token=viewer_tok)
+page_obj = json.loads(raw3)
+assert st == 200 and page_obj["meta"]["per_page"] == 5 and len(page_obj["data"]) >= 1, page_obj
+print("Mode C orders_api live auth/role/validation/CRUD/pagination E2E PASS!")
+PY
 
 # Wait until kboot dev finishes printing kpm status and enters the watch loop before creating probe file
 for _ in $(seq 1 40); do

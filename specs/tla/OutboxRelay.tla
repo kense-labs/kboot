@@ -5,6 +5,7 @@
 \*  2. PublishCommitAtMostOnce: Even under relay crash, lease reclaim, and stale relay ack,
 \*     the outbox event transitions to published at most once.
 \*  3. PublishedMatchesCount: outboxStatus = "published" iff publishedCommits = 1.
+\*  4. AttemptsBounded: Outbox attempts never exceed MaxAttempts, and lease reclaim dead-letters capped rows.
 
 EXTENDS Naturals
 
@@ -86,25 +87,34 @@ PublishFail(r) ==
     /\ UNCHANGED <<txOutcome, outboxEpoch, outboxAttempts, publishedCommits>>
 
 \* anchor ReclaimLease: packages/kboot-orm/kboot_orm.k:405-419@6cffc39
-ReclaimLease(r) ==
+ReclaimLease ==
     /\ outboxStatus = "publishing"
-    /\ relayState[r] = "holding"
-    /\ relayEpoch[r] = outboxEpoch
-    /\ outboxStatus' = "pending"
-    /\ relayState' = [relayState EXCEPT ![r] = "stale"]
+    /\ IF outboxAttempts >= MaxAttempts
+       THEN outboxStatus' = "dead_letter"
+       ELSE outboxStatus' = "pending"
+    /\ relayState' = [r \in Relays |-> IF relayState[r] = "holding" THEN "stale" ELSE relayState[r]]
     /\ UNCHANGED <<txOutcome, outboxEpoch, outboxAttempts, publishedCommits, relayEpoch, relayAttempts>>
 
-\* anchor Done: model-only — absorbing state once rolled back or event is terminal/attempts capped
+\* anchor RelayCrash: model-only — relay process dies while holding or stale without acknowledging
+RelayCrash(r) ==
+    /\ relayState[r] \in {"holding", "stale"}
+    /\ \E r2 \in Relays : r2 # r /\ relayState[r2] # "crashed"
+    /\ relayState' = [relayState EXCEPT ![r] = "crashed"]
+    /\ relayEpoch' = [relayEpoch EXCEPT ![r] = 0]
+    /\ relayAttempts' = [relayAttempts EXCEPT ![r] = 0]
+    /\ UNCHANGED <<txOutcome, outboxStatus, outboxEpoch, outboxAttempts, publishedCommits>>
+
+\* anchor Done: model-only — absorbing state once rolled back or event reaches terminal published/dead_letter
 Done ==
     /\ ( \/ txOutcome = "rolled_back"
-         \/ (outboxStatus \in {"published", "dead_letter"} /\ \A r \in Relays : relayState[r] = "idle")
-         \/ (outboxStatus = "pending" /\ outboxAttempts = MaxAttempts /\ \A r \in Relays : relayState[r] = "idle") )
+         \/ (outboxStatus \in {"published", "dead_letter"} /\ \A r \in Relays : relayState[r] \in {"idle", "crashed"}) )
     /\ UNCHANGED vars
 
 Next ==
     \/ CommitWithOutbox
     \/ RollbackTx
-    \/ \E r \in Relays : ClaimOutbox(r) \/ PublishOk(r) \/ PublishFail(r) \/ ReclaimLease(r)
+    \/ ReclaimLease
+    \/ \E r \in Relays : ClaimOutbox(r) \/ PublishOk(r) \/ PublishFail(r) \/ RelayCrash(r)
     \/ Done
 
 Spec == Init /\ [][Next]_vars
@@ -112,4 +122,5 @@ Spec == Init /\ [][Next]_vars
 NoPhantomOutbox == (outboxStatus # "none") => (txOutcome = "committed")
 PublishCommitAtMostOnce == publishedCommits <= 1
 PublishedMatchesCount == (outboxStatus = "published") <=> (publishedCommits = 1)
+AttemptsBounded == outboxAttempts <= MaxAttempts
 ====

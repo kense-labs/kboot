@@ -1,0 +1,26 @@
+package {
+    name = "kboot_platform_e2e"
+    version = "1.0.0"
+    license = "MIT"
+    description = "Full-platform native multi-threaded E2E test suite (Reactor, PG v3 SCRAM-SHA-256, Redis RESP2, Mesh RPC/Outbox, HTTP Client)."
+    edition = "2026"
+}
+toolchain { version = ">=0.8.3" }
+dependencies {
+    kboot = { path = "../../packages/kboot" }
+    kboot_ddd = { path = "../../packages/kboot-ddd" }
+    kboot_config = { path = "../../packages/kboot-config" }
+    kboot_auth = { path = "../../packages/kboot-auth" }
+    kboot_validation = { path = "../../packages/kboot-validation" }
+    kboot_http = { path = "../../packages/kboot-http" }
+    kboot_orm = { path = "../../packages/kboot-orm" }
+    kboot_realtime = { path = "../../packages/kboot-realtime" }
+    kboot_queue = { path = "../../packages/kboot-queue" }
+    kboot_workflow = { path = "../../packages/kboot-workflow" }
+    kboot_inertia = { path = "../../packages/kboot-inertia" }
+    kboot_cli = { path = "../../packages/kboot-cli" }
+    kboot_mesh = { path = "../../packages/kboot-mesh" }
+}
+dev_dependencies {}
+build { entry = "test_e2e_platform.k" output = "build" }
+test { directory = "." }

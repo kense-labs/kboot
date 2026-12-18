@@ -250,10 +250,20 @@ fn main() {
     assert(kboot_workflow::wf_status(db, wf1[..], wfst) && wfst[..] == "running");
     assert(kboot_workflow::wf_sleep(db, wf1[..], "cooldown", 5000, 6000));
 
-    // Terminal immutability: once completed, wf_fail returns 409 Conflict
-    assert(!kboot_ddd::is_err(kboot_workflow::wf_complete(db, wf1[..], "{\"shipped\":true}")));
-    let e_term = kboot_workflow::wf_fail(db, wf1[..], "late failure");
+    // WorkflowSignal.tla Promise 6: a compensated Saga workflow CANNOT be marked completed (returns 409)
+    let e_comp_done = kboot_workflow::wf_complete(db, wf1[..], "{\"shipped\":true}");
+    assert(kboot_ddd::is_err(e_comp_done) && kboot_ddd::error_http_status(e_comp_done) == 409);
+    assert(!kboot_ddd::is_err(kboot_workflow::wf_fail(db, wf1[..], "compensated saga aborted")));
+
+    // Terminal immutability: once completed, wf_fail returns 409 Conflict and wf_mark_compensated is rejected
+    var wf2: u8[>..] = [];
+    assert(!kboot_ddd::is_err(kboot_workflow::wf_start(db, "order_fulfillment", "ws_1", "{\"order\":2}", wf2)));
+    var s2_out: u8[>..] = [];
+    assert(kboot_workflow::wf_step(db, wf2[..], "charge_card", s2_out) { out => out.append("{\"ok\":true}"); true });
+    assert(!kboot_ddd::is_err(kboot_workflow::wf_complete(db, wf2[..], "{\"shipped\":true}")));
+    let e_term = kboot_workflow::wf_fail(db, wf2[..], "late failure");
     assert(kboot_ddd::is_err(e_term) && kboot_ddd::error_http_status(e_term) == 409);
+    assert(!kboot_workflow::wf_mark_compensated(db, wf2[..], "charge_card"));
 
     // =========================================================================
     // 5. Hardened SSRF Guard, Signed Cookies, O(1) Metrics Summary & Redaction

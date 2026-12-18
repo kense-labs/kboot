@@ -18,6 +18,7 @@ import kboot_orm;
 import kboot_realtime;
 import kboot_queue;
 import kboot_workflow;
+import kboot_inertia;
 import kboot_mesh;
 
 // HTTP Route, Policy, Caching & OpenAPI Decorators
@@ -87,4 +88,10 @@ type WsHub = kboot_realtime::WsHub;
 type CircuitBreaker = kboot_mesh::CircuitBreaker;
 type ServiceInstance = kboot_mesh::ServiceInstance;
 type DomainError = kboot_ddd::DomainError;
+type UnitOfWork = kboot_ddd::UnitOfWork;
+type EventCollector = kboot_ddd::EventCollector;
+type ValidationBag = kboot_validation::ValidationBag;
+type QueryBuilder = kboot_orm::QueryBuilder;
 type ClaimedJob = kboot_queue::ClaimedJob;
+type WorkflowHandle = kboot_workflow::WorkflowHandle;
+type InertiaPage = kboot_inertia::InertiaPage;

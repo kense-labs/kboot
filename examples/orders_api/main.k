@@ -1,12 +1,14 @@
-// Orders API — Idiomatic KBoot v0.4.0 Declarative Decorator Reference Service
+// Orders API — Idiomatic KBoot Declarative & Fluent Functional Reference Service
 // One line `import kboot.prelude;` unlocks bare @Get/@Post/@Table/@Required/@Throttle/@OpenApi/@Job!
 
 import std;
+import json;
 import kboot;
 import kboot.prelude;
 import kboot_ddd;
 import kboot_config;
 import kboot_auth;
+import kboot_validation;
 import kboot_http;
 import kboot_orm;
 import kboot_queue;
@@ -50,28 +52,43 @@ struct AppCtx {
 }
 
 @Get("/v1/orders")
+@RequireAuth
 @CacheControl("private, max-age=5")
 @OpenApi("List paginated orders", "Orders")
 fn kboot_routes::list_orders(ctx: AppCtx&, req: Request&, resp: Response&) {
-    let _ = req;
+    let raw_page = req.query_int("page", 1);
+    let page = if raw_page > 0 { raw_page } else { 1 };
+    let raw_per = req.query_int("per_page", 20);
+    let per_page = if raw_per <= 0 { 20 } else if raw_per > 100 { 100 } else { raw_per };
     var page_json: u8[>..] = [];
-    let _, err = kboot_orm::paginate_model_json<kboot_models::Order>(ctx.db, "id", false, 1, 20, page_json);
-    if kboot_ddd::is_err(err) { kboot_http::resp_error(resp, err); return; }
-    kboot_http::resp_json(resp, 200, page_json[..]);
+    let _, err = kboot_orm::paginate_model_json<kboot_models::Order>(ctx.db, "id", false, page, per_page, page_json);
+    if !err.is_ok() { let _ = resp.error(err); return; }
+    let _ = resp.json(200, page_json[..]);
 }
 
 @Get("/v1/orders/{id}")
+@RequireAuth
 @OpenApi("Get order by ID", "Orders")
 fn kboot_routes::get_order(ctx: AppCtx&, req: Request&, resp: Response&) {
-    let id = kboot_http::req_param(req, "id");
+    let id = req.param("id");
     var row: u8[>..] = [];
     let found, err = kboot_orm::find_by_id_json<kboot_models::Order>(ctx.db, id, row);
-    if kboot_ddd::is_err(err) { kboot_http::resp_error(resp, err); return; }
-    if !found { kboot_http::resp_error(resp, kboot_ddd::err_not_found("order", id)); return; }
-    kboot_http::resp_json(resp, 200, row[..]);
+    if !err.is_ok() { let _ = resp.error(err); return; }
+    if !found { let _ = resp.error(kboot_ddd::err_not_found("order", id)); return; }
+    let _ = resp.json(200, row[..]);
+}
+
+fn enqueue_receipt_job(db: const Db&, order: const kboot_models::Order&) -> DomainError {
+    var job_pay: u8[>..] = [];
+    format(job_pay, "{\"order_id\":"); json::format_string(job_pay, order.id[..]);
+    format(job_pay, ",\"amount_cents\":", order.amount_cents, "}");
+    var jid: u8[>..] = [];
+    let _, qerr = kboot_queue::enqueue_unique(db, "default", "send_receipt", job_pay[..], order.id[..], 0, 3, "", jid);
+    return qerr;
 }
 
 @Post("/v1/orders")
+@RequireRole("operator")
 @Throttle(60, 60000)
 @OpenApi("Create order", "Orders")
 fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
@@ -81,16 +98,15 @@ fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
     let oid = kboot_ddd::entity_id_new("ord");
     let order = kboot_models::Order {
         id: oid.raw,
-        customer_email: input.customer_email,
+        customer_email: kboot_ddd::clip(trim(input.customer_email[..]), 127),
         amount_cents: input.amount_cents,
         status: "created",
     };
-    let ierr = kboot_orm::insert_model(ctx.db, order);
-    if kboot_ddd::is_err(ierr) { kboot_http::resp_error(resp, ierr); return; }
-
-    var jid: u8[>..] = [];
-    let _, _ = kboot_queue::enqueue_unique(ctx.db, "default", "send_receipt", "{}", order.id[..], 0, 3, "", jid);
-    kboot_http::resp_json_struct(resp, 201, OrderView {
+    let tx_err = ctx.db.transaction() {
+        ctx.db.insert(order).and_then() { enqueue_receipt_job(ctx.db, order) }
+    };
+    if !tx_err.is_ok() { let _ = resp.error(tx_err); return; }
+    let _ = resp.json_struct(201, OrderView {
         id: order.id, customer_email: order.customer_email,
         amount_cents: order.amount_cents, status: order.status,
     });
@@ -103,29 +119,47 @@ fn kboot_jobs::send_receipt(db: const Db&, ctx: AppCtx&,
     return kboot_ddd::ok_err();
 }
 
+struct RoleClaims {
+    role: u8[..31] = "",
+}
+
 fn check_auth(ctx: AppCtx&, req: Request&, resp: Response&, min_role: const u8[:]) -> bool {
-    let _ = min_role;
-    let tok = kboot_http::req_bearer(req);
+    let tok = req.bearer();
     var claims: u8[>..] = [];
-    if tok.len == 0 || !kboot_auth::jwt_verify_hs256(tok, ctx.jwt_secret[..], kboot_ddd::now_sec(), claims) {
-        kboot_http::resp_error(resp, kboot_ddd::err_unauthorized("invalid bearer token"));
+    if tok.len == 0 || !kboot_auth::jwt_verify_hs256_strict(tok, ctx.jwt_secret[..], kboot_ddd::now_sec(), "", "", 0, claims) {
+        let _ = resp.error(kboot_ddd::err_unauthorized("invalid or expired bearer token"));
         return false;
+    }
+    if min_role.len > 0 {
+        var rc = RoleClaims { .. };
+        if !kboot_validation::from_json(claims[..], rc) || (rc.role[..] != min_role && rc.role[..] != "admin") {
+            let _ = resp.error(kboot_ddd::err_forbidden("insufficient role"));
+            return false;
+        }
     }
     return true;
 }
 
 fn main() {
     var cfg = kboot_config::Config { .. };
-    let _ = kboot_config::config_load_dotenv_file(cfg, ".env", false);
-    var app = kboot::configure("OrdersAPI", "0.4.0");
-    app.db_path = "orders.db";
-    kboot::with_config(app, cfg);
+    let _ = cfg.load_dotenv_file(".env", false);
+    var app = kboot::configure("OrdersAPI", "0.7.0");
+    let _ = app.with_db("orders.db").apply_config(cfg);
 
-    var db, _ = kboot_orm::db_open_sqlite(app.db_path[..]);
+    var db, eopen = kboot_orm::db_open_sqlite(app.db_path[..]);
+    if !eopen.is_ok() {
+        write_stderr("orders_api: failed opening SQLite database\n");
+        exit(1);
+    }
     defer kboot_orm::db_close(db);
-    let _ = kboot::bootstrap_app(db);
+    let eboot = kboot::bootstrap_app(db);
+    if !eboot.is_ok() {
+        write_stderr("orders_api: failed bootstrapping framework tables\n");
+        exit(1);
+    }
 
-    var ctx = AppCtx { db: db, jwt_secret: app.jwt_secret };
+    var ctx = AppCtx { db: db, .. };
+    if app.jwt_secret.len > 0 { ctx.jwt_secret = app.jwt_secret; }
     var rl = RateLimiter { .. };
     var metrics = kboot_config::Metrics { .. };
 

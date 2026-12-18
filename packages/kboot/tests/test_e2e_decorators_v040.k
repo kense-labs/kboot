@@ -309,7 +309,8 @@ fn do_http(listener: i64, port: i32, scfg: const kboot_http::ServerConfig&,
 }
 
 fn main() {
-    let app = kboot::configure("OrdersAPI", "0.4.0");
+    var app = kboot::configure("OrdersAPI", "0.4.0");
+    app.trust_proxy = true;
     var db, eopen = kboot_orm::db_open_sqlite(":memory:");
     assert(!kboot_ddd::is_err(eopen));
     defer kboot_orm::db_close(db);
@@ -359,7 +360,7 @@ fn main() {
     assert(find(r_422, "HTTP/1.1 422") >= 0 && find(r_422, "\"rule\":\"email\"") >= 0 && find(r_422, "\"rule\":\"range\"") >= 0);
 
     // 5. Valid POST /v1/orders -> @Traced fee + ORM insert_model + @EventListener fan-out + @Sensitive/@JsonIgnore redaction!
-    let trace_before = kboot_config::trace_call_count;
+    let trace_before = kboot_config::trace_get_call_count();
     var r_ok1: u8[>..] = [];
     var hdr_ok: u8[>..] = []; format(hdr_ok, member_hdr[..], "X-Forwarded-For: 10.0.0.3\r\n");
     do_http(listener, port, scfg, app, ctx, rl, metrics, "POST", "/v1/orders", hdr_ok[..],
@@ -369,7 +370,7 @@ fn main() {
     assert(find(r_ok1, "\"amountCents\":1030") >= 0); // 1000 + 3% traced fee
     assert(find(r_ok1, "tok_live_secret") < 0);       // @Sensitive omitted!
     assert(find(r_ok1, "internal_debug_seq") < 0);    // @JsonIgnore omitted!
-    assert(kboot_config::trace_call_count == trace_before + 1);
+    assert(kboot_config::trace_get_call_count() == trace_before + 1);
     assert(ctx.events_exact == 1 && ctx.events_wild == 1);
 
     // Extract created order ID
@@ -415,6 +416,8 @@ fn main() {
     assert(find(r_oas, "\"openapi\":\"3.1.0\"") >= 0);
     assert(find(r_oas, "\"/v1/orders\":{\"get\":") >= 0 && find(r_oas, "\"post\":") >= 0);
     assert(find(r_oas, "\"x-required-role\":\"admin\"") >= 0);
+    assert(find(r_oas, "\"parameters\":[{\"name\":\"id\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\"}}]") >= 0);
+    assert(find(r_oas, "\"401\":") >= 0 && find(r_oas, "\"422\":") >= 0 && find(r_oas, "\"429\":") >= 0);
 
     var r_rts: u8[>..] = [];
     do_http(listener, port, scfg, app, ctx, rl, metrics, "GET", "/_routes", "", "", r_rts);
@@ -422,7 +425,7 @@ fn main() {
 
     // 10. Async @TracedAsync wrapper
     let q_res = async_quote(58).join();
-    assert(q_res == 100 && kboot_config::trace_call_count == trace_before + 3);
+    assert(q_res == 100 && kboot_config::trace_get_call_count() == trace_before + 3);
 
     // 11. Auto-Discovered @Job Worker & @Scheduled Cron
     var jid: u8[>..] = [];
@@ -446,6 +449,13 @@ fn main() {
     assert(!kboot_ddd::is_err(kboot_workflow::wf_deliver_signal(db, wfid[..], "payment.settled", "{\"paid\":true}")));
     let done2, wfe2 = kboot_workflow::dispatch_workflow(db, ctx, wfid[..]);
     assert(!kboot_ddd::is_err(wfe2) && done2 && ctx.wf_completed == 1);
+    // Dispatch missing workflow ID and unknown workflow_name error branches
+    let d_miss, e_dmiss = kboot_workflow::dispatch_workflow(db, ctx, "wfr_does_not_exist_999");
+    assert(!d_miss && kboot_ddd::is_err(e_dmiss));
+    var unk_wf: u8[>..] = [];
+    assert(!kboot_ddd::is_err(kboot_workflow::wf_start(db, "unknown_wf_def", "ws_1", "{}", unk_wf)));
+    let d_unk, e_dunk = kboot_workflow::dispatch_workflow(db, ctx, unk_wf[..]);
+    assert(!d_unk && kboot_ddd::is_err(e_dunk));
 
     // 13. Compile-Time Introspection Manifests (DDD, Models, Jobs, Workflows)
     var ddd_m: u8[>..] = []; kboot_ddd::ddd_manifest_json(ddd_m);

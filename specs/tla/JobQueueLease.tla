@@ -18,9 +18,10 @@ CONSTANTS Workers, MaxRetries
 \* anchor workerState: model-only — local lifecycle of each worker after claim
 \* anchor workerEpoch: model-only — ClaimedJob.lease_epoch held by worker
 \* anchor workerAttempts: model-only — ClaimedJob.attempts held by worker
-VARIABLES status, attempts, leaseEpoch, batchDone, workerState, workerEpoch, workerAttempts
+\* anchor replayed: model-only — bounds dead-letter replay to at most once for finite exploration
+VARIABLES status, attempts, leaseEpoch, batchDone, workerState, workerEpoch, workerAttempts, replayed
 
-vars == <<status, attempts, leaseEpoch, batchDone, workerState, workerEpoch, workerAttempts>>
+vars == <<status, attempts, leaseEpoch, batchDone, workerState, workerEpoch, workerAttempts, replayed>>
 
 Init ==
     /\ status = "pending"
@@ -30,6 +31,7 @@ Init ==
     /\ workerState = [w \in Workers |-> "idle"]
     /\ workerEpoch = [w \in Workers |-> 0]
     /\ workerAttempts = [w \in Workers |-> 0]
+    /\ replayed = FALSE
 
 \* anchor Claim: packages/kboot-queue/kboot_queue.k:211-271@6cffc39
 Claim(w) ==
@@ -41,7 +43,7 @@ Claim(w) ==
     /\ workerState' = [workerState EXCEPT ![w] = "working"]
     /\ workerEpoch' = [workerEpoch EXCEPT ![w] = leaseEpoch + 1]
     /\ workerAttempts' = [workerAttempts EXCEPT ![w] = attempts + 1]
-    /\ UNCHANGED batchDone
+    /\ UNCHANGED <<batchDone, replayed>>
 
 \* anchor Complete: packages/kboot-queue/kboot_queue.k:294-334@6cffc39
 Complete(w) ==
@@ -53,7 +55,7 @@ Complete(w) ==
     /\ workerState' = [workerState EXCEPT ![w] = "idle"]
     /\ workerEpoch' = [workerEpoch EXCEPT ![w] = 0]
     /\ workerAttempts' = [workerAttempts EXCEPT ![w] = 0]
-    /\ UNCHANGED <<attempts, leaseEpoch>>
+    /\ UNCHANGED <<attempts, leaseEpoch, replayed>>
 
 \* anchor Fail: packages/kboot-queue/kboot_queue.k:338-387@6cffc39
 Fail(w) ==
@@ -68,29 +70,49 @@ Fail(w) ==
     /\ workerState' = [workerState EXCEPT ![w] = "idle"]
     /\ workerEpoch' = [workerEpoch EXCEPT ![w] = 0]
     /\ workerAttempts' = [workerAttempts EXCEPT ![w] = 0]
-    /\ UNCHANGED <<attempts, leaseEpoch>>
+    /\ UNCHANGED <<attempts, leaseEpoch, replayed>>
 
 \* anchor LeaseExpire: packages/kboot-queue/kboot_queue.k:131-207@6cffc39
-LeaseExpire(w) ==
+LeaseExpire ==
     /\ status = "running"
-    /\ workerState[w] = "working"
-    /\ workerEpoch[w] = leaseEpoch
     /\ IF attempts >= MaxRetries
        THEN /\ status' = "failed"
             /\ batchDone' = batchDone + 1
        ELSE /\ status' = "pending"
             /\ UNCHANGED batchDone
-    /\ workerState' = [workerState EXCEPT ![w] = "stale"]
-    /\ UNCHANGED <<attempts, leaseEpoch, workerEpoch, workerAttempts>>
+    /\ workerState' = [w \in Workers |-> IF workerState[w] = "working" THEN "stale" ELSE workerState[w]]
+    /\ UNCHANGED <<attempts, leaseEpoch, workerEpoch, workerAttempts, replayed>>
+
+\* anchor WorkerCrash: model-only — worker crashes while working or stale without reporting completion
+WorkerCrash(w) ==
+    /\ workerState[w] \in {"working", "stale"}
+    /\ \E w2 \in Workers : w2 # w /\ workerState[w2] # "crashed"
+    /\ workerState' = [workerState EXCEPT ![w] = "crashed"]
+    /\ workerEpoch' = [workerEpoch EXCEPT ![w] = 0]
+    /\ workerAttempts' = [workerAttempts EXCEPT ![w] = 0]
+    /\ UNCHANGED <<status, attempts, leaseEpoch, batchDone, replayed>>
+
+\* anchor ReplayDeadLetter: model-only — replays a dead-lettered job once (even while a stale worker is still alive) and rolls back batchDone counter
+ReplayDeadLetter ==
+    /\ ~replayed
+    /\ status = "failed"
+    /\ \E w \in Workers : workerState[w] = "idle"
+    /\ replayed' = TRUE
+    /\ status' = "pending"
+    /\ attempts' = 0
+    /\ batchDone' = batchDone - 1
+    /\ UNCHANGED <<leaseEpoch, workerState, workerEpoch, workerAttempts>>
 
 \* anchor Done: model-only — absorbing state once job is terminal and all workers finished
 Done ==
     /\ status \in {"completed", "failed"}
-    /\ \A w \in Workers : workerState[w] = "idle"
+    /\ \A w \in Workers : workerState[w] \in {"idle", "crashed"}
     /\ UNCHANGED vars
 
 Next ==
-    \/ \E w \in Workers : Claim(w) \/ Complete(w) \/ Fail(w) \/ LeaseExpire(w)
+    \/ LeaseExpire
+    \/ ReplayDeadLetter
+    \/ \E w \in Workers : Claim(w) \/ Complete(w) \/ Fail(w) \/ WorkerCrash(w)
     \/ Done
 
 Spec == Init /\ [][Next]_vars

@@ -161,7 +161,7 @@ def test_2_idempotency_key_storm():
 
 
 def test_3_distributed_lock_storm():
-    print("\n[Race 3/6] Multi-process Lease-Fenced DistributedLock Storm (3 waves x 18 concurrent across 3 ledgers)...")
+    print("\n[Race 3/6] Multi-process Lease-Fenced DistributedLock Storm (4 waves x 18 concurrent across 3 ledgers)...")
     acquired_total = 0
     busy_total = 0
 
@@ -373,6 +373,27 @@ def test_6_kpm_failover_and_circuit_breaker():
     st_a, raw_a = http_req(LEDGER_PORTS[0], "GET", "/v1/accounts/acc_failover")
     assert json.loads(raw_a)["balance_cents"] == 3900, f"post-recovery balance wrong: {raw_a}"
     print("  Step 6c PASS: ledgers restarted via kpm -> CircuitBreaker recovered HalfOpen -> Closed (healthy_ledgers=3, balance=3900)")
+
+    # Step 6d (Pass-5): Ungraceful SIGKILL crash failover (bypasses defer service_deregister, leaving stale 'up' row!)
+    pid_out = subprocess.check_output(["lsof", "-tiTCP:19102", "-sTCP:LISTEN"], text=True).strip().splitlines()
+    assert pid_out, "could not locate live PID for ledger-2 on :19102"
+    os.kill(int(pid_out[0]), 9)  # SIGKILL -> no graceful deregistration!
+    time.sleep(0.05)  # allow OS kernel to tear down killed process FD table -> deterministic ECONNREFUSED (-2)
+    seen_after_kill = set()
+    for i in range(6):
+        st, raw = http_req(
+            GATEWAY_PORTS[0],
+            "POST",
+            "/v1/proxy/debit/acc_failover",
+            {"amount_cents": 100},
+            headers={"Idempotency-Key": f"sigkill-failover-{i}"},
+        )
+        assert st == 200, f"SIGKILL failover request {i} failed: {st} {raw}"
+        seen_after_kill.add(json.loads(raw)["instance"])
+    st_b, raw_b = http_req(LEDGER_PORTS[0], "GET", "/v1/accounts/acc_failover")
+    assert json.loads(raw_b)["balance_cents"] == 3300, f"post-SIGKILL balance wrong: {raw_b}"
+    wait_port_healthy(LEDGER_PORTS[2])
+    print(f"  Step 6d PASS: SIGKILL on ledger-2 (stale 'up' row) -> 6/6 RPCs succeeded via dead-socket failover to {sorted(seen_after_kill)} & kpm auto-restarted ledger-2 (balance=3300)")
 
 
 def main():

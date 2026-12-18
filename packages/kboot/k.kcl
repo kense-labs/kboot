@@ -5,7 +5,7 @@ package {
     description = "KBoot — 100% Pure-K Enterprise DDD Web Framework: compile-time decorators, formally verified distributed primitives, HTTP/1.1, ORM, Validation, Auth, Queues, Workflows, Realtime, Mesh, and built-in kpm Dev Supervisor."
     edition = "2026"
 }
-toolchain { version = ">=0.4.0" }
+toolchain { version = ">=0.8.3" }
 dependencies {
     kboot_ddd = { path = "../kboot-ddd" }
     kboot_config = { path = "../kboot-config" }

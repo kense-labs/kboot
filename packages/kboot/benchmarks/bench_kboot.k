@@ -135,7 +135,7 @@ fn init_bench_db(db: kboot_orm::Db&) {
     db = d;
 }
 
-fn run_bench_worker(lfd: i32, pool: u64, wid: i32, port: i32) {
+fn run_bench_worker(lfd: i64, pool: u64, wid: i32, port: i32) {
     var app = kboot::configure("KBoot-Bench", "0.9.0");
     app.host = "127.0.0.1";
     app.port = port;
@@ -162,7 +162,7 @@ fn run_bench_worker(lfd: i32, pool: u64, wid: i32, port: i32) {
     };
 }
 
-thread_fn bench_http_worker(lfd: i32, pool: u64, wid: i32, port: i32) {
+thread_fn bench_http_worker(lfd: i64, pool: u64, wid: i32, port: i32) {
     run_bench_worker(lfd, pool, wid, port);
 }
 

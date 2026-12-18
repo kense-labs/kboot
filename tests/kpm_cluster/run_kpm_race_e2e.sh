@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 CLUSTER_DIR="$ROOT_DIR/tests/kpm_cluster"
-K_BIN="${K:-/Volumes/GXF-Q-8T/kense/kcl/build/k}"
+K_BIN="${K:-k}"
 KPM_BIN="${KPM_BIN:-$ROOT_DIR/build/kpm-prefix/bin/kpm}"
 
 if [ ! -x "$KPM_BIN" ]; then
@@ -12,13 +12,14 @@ if [ ! -x "$KPM_BIN" ]; then
     exit 1
 fi
 
+K_BUILD_FLAGS="${K_BUILD_FLAGS:--O2}"
 echo "=== [1/4] Building KBoot v0.6.0 microservices (ledger-svc + gateway-svc) ==="
 mkdir -p "$CLUSTER_DIR/build"
 (
     cd "$CLUSTER_DIR"
     "$K_BIN" lock >/dev/null
-    "$K_BIN" build ledger_svc.k -O2 -o build/ledger-svc
-    "$K_BIN" build gateway_svc.k -O2 -o build/gateway-svc
+    "$K_BIN" build ledger_svc.k $K_BUILD_FLAGS -o build/ledger-svc
+    "$K_BIN" build gateway_svc.k $K_BUILD_FLAGS -o build/gateway-svc
 )
 
 KPM_ROOT="$(mktemp -d /tmp/kpm-kboot-race.XXXXXX)"

@@ -91,20 +91,67 @@ fn sql_count(db: const Db&, sql: const u8[:]) -> i64 {
     return 0;
 }
 
-// Extract the raw JSON value slice of `"payload": ...` from a webhook envelope for exact HMAC verification.
+// Properly scan top-level JSON object keys to extract the exact raw `"payload"` value span for HMAC verification.
 fn extract_raw_payload(body: const u8[:]) -> const u8[:] {
-    let key = "\"payload\":";
-    let pos = find(body, key);
-    if pos < 0 { return ""; }
-    let start = pos + key.len;
-    var end = body.len;
-    while end > start && (body[end - 1] == ' ' || body[end - 1] == '\n' || body[end - 1] == '\r' || body[end - 1] == '\t') {
-        end -= 1;
+    var i: i64 = 0;
+    while i < body.len && (body[i] == ' ' || body[i] == '\t' || body[i] == '\r' || body[i] == '\n') { i += 1; }
+    if i >= body.len || body[i] != '{' { return ""; }
+    i += 1;
+    while i < body.len {
+        while i < body.len && (body[i] == ' ' || body[i] == '\t' || body[i] == '\r' || body[i] == '\n' || body[i] == ',') { i += 1; }
+        if i >= body.len || body[i] == '}' { return ""; }
+        if body[i] != '"' { return ""; }
+        let k_start = i + 1;
+        i += 1;
+        while i < body.len && body[i] != '"' {
+            if body[i] == '\\' && i + 1 < body.len { i += 2; continue; }
+            i += 1;
+        }
+        if i >= body.len { return ""; }
+        let key = body[k_start..i];
+        i += 1;
+        while i < body.len && (body[i] == ' ' || body[i] == '\t' || body[i] == '\r' || body[i] == '\n') { i += 1; }
+        if i >= body.len || body[i] != ':' { return ""; }
+        i += 1;
+        while i < body.len && (body[i] == ' ' || body[i] == '\t' || body[i] == '\r' || body[i] == '\n') { i += 1; }
+        if i >= body.len { return ""; }
+        let v_start = i;
+        // Skip one balanced JSON value
+        if body[i] == '{' || body[i] == '[' {
+            var depth: i32 = 0;
+            var in_str = false;
+            while i < body.len {
+                let c = body[i];
+                if in_str {
+                    if c == '\\' && i + 1 < body.len { i += 2; continue; }
+                    if c == '"' { in_str = false; }
+                } else {
+                    if c == '"' { in_str = true; }
+                    else if c == '{' || c == '[' { depth += 1; }
+                    else if c == '}' || c == ']' {
+                        depth -= 1;
+                        if depth == 0 { i += 1; break; }
+                    }
+                }
+                i += 1;
+            }
+            if depth != 0 { return ""; }
+        } else if body[i] == '"' {
+            i += 1;
+            while i < body.len && body[i] != '"' {
+                if body[i] == '\\' && i + 1 < body.len { i += 2; continue; }
+                i += 1;
+            }
+            if i >= body.len { return ""; }
+            i += 1;
+        } else {
+            while i < body.len && body[i] != ',' && body[i] != '}' && body[i] != ' ' && body[i] != '\t' && body[i] != '\r' && body[i] != '\n' {
+                i += 1;
+            }
+        }
+        if key == "payload" { return body[v_start..i]; }
     }
-    if end > start && body[end - 1] == '}' {
-        end -= 1;
-    }
-    return trim(body[start..end]);
+    return "";
 }
 
 @Post("/v1/accounts/seed")
@@ -124,8 +171,12 @@ fn kboot_routes::seed_account(ctx: LedgerServiceCtx&, req: Request&, resp: Respo
     let _ = kboot_orm::sqlite_bind_text(stmt, 1, input.id[..]);
     let _ = kboot_orm::sqlite_bind_int(stmt, 2, input.balance_cents);
     let _ = kboot_orm::sqlite_bind_int(stmt, 3, now);
-    let _ = kboot_orm::sqlite_step(stmt);
+    let rc_s = kboot_orm::sqlite_step(stmt);
     kboot_orm::sqlite_finalize(stmt);
+    if rc_s != kboot_orm::SQLITE_DONE {
+        kboot_http::resp_error(resp, kboot_ddd::err_infra("seed_failed", "failed seeding ledger account"));
+        return;
+    }
 
     var out: u8[>..] = [];
     format(out, "{\"id\":"); json::format_string(out, input.id[..]);
@@ -167,6 +218,7 @@ fn kboot_routes::debit_account(ctx: LedgerServiceCtx&, req: Request&, resp: Resp
     let idem_hdr = kboot_http::req_header(req, "Idempotency-Key");
     var scope_key: u8[>..] = [];
     var has_idem = false;
+    var idem_epoch: i64 = 0;
 
     if idem_hdr.len > 0 {
         format(scope_key, "debit:", id, ":", idem_hdr);
@@ -174,7 +226,7 @@ fn kboot_routes::debit_account(ctx: LedgerServiceCtx&, req: Request&, resp: Resp
         kboot_auth::sha256_hex(req.body[..], req_hash);
         var cached_st: i32 = 0;
         var cached_body: u8[>..] = [];
-        let res, ierr = kboot_mesh::idempotency_begin(ctx.db, scope_key[..], req_hash[..], now, cached_st, cached_body);
+        let res, ierr = kboot_mesh::idempotency_begin_fenced(ctx.db, scope_key[..], req_hash[..], now, 60000, idem_epoch, cached_st, cached_body);
         if kboot_ddd::is_err(ierr) { kboot_http::resp_error(resp, ierr); return; }
         if res == kboot_mesh::IDEM_CONFLICT {
             kboot_http::resp_json(resp, 422, "{\"error\":\"idempotency_conflict\"}");
@@ -195,14 +247,14 @@ fn kboot_routes::debit_account(ctx: LedgerServiceCtx&, req: Request&, resp: Resp
     let sel, es = kboot_orm::db_prepare(ctx.db,
         "SELECT balance_cents, version FROM ledger_accounts WHERE id = ? LIMIT 1");
     if kboot_ddd::is_err(es) {
-        if has_idem { let _ = kboot_mesh::idempotency_abort(ctx.db, scope_key[..]); }
+        if has_idem { let _ = kboot_mesh::idempotency_abort_fenced(ctx.db, scope_key[..], idem_epoch); }
         kboot_http::resp_error(resp, es);
         return;
     }
     let _ = kboot_orm::sqlite_bind_text(sel, 1, id);
     if kboot_orm::sqlite_step(sel) != kboot_orm::SQLITE_ROW {
         kboot_orm::sqlite_finalize(sel);
-        if has_idem { let _ = kboot_mesh::idempotency_abort(ctx.db, scope_key[..]); }
+        if has_idem { let _ = kboot_mesh::idempotency_abort_fenced(ctx.db, scope_key[..], idem_epoch); }
         kboot_http::resp_error(resp, kboot_ddd::err_not_found("account", id));
         return;
     }
@@ -211,7 +263,7 @@ fn kboot_routes::debit_account(ctx: LedgerServiceCtx&, req: Request&, resp: Resp
     kboot_orm::sqlite_finalize(sel);
 
     if loaded_bal < input.amount_cents {
-        if has_idem { let _ = kboot_mesh::idempotency_abort(ctx.db, scope_key[..]); }
+        if has_idem { let _ = kboot_mesh::idempotency_abort_fenced(ctx.db, scope_key[..], idem_epoch); }
         kboot_http::resp_json(resp, 400, "{\"error\":\"insufficient_funds\"}");
         return;
     }
@@ -225,7 +277,7 @@ fn kboot_routes::debit_account(ctx: LedgerServiceCtx&, req: Request&, resp: Resp
     // Step 2: Atomic CAS version + balance update + DDD Outbox staging inside BEGIN IMMEDIATE
     let eb = kboot_orm::db_begin(ctx.db);
     if kboot_ddd::is_err(eb) {
-        if has_idem { let _ = kboot_mesh::idempotency_abort(ctx.db, scope_key[..]); }
+        if has_idem { let _ = kboot_mesh::idempotency_abort_fenced(ctx.db, scope_key[..], idem_epoch); }
         kboot_http::resp_error(resp, eb);
         return;
     }
@@ -233,7 +285,7 @@ fn kboot_routes::debit_account(ctx: LedgerServiceCtx&, req: Request&, resp: Resp
     let cas_err = kboot_orm::db_cas_version(ctx.db, "ledger_accounts", meta);
     if kboot_ddd::is_err(cas_err) {
         let _ = kboot_orm::db_rollback(ctx.db);
-        if has_idem { let _ = kboot_mesh::idempotency_abort(ctx.db, scope_key[..]); }
+        if has_idem { let _ = kboot_mesh::idempotency_abort_fenced(ctx.db, scope_key[..], idem_epoch); }
         kboot_http::resp_json(resp, 409, "{\"error\":\"concurrency_conflict\"}");
         return;
     }
@@ -243,7 +295,7 @@ fn kboot_routes::debit_account(ctx: LedgerServiceCtx&, req: Request&, resp: Resp
         "UPDATE ledger_accounts SET balance_cents = ? WHERE id = ? AND balance_cents >= ?");
     if kboot_ddd::is_err(eu) {
         let _ = kboot_orm::db_rollback(ctx.db);
-        if has_idem { let _ = kboot_mesh::idempotency_abort(ctx.db, scope_key[..]); }
+        if has_idem { let _ = kboot_mesh::idempotency_abort_fenced(ctx.db, scope_key[..], idem_epoch); }
         kboot_http::resp_error(resp, eu);
         return;
     }
@@ -254,7 +306,7 @@ fn kboot_routes::debit_account(ctx: LedgerServiceCtx&, req: Request&, resp: Resp
     kboot_orm::sqlite_finalize(upd);
     if kboot_orm::sqlite_changes(ctx.db.handle) == 0 {
         let _ = kboot_orm::db_rollback(ctx.db);
-        if has_idem { let _ = kboot_mesh::idempotency_abort(ctx.db, scope_key[..]); }
+        if has_idem { let _ = kboot_mesh::idempotency_abort_fenced(ctx.db, scope_key[..], idem_epoch); }
         kboot_http::resp_json(resp, 400, "{\"error\":\"insufficient_funds\"}");
         return;
     }
@@ -276,16 +328,8 @@ fn kboot_routes::debit_account(ctx: LedgerServiceCtx&, req: Request&, resp: Resp
     let _, eout = kboot_orm::flush_uow_outbox(ctx.db, uow);
     if kboot_ddd::is_err(eout) {
         let _ = kboot_orm::db_rollback(ctx.db);
-        if has_idem { let _ = kboot_mesh::idempotency_abort(ctx.db, scope_key[..]); }
+        if has_idem { let _ = kboot_mesh::idempotency_abort_fenced(ctx.db, scope_key[..], idem_epoch); }
         kboot_http::resp_error(resp, eout);
-        return;
-    }
-
-    let ec = kboot_orm::db_commit(ctx.db);
-    if kboot_ddd::is_err(ec) {
-        let _ = kboot_orm::db_rollback(ctx.db);
-        if has_idem { let _ = kboot_mesh::idempotency_abort(ctx.db, scope_key[..]); }
-        kboot_http::resp_error(resp, ec);
         return;
     }
 
@@ -295,9 +339,23 @@ fn kboot_routes::debit_account(ctx: LedgerServiceCtx&, req: Request&, resp: Resp
     json::format_string(body, ctx.instance_id[..]);
     body.push('}');
 
+    // Finalize fenced Idempotency-Key atomically inside the SAME debit transaction!
     if has_idem {
-        let _, _ = kboot_mesh::idempotency_complete(ctx.db, scope_key[..], 200, body[..], kboot_ddd::now_ms());
+        let comp_ok, ecomp = kboot_mesh::idempotency_complete_fenced(ctx.db, scope_key[..], idem_epoch, 200, body[..], kboot_ddd::now_ms());
+        if kboot_ddd::is_err(ecomp) || !comp_ok {
+            let _ = kboot_orm::db_rollback(ctx.db);
+            kboot_http::resp_json(resp, 409, "{\"error\":\"idempotency_lease_lost\"}");
+            return;
+        }
     }
+
+    let ec = kboot_orm::db_commit(ctx.db);
+    if kboot_ddd::is_err(ec) {
+        if has_idem { let _ = kboot_mesh::idempotency_abort_fenced(ctx.db, scope_key[..], idem_epoch); }
+        kboot_http::resp_error(resp, ec);
+        return;
+    }
+    kboot_ddd::aggregate_mark_persisted(meta);
     kboot_http::resp_json(resp, 200, body[..]);
 }
 
@@ -322,19 +380,32 @@ fn kboot_routes::lock_critical(ctx: LedgerServiceCtx&, req: Request&, resp: Resp
     let entered = kboot_ddd::now_ms();
     sleep_ms(input.hold_ms);
     let exited = kboot_ddd::now_ms();
-    let f2 = kboot_orm::lock_fence_check(ctx.db, lock, exited);
-
-    if f1 && f2 {
-        let ins, ei = kboot_orm::db_prepare(ctx.db,
-            "INSERT INTO lock_spans (lock_name, epoch, instance_id, entered_ms, exited_ms) VALUES (?, ?, ?, ?, ?)");
-        if !kboot_ddd::is_err(ei) {
-            let _ = kboot_orm::sqlite_bind_text(ins, 1, input.lock_name[..]);
-            let _ = kboot_orm::sqlite_bind_int(ins, 2, lock.lease_epoch);
-            let _ = kboot_orm::sqlite_bind_text(ins, 3, ctx.instance_id[..]);
-            let _ = kboot_orm::sqlite_bind_int(ins, 4, entered);
-            let _ = kboot_orm::sqlite_bind_int(ins, 5, exited);
-            let _ = kboot_orm::sqlite_step(ins);
-            kboot_orm::sqlite_finalize(ins);
+    var f2 = false;
+    if f1 && !kboot_ddd::is_err(kboot_orm::db_begin(ctx.db)) {
+        f2 = kboot_orm::lock_fence_check(ctx.db, lock, exited);
+        if f2 {
+            let ins, ei = kboot_orm::db_prepare(ctx.db,
+                "INSERT INTO lock_spans (lock_name, epoch, instance_id, entered_ms, exited_ms) VALUES (?, ?, ?, ?, ?)");
+            if !kboot_ddd::is_err(ei) {
+                let _ = kboot_orm::sqlite_bind_text(ins, 1, input.lock_name[..]);
+                let _ = kboot_orm::sqlite_bind_int(ins, 2, lock.lease_epoch);
+                let _ = kboot_orm::sqlite_bind_text(ins, 3, ctx.instance_id[..]);
+                let _ = kboot_orm::sqlite_bind_int(ins, 4, entered);
+                let _ = kboot_orm::sqlite_bind_int(ins, 5, exited);
+                let rci = kboot_orm::sqlite_step(ins);
+                kboot_orm::sqlite_finalize(ins);
+                if rci == kboot_orm::SQLITE_DONE {
+                    let _ = kboot_orm::db_commit(ctx.db);
+                } else {
+                    let _ = kboot_orm::db_rollback(ctx.db);
+                    f2 = false;
+                }
+            } else {
+                let _ = kboot_orm::db_rollback(ctx.db);
+                f2 = false;
+            }
+        } else {
+            let _ = kboot_orm::db_rollback(ctx.db);
         }
     }
 
@@ -379,8 +450,11 @@ fn kboot_jobs::process_billing(db: const Db&, ctx: LedgerServiceCtx&,
     let _ = kboot_orm::sqlite_bind_text(stmt, 2, job.id[..]);
     let _ = kboot_orm::sqlite_bind_text(stmt, 3, ctx.instance_id[..]);
     let _ = kboot_orm::sqlite_bind_int(stmt, 4, kboot_ddd::now_ms());
-    let _ = kboot_orm::sqlite_step(stmt);
+    let rcb = kboot_orm::sqlite_step(stmt);
     kboot_orm::sqlite_finalize(stmt);
+    if rcb != kboot_orm::SQLITE_DONE {
+        return kboot_ddd::err_infra("audit_insert_failed", "failed writing job_exec audit row");
+    }
     return kboot_ddd::ok_err();
 }
 
@@ -398,24 +472,40 @@ fn kboot_routes::receive_webhook(ctx: LedgerServiceCtx&, req: Request&, resp: Re
     }
 
     let now = kboot_ddd::now_ms();
+    let eb = kboot_orm::db_begin(ctx.db);
+    if kboot_ddd::is_err(eb) { kboot_http::resp_error(resp, eb); return; }
     let accepted, err = kboot_mesh::mesh_inbox_accept(
         ctx.db, meta.event_id[..], meta.event_type[..], "ledger-outbox", raw_payload, now
     );
-    if kboot_ddd::is_err(err) { kboot_http::resp_error(resp, err); return; }
+    if kboot_ddd::is_err(err) {
+        let _ = kboot_orm::db_rollback(ctx.db);
+        kboot_http::resp_error(resp, err);
+        return;
+    }
 
     if accepted {
         let aid = kboot_ddd::entity_id_new("aud");
         let stmt, ei = kboot_orm::db_prepare(ctx.db,
             "INSERT INTO ledger_audit (id, kind, detail, instance_id, created_at_ms) VALUES (?, 'inbox_applied', ?, ?, ?)");
-        if !kboot_ddd::is_err(ei) {
-            let _ = kboot_orm::sqlite_bind_text(stmt, 1, aid.raw[..]);
-            let _ = kboot_orm::sqlite_bind_text(stmt, 2, meta.event_id[..]);
-            let _ = kboot_orm::sqlite_bind_text(stmt, 3, ctx.instance_id[..]);
-            let _ = kboot_orm::sqlite_bind_int(stmt, 4, now);
-            let _ = kboot_orm::sqlite_step(stmt);
-            kboot_orm::sqlite_finalize(stmt);
+        if kboot_ddd::is_err(ei) {
+            let _ = kboot_orm::db_rollback(ctx.db);
+            kboot_http::resp_error(resp, ei);
+            return;
+        }
+        let _ = kboot_orm::sqlite_bind_text(stmt, 1, aid.raw[..]);
+        let _ = kboot_orm::sqlite_bind_text(stmt, 2, meta.event_id[..]);
+        let _ = kboot_orm::sqlite_bind_text(stmt, 3, ctx.instance_id[..]);
+        let _ = kboot_orm::sqlite_bind_int(stmt, 4, now);
+        let rci = kboot_orm::sqlite_step(stmt);
+        kboot_orm::sqlite_finalize(stmt);
+        if rci != kboot_orm::SQLITE_DONE {
+            let _ = kboot_orm::db_rollback(ctx.db);
+            kboot_http::resp_error(resp, kboot_ddd::err_infra("inbox_audit_failed", "failed inserting inbox_applied audit"));
+            return;
         }
     }
+    let ec = kboot_orm::db_commit(ctx.db);
+    if kboot_ddd::is_err(ec) { kboot_http::resp_error(resp, ec); return; }
 
     var out: u8[>..] = [];
     format(out, "{\"accepted\":", if accepted { "true" } else { "false" }, ",\"event_id\":");

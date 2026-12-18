@@ -113,6 +113,7 @@ fn main() {
     var db, eopen = kboot_orm::db_open_sqlite(dbp[..]);
     if kboot_ddd::is_err(eopen) { exit(2); }
     defer kboot_orm::db_close(db);
+    let _ = kboot::bootstrap_storage(db);
 
     var iid: u8[>..] = [];
     format(iid, "gateway-", proc_num);
