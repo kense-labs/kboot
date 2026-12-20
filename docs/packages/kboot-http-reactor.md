@@ -1,0 +1,20 @@
+# `kboot-http`: 512-Peer Keep-Alive Reactor, Chunked Streaming & HTTP Client
+
+> **Source**: `packages/kboot-http/kboot_http.k` (L144–L953, L2295–L2843, L3011–L3572)  
+> **Role**: 100% Pure-K non-blocking I/O reactor managing up to 512 Keep-Alive peers per worker thread with Slowloris eviction, HTTP/1.1 pipelining, SSE streaming, and a built-in pure-K HTTP/1.1 client.
+
+## 1. Reactor, SSE & Client API Reference
+
+| Group | Functions | Capabilities |
+| :--- | :--- | :--- |
+| **Reactor Pool** | `reactor_open_raw`, `pool_create_raw`, `reactor_attach_pool_raw`, `reactor_wait_raw`, `reactor_stop_accept`, `reactor_close` | Multi-threaded shared-listen pool with fair accept coordination |
+| **Timeout Protection** | `reactor_set_keepalive_timeout`, `reactor_set_read_timeout`, `reactor_take_evicted` | Evicts idle Keep-Alive sockets and Slowloris partial readers |
+| **Connection Serving** | `serve_step_pipe_ex`, `serve_connection`, `serve_one` | Reusable read/wire buffers, `100 Continue`, and `keepalive_max_requests` cap |
+| **SSE Streaming** | `sse_begin`, `sse_send`, `sse_keepalive` | Safe `text/event-stream` headers and CRLF-sanitized event frames |
+| **Built-In Client** | `client_request(host, port, method, target, ct, extra_hdrs, body, timeout_ms, resp_hdrs&, resp_body&) -> i32` | Pure-K HTTP/1.1 client with automatic `Content-Length` and chunked transfer decoding |
+
+## 2. `ServerConfig` Tuning Defaults
+
+`max_body_bytes = 1048576` (1 MB), `keepalive_enabled = true`, `keepalive_timeout_ms = 15000`, `keepalive_max_requests = 1000`, `trust_proxy = false`. Adjust cleanly via `kboot::AppSettings::with_keepalive` / `with_trust_proxy`.
+
+- Previous: [Routing & Decorators](kboot-http.html) · Next: [@Throttle, CORS & OpenAPI 3.1](kboot-http-middleware.html)

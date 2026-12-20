@@ -1,0 +1,20 @@
+# model-check-design freeze: spec=TenantPoolIsolation.tla config=TenantPoolIsolation.cfg at 2026-12-20T14:07Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 941e4db4f5879062150dce3bd0351896fab2f0dbf9de6ad5ffe5eace6a221419 NoCrossTenantLeak
+inv 755c0338b898e8d4acf26b1387feb4897aabc3338444d927c961a9fa0e101784 NoStaleReleaseAccepted
+inv a94c3c9f7a878e3006f995622f7b848b6a1d591cb79332f1553eeb3e3f535df4 NoDoubleCheckout
+inv 47d61f09c0a90222a8e66e7c9af011730d6b0f026b8c577edf30d016d0e9ca2d IdleSlotAlwaysClean
+inv f432cb6b8efc80454e8b16b827c50d799342a87db88f686d86f9a8a65b207ad0 SlotGenBounded
+const Workers {"w1", "w2"}
+const Slots {"s1"}
+const Tenants {"T1", "T2"}
+const MaxGen 2
+action AcquireEmpty
+action AcquireIdle
+action BindAndQuery
+action Done
+action ReleaseBeginReset
+action ResetFailEvict
+action ResetOkToIdle
+action StaleReleaseAttempt
+deadlock on

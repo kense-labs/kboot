@@ -7,18 +7,18 @@ package {
 }
 toolchain { version = ">=0.8.3" }
 dependencies {
-    kboot_ddd = { path = "../kboot-ddd" }
-    kboot_config = { path = "../kboot-config" }
-    kboot_auth = { path = "../kboot-auth" }
-    kboot_validation = { path = "../kboot-validation" }
-    kboot_http = { path = "../kboot-http" }
-    kboot_orm = { path = "../kboot-orm" }
-    kboot_realtime = { path = "../kboot-realtime" }
-    kboot_queue = { path = "../kboot-queue" }
-    kboot_workflow = { path = "../kboot-workflow" }
-    kboot_inertia = { path = "../kboot-inertia" }
-    kboot_cli = { path = "../kboot-cli" }
-    kboot_mesh = { path = "../kboot-mesh" }
+    kboot_ddd = { git = "kense-labs/kboot-ddd" ref = "main" }
+    kboot_config = { git = "kense-labs/kboot-config" ref = "main" }
+    kboot_auth = { git = "kense-labs/kboot-auth" ref = "main" }
+    kboot_validation = { git = "kense-labs/kboot-validation" ref = "main" }
+    kboot_http = { git = "kense-labs/kboot-http" ref = "main" }
+    kboot_orm = { git = "kense-labs/kboot-orm" ref = "main" }
+    kboot_realtime = { git = "kense-labs/kboot-realtime" ref = "main" }
+    kboot_queue = { git = "kense-labs/kboot-queue" ref = "main" }
+    kboot_workflow = { git = "kense-labs/kboot-workflow" ref = "main" }
+    kboot_inertia = { git = "kense-labs/kboot-inertia" ref = "main" }
+    kboot_cli = { git = "kense-labs/kboot-cli" ref = "main" }
+    kboot_mesh = { git = "kense-labs/kboot-mesh" ref = "main" }
 }
 dev_dependencies {}
 build { entry = "kboot.k" output = "build" }

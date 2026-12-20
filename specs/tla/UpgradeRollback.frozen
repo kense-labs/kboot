@@ -1,0 +1,19 @@
+# model-check-design freeze: spec=UpgradeRollback.tla config=UpgradeRollback.cfg at 2026-12-20T15:16Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 993ed3f05bab14472eea69931b4f6147c04b03e2e715362871a241c085d8f187 SingleLockHolder
+inv 546a8b513d2ce159eddea118f2dc019e23f0a7fa377a6bb32e5e139cd55fc490 LockEpochBounded
+inv 680ed24f75c6dc549a08f5c27c424b77b8f27bf45d96a9fc07a0914a99ae9df5 RollingReaderCompatible
+inv 7d80f64220034a5d88b6876df1bd31a2b3cb2ad4976c316e120eef43119c4681 ActiveNeverExceedsTarget
+inv d889036fb178003a51d8d55d4f5e658243741df097ff40f3dd93f7188257848d MinReaderBounded
+const Nodes {"n1", "n2"}
+const MaxVer 2
+const MaxEpoch 3
+action AcquireLock
+action BeginExpand
+action ContractUpgrade
+action Done
+action ExpireTakeoverLock
+action ReleaseLock
+action SafeRollback
+action VerifyReady
+deadlock on

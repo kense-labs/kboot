@@ -1,0 +1,17 @@
+# model-check-design freeze: spec=WorkflowBudgetCancel.tla config=WorkflowBudgetCancel.cfg at 2026-12-20T14:08Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv fdce02c70cb87ddbfa21dd29e7cdddeb2a540eff3dc1026abc3dfe682c08af71 SpentNeverExceedsBudget
+inv a948b321b47c076cd22f9ba748d30ef39628eb20e54b8ae1a0cb7609ef2eeefe StepChargedAtMostOnce
+inv 66d9411cc8516dbc8d9852c2065fef28961d0c8b606cd53b4dbd64d389f2757c NoChargeAfterCancelOrRevoke
+inv 5be98ab8fb9492274b49276d6a2ab516251fd10e00d079a78afe320723ad8db5 SpentMatchesCommittedSteps
+const Steps {"s1", "s2", "s3"}
+const StepCost 1
+const MaxBudget 2
+action CancelWorkflow
+action ChargeFreshStep
+action Done
+action RejectCancelledOrRevoked
+action RejectExhausted
+action ReplayChargedStep
+action RevokeToolPolicy
+deadlock on

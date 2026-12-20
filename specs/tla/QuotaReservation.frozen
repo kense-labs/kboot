@@ -1,0 +1,15 @@
+# model-check-design freeze: spec=QuotaReservation.tla config=QuotaReservation.cfg at 2026-12-20T15:16Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 1cdcd143f6401b1155146ac8aff1f96dc286e52587bcc62993a5229224486e49 NeverOversold
+inv c92a74733115b554811693f44409c0dbc605cb5a235a8893d171ae6ca527d64b ReservedMatchesActiveHolds
+inv c48c5ea6e36396aeecc65501e6b14ccc8adbe15566a1668126dcdd6cdaaeaf99 NonNegativeBalances
+inv 89cb7a5fa0452d87fc8554b44c0f7196b491a01b021bd58755e05c520b8d8bb2 SettledAtMostOnce
+const ResIds {"r1", "r2"}
+const Limit 3
+const MaxUnit 2
+action RejectInsufficient
+action ReleaseOrReclaim
+action ReplayTerminal
+action Reserve
+action Settle
+deadlock on

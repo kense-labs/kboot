@@ -22,10 +22,10 @@ KBoot eliminates this trade-off by deriving every layer from four foundational p
    Every crate under `packages/` is pure K source (`make pure-k-check` enforces `0` `.c`/`.h`/`.cpp` files). Cryptography (sliding-window SHA-256, cached-midstate HMAC/PBKDF2, HS256 JWT with zero-downtime key rotation), 128-byte LUT validation, the HTTP/1.1 Keep-Alive reactor, RFC 6455 WebSockets, PostgreSQL v3 wire framing, and direct `extern "sqlite3"` dynamic library bindings require **no C compiler and no vendor header SDK**—compiling identically on **macOS ARM64, Linux ARM64/x86_64, and Windows x86_64** into sub-500 KB native binaries.
 2. **Compile-Time Typed Decorators — Zero Runtime Reflection**
    K's native `decorator` system, AOP `wrap { next() }` interceptors, and `const for` specialization over `decorated<D, ...>` and `fields<T>` expand routes (`@Get`, `@Post`), persistence schemas (`@Table`, `@Column`), input validation (`@Required`, `@Email`, `@Uuid`, `@Sensitive`), security gates (`@RequireAuth`, `@RequireRole`, `@Throttle`), jobs (`@Job`, `@Scheduled`), durable workflows (`@WorkflowDef`), and OpenAPI 3.1.0 specs completely at compile time. One import (`import kboot.prelude;`) unlocks bare decorator syntax with zero runtime metadata lookups.
-3. **Domain-Driven Design & Atomic Consistency in the Kernel**
-   Strategic and tactical DDD (`@BoundedContext`, `@Aggregate`, `@Entity`, `@ValueObject`, checked `Money`, `Specification`, `@Policy`) sit at the root of the dependency graph. `UnitOfWork` + `EventCollector` + `flush_uow_outbox` commit domain state mutations and domain events inside the exact same ACID transaction, backed by CAS optimistic locking, SQL Savepoints, and checksum drift-checked migrations.
-4. **Formally Verified & Multi-Process Race-Tested Runtime**
-   All 8 stateful concurrency and distributed protocols are exhaustively model-checked with **TLA+ / TLC 2.19 (28 invariants, fail-closed, 100% action coverage)** and verified live on a **5-process `kpm` microservices cluster** under 6 concurrent race storms. Built-in `kboot dev` (`kpm`-powered) provides selective hot reload, multi-service orchestration, and a Round-Robin dev proxy out of the box.
+3. **Async-First Concurrency & Deterministic `using` / `dispose()` Resource Safety**
+   Native cancellable `async fn` runtimes span HTTP/1.1 (`@AsyncGet`..`@AsyncRoute`, `serve_async_loop`, `AsyncServerHandle` graceful drain, `client_call_async`), Pure-K RFC 8446 TLS 1.3 + mTLS, streaming SSE/LLM, PostgreSQL v3 SCRAM-SHA-256 (`PgAsyncConn`), Redis RESP2 (`AsyncRedisClient` / `AsyncLayeredCache`), `@AsyncJob` workers, `@AsyncWorkflowDef` signal waits, and cancel-safe `CircuitBreakerHandle` (`tasks::join2` / `tasks::timeout`). Idiomatic `using var` RAII guards (`Db`, `DbPool`, `PoolLease`, `TxGuard`, `StmtGuard`, `MigrationLockGuard`, `TcpSocket`, `TlsCertStore`, `JobLeaseGuard`, `WorkflowRunGuard`, `WsTunnelGuard`) guarantee LIFO cleanup across normal returns, early errors, and mid-`await` task cancellations.
+4. **Formally Verified (23 TLA+ Specs) & Live Multi-Process Race-Tested Runtime**
+   All **23** stateful concurrency, async-cancellation, and distributed protocols are exhaustively model-checked with **TLA+ / TLC 2.19** (base & large state spaces, source-line anchors, frozen invariant digests, deadlock detection, 100% action coverage, and planted mutant kills), plus verified live against **PostgreSQL 16 (FORCE RLS + async SCRAM-SHA-256)**, **Redis 8**, **KMQ**, **KFS (SigV4)**, and a **5-process `kpm` cluster** under 6 concurrent race storms. Built-in `kboot dev` (`kpm`-powered) provides selective hot reload, multi-service orchestration, and a Round-Robin dev proxy out of the box.
 
 ---
 
@@ -80,18 +80,32 @@ fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
         amount_cents: input.amount_cents,
         status: "created",
     };
-    let err = kboot_orm::insert_model(ctx.db, order);
-    if kboot_ddd::is_err(err) { kboot_http::resp_error(resp, err); return; }
-
-    var jid: u8[>..] = [];
-    let _, _ = kboot_queue::enqueue_unique(ctx.db, "default", "send_receipt", "{}", order.id[..], 0, 3, "", jid);
+    {
+        using var tx = kboot_orm::tx_guard_begin(ctx.db);
+        let err = tx.db.insert(order);
+        if kboot_ddd::is_err(err) { kboot_http::resp_error(resp, err); return; } // `using` auto-rolls back!
+        var jid: u8[>..] = [];
+        let _, qerr = kboot_queue::enqueue_unique(tx.db, "default", "send_receipt", "{}", order.id[..], 0, 3, "", jid);
+        if kboot_ddd::is_err(qerr) { kboot_http::resp_error(resp, qerr); return; }
+        let cerr = kboot_orm::tx_guard_commit(tx);
+        if kboot_ddd::is_err(cerr) { kboot_http::resp_error(resp, cerr); return; }
+    }
     kboot_http::resp_json_struct(resp, 201, order);
 }
 
-@Job("default", 3)
-fn kboot_jobs::send_receipt(db: const Db&, ctx: AppCtx&, job: ClaimedJob, payload: const u8[:]) -> DomainError {
-    let _ = db; let _ = ctx; let _ = job; let _ = payload;
-    return kboot_ddd::ok_err();
+@AsyncGet("/v1/orders/:id/status")
+async fn kboot_routes::order_status_async(ctx: StatusCtx&, req: AsyncRequest&, resp: AsyncResponse&) {
+    using var pg = await kboot_orm::pg_connect_scram_only_async("127.0.0.1", 5432, "app", "secret", "billing", 5000);
+    var rows: u8[>..] = [];
+    let _ = await kboot_orm::pg_exec_simple_async(pg, "SELECT 1 AS ok", rows, 5000);
+    kboot_http::async_resp_json(resp, 200, rows[..]);
+}
+
+@AsyncJob("default", 3)
+async fn kboot_jobs::send_receipt(db: Db, ctx: AppCtx&, job_id: const u8[:], payload: const u8[:]) -> bool {
+    let _ = db; let _ = ctx; let _ = job_id; let _ = payload;
+    await yield_now();
+    return true;
 }
 ```
 
@@ -156,20 +170,22 @@ flowchart TB
 git clone --recursive https://github.com/kense-labs/kboot.git
 cd kboot
 
-# 2. Enforce Pure-K gate (0 C/C++ files), lock/audit deps, run all 17 K test suites, and build CLI
-make all
+# 2. Enforce Pure-K gate (0 C/C++ files), lock/audit deps, run all 13 package + 4 example + platform E2E suites, and build CLI
+make all test-examples
 
-# 3. Run 16 Pure-K native AOT microbenchmarks (-O3 --lto --cpu=native)
-make bench
+# 3. Run live PostgreSQL 16 (FORCE RLS + async SCRAM-SHA-256) and live Redis 8 + KMQ + KFS E2E suites
+make test-pg-rls
+make test-live-infra
 
-# 4. Run TLA+/TLC formal verification across all 8 specs (28 invariants, fail-closed)
+# 4. Run TLA+/TLC formal verification across all 23 specs (base + large state spaces, fail-closed)
 make verify
+make verify-large
 
-# 5. Run live 5-process ./kpm microservices concurrency race E2E (3 x ledger + 2 x gateway)
-make test-kpm-race
+# 5. Run live 5-process ./kpm microservices concurrency race E2E & built-in kboot dev server E2E
+make test-kpm-race && make test-dev-server
 
-# 6. Run built-in kboot dev server E2E (single-app hot reload + multi-service kboot.dev.kcl cluster)
-make test-dev-server
+# 6. Build & verify the 164-page bilingual documentation site (0 broken links, 1,832 exported symbols checked)
+make site
 ```
 
 ### Built-in `kpm` Development Server & DDD Generators
@@ -208,30 +224,32 @@ Import `kboot.prelude` once to register declarative components across 5 compile-
 | Namespace | Decorators | Compile-Time / Boot Effect |
 |---|---|---|
 | `kboot_models` | `@Table`, `@Column`, `@PrimaryKey`, `@Indexed`, `@Aggregate` | `kboot::bootstrap_app(db)` auto-generates DDL & indexes; typed `insert_model`, `find_by_id_json`, `paginate_model_json`, `delete_by_id` |
-| `kboot_routes` | `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Route`, `@RequireAuth`, `@RequireRole`, `@Throttle`, `@CacheControl`, `@Deprecated`, `@OpenApi` | Specificity-ordered compile-time dispatch, automatic `bind_and_validate` & `resp_json_struct`, live `/openapi.json` (OpenAPI 3.1.0) & `/_routes` |
+| `kboot_routes` | `@Get`..`@Route`, **`@AsyncGet`..`@AsyncRoute`**, `@RequireAuth`, `@RequireRole`, `@Throttle`, `@CacheControl`, `@Deprecated`, `@OpenApi` | Specificity-ordered sync & native async (`dispatch_async_routes` / `serve_async_loop`) dispatch, `bind_and_validate`, live `/openapi.json` (OpenAPI 3.1.0), `/docs`, `/sdk.ts` & `/_routes` |
 | `kboot_listeners` | `@EventListener("order.created")` / `@EventListener("*")` | Compile-time `UnitOfWork` domain event fan-out via `uow_dispatch_listeners` |
-| `kboot_jobs` | `@Job`, `@Scheduled` | Auto-discovered queue workers (`run_worker_once`) and minute-deduplicated Cron tasks (`tick_scheduled_jobs`) |
-| `kboot_workflows` | `@WorkflowDef` | Auto-discovered durable workflow execution (`dispatch_workflow`) |
+| `kboot_jobs` | `@Job`, **`@AsyncJob`**, `@Scheduled` | Auto-discovered sync & cancel-safe async queue workers (`run_async_worker_once` + `JobLeaseGuard`) and minute-deduplicated Cron tasks (`tick_scheduled_jobs`) |
+| `kboot_workflows` | `@WorkflowDef`, **`@AsyncWorkflowDef`** | Auto-discovered durable workflow execution (`dispatch_workflow` / `dispatch_async_workflow` + `wf_wait_signal_async`) |
 | **AOP Wrappers** | `@Traced("label")`, `@TracedAsync("label")` | Zero-overhead `wrap { next() }` / `wrap { await next() }` instrumentation |
 
 ---
 
 ## Formal Verification & Multi-Process Concurrency Proofs
 
-### 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 8 Specs, 28 Invariants)
+### 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 23 Specs, Base + Large State Spaces)
 
-Every spec is anchored to exact source lines (`anchors.sh`), exhaustively explored with TLC 2.19 (deadlock detection enabled, 100% action coverage, fail-closed `VERDICT: PASS`), and verified against planted mutants proving every invariant can fail:
+Every spec is anchored to exact source lines (`anchors.sh`), locked with `.frozen` digests, exhaustively explored with TLC 2.19 (deadlock detection enabled, 100% action coverage, fail-closed `VERDICT: PASS`), and verified against planted mutants proving every invariant can fail (see full 23-spec matrix in [`docs/verification.md`](docs/verification.md)):
 
 | Spec | Protocol Verified | Key Safety Properties |
 |---|---|---|
-| [`JobQueueLease.tla`](specs/tla/JobQueueLease.tla) | Worker lease claims & crash recovery | Monotonic `lease_epoch` fencing, stale worker ACK/fail rejection, exact batch completion counters |
-| [`WorkflowSignal.tla`](specs/tla/WorkflowSignal.tla) | Durable workflow signals & Sagas | Atomic `BEGIN IMMEDIATE` wait/deliver (zero lost wakeups), single consumption, Saga compensation preservation, terminal immutability |
-| [`OutboxRelay.tla`](specs/tla/OutboxRelay.tla) | Transactional UoW Outbox relay | Commit/rollback atomicity, multi-relay lease fencing, zero phantom or double-published events |
-| [`OptimisticLock.tla`](specs/tla/OptimisticLock.tla) | Aggregate CAS concurrency | `WHERE id = ? AND version = loaded_version` guarantees zero lost updates |
-| [`JobChainHandoff.tla`](specs/tla/JobChainHandoff.tla) | Idempotent enqueue & job chains | `enqueue_unique` dedup, strict parent-before-child `waiting_chain → pending` handoff, zero premature child run on failure |
-| [`DistributedLock.tla`](specs/tla/DistributedLock.tla) | Lease-fenced distributed mutex | Strict mutual exclusion, monotonic fencing epochs across release/re-acquire, zombie holder rejection |
-| [`CircuitBreaker.tla`](specs/tla/CircuitBreaker.tla) | Microservices circuit breaker | Strict `HalfOpen` probe concurrency cap, `Open` fast-fail before cooldown, immediate re-open on probe failure, clean `Closed` counter reset |
-| [`IdempotencyInbox.tla`](specs/tla/IdempotencyInbox.tla) | Cross-process Idempotency & Inbox | At-most-one side effect across OS processes, payload-hash conflict `422`, deterministic cached replay, zero phantom completion |
+| [`JobQueueLease.tla`](specs/tla/JobQueueLease.tla) & [`JobChainHandoff.tla`](specs/tla/JobChainHandoff.tla) | Worker lease claims, dedup enqueue & parent→child job chains | Monotonic `lease_epoch` fencing, stale ACK rejection, strict parent-before-child handoff |
+| [`WorkflowSignal.tla`](specs/tla/WorkflowSignal.tla) & [`WorkflowBudgetCancel.tla`](specs/tla/WorkflowBudgetCancel.tla) | Durable workflow signals, Sagas & AI/Agent budget guards | Zero lost wakeups, Saga compensation preservation, zero charges after cancel/revocation |
+| [`OutboxRelay.tla`](specs/tla/OutboxRelay.tla) & [`OptimisticLock.tla`](specs/tla/OptimisticLock.tla) | Transactional UoW Outbox relay & aggregate CAS | Commit/rollback atomicity, multi-relay lease fencing, zero lost updates |
+| [`DistributedLock.tla`](specs/tla/DistributedLock.tla) & [`TenantPoolIsolation.tla`](specs/tla/TenantPoolIsolation.tla) | Lease-fenced mutex & multi-tenant PG16 RLS `DbPool` | Strict mutual exclusion, zero cross-tenant session leak, dirty conn eviction, stale `lease_gen` rejection |
+| [`NestedTxSavepoint.tla`](specs/tla/NestedTxSavepoint.tla), [`MigrationLedger.tla`](specs/tla/MigrationLedger.tla) & [`UpgradeRollback.tla`](specs/tla/UpgradeRollback.tla) | Savepoint propagation, SHA-256 migrations & Expand/Verify/Contract | `rollbackOnly` isolation, zero schema drift, single-writer migration lock, safe rolling rollback |
+| [`QuotaReservation.tla`](specs/tla/QuotaReservation.tla), [`ServiceCredentialRotation.tla`](specs/tla/ServiceCredentialRotation.tla) & [`TlsCertRotation.tla`](specs/tla/TlsCertRotation.tla) | Two-phase quota ledger, KVault `OPS-01` key rotation & TLS 1.3 mTLS | `used + reserved <= Limit`, expired-key rejection, never-torn double-buffered cert snapshots |
+| [`CircuitBreaker.tla`](specs/tla/CircuitBreaker.tla), [`IdempotencyInbox.tla`](specs/tla/IdempotencyInbox.tla) & [`StreamConsumerOffset.tla`](specs/tla/StreamConsumerOffset.tla) | Mesh CircuitBreaker, cross-process Idempotency & KMQ offset ledger | Bounded `HalfOpen` probes, at-most-once side effects, payload conflict `422` / consumer halt |
+| [`WsHubLifecycle.tla`](specs/tla/WsHubLifecycle.tla) & [`LayeredCacheInvalidation.tla`](specs/tla/LayeredCacheInvalidation.tla) | WebSocket room hub & L1+L2 epoch-fenced cache | `conn_gen` fencing, zero stale/revoked reads after invalidation or remote epoch bump |
+| [`AsyncTaskCancelDispose.tla`](specs/tla/AsyncTaskCancelDispose.tla) & [`AsyncFanoutTimeout.tla`](specs/tla/AsyncFanoutTimeout.tla) | Async `await` cancellation, LIFO `using` unwind & `tasks::timeout` fan-out | Zero resource leaks, at-most-once idempotent `dispose()`, `HalfOpen` probe never leaked on timeout |
+| [`AsyncJobLeaseCancel.tla`](specs/tla/AsyncJobLeaseCancel.tla) & [`AsyncServerShutdownDrain.tla`](specs/tla/AsyncServerShutdownDrain.tla) | `@AsyncJob` `JobLeaseGuard` cancel & `AsyncServerHandle` graceful drain | Cancelled job lease never stranded `running`, zero accepts after drain, close requires `activeConns == 0` |
 
 ### 2. Live 5-Process `./kpm` Concurrency Race Suite (`tests/kpm_cluster/`)
 
@@ -273,7 +291,7 @@ All 16 core subsystem microbenchmarks below run **100% Pure-K** code compiled wi
 
 | Target Platform | Architecture | Build Command | Verification Gate | Stripped Binary Size |
 |---|---|---|---|---:|
-| **macOS** | ARM64 (Apple Silicon) | `k build -O3 --lto --cpu=native` | 17/17 K tests + 8/8 TLA+ + 6/6 `kpm` race + `dev` E2E | **~240 KB** |
+| **macOS** | ARM64 (Apple Silicon) | `k build -O3 --lto --cpu=native` | 13 pkg + 4 examples + PG16/Redis/KMQ/KFS E2E + 23/23 TLA+ + `kpm` race | **~240 KB** |
 | **Linux** | ARM64 (Ubuntu / UTM) | `k build -O3 --lto --cpu=native` | 17/17 K tests + 16/16 Pure-K benchmarks | **~285 KB** |
 | **Windows 11** | x86_64 | `k build -O3` | 16/16 Pure-K benchmarks (`sqlite3.dll` dynamic link) | **~484 KB** |
 
@@ -281,10 +299,13 @@ All 16 core subsystem microbenchmarks below run **100% Pure-K** code compiled wi
 
 ## Documentation
 
+- **Live Documentation Site**: [https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/) (164 bilingual pages, auto-deployed via `.github/workflows/pages.yml`)
+- [`docs/index.md`](docs/index.md) — Documentation Hub, 9-Chapter Textbook, All 13 Subpackages, Architecture Diagrams, 23 TLA+ Proofs & 4 Mini-Projects
 - [`README.zh-CN.md`](README.zh-CN.md) — 简体中文完整文档
+- [`docs/roadmap.md`](docs/roadmap.md) — KBoot × Kense OS Roadmap & Delivery Matrix
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — Strategic DDD layering, compile-time guarantees, and runtime concurrency model
 - [`AGENTS.md`](AGENTS.md) — Engineering invariants and verification checklist for contributors and AI coding agents
-- [`examples/orders_api/main.k`](examples/orders_api/main.k) — End-to-end declarative decorator reference service
+- [`examples/orders_api/main.k`](examples/orders_api/main.k) · [`examples/taskboard_realtime/main.k`](examples/taskboard_realtime/main.k) · [`examples/payout_saga/main.k`](examples/payout_saga/main.k) · [`examples/saas_console/main.k`](examples/saas_console/main.k) — Runnable Pure-K reference mini-projects
 
 ## License
 

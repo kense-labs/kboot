@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="612" viewBox="0 0 1000 612" role="img" aria-labelledby="title description">
+  <title id="title">KBOOT · PURE-K HTTP/1.1 KEEP-ALIVE REACTOR PIPELINE</title>
+  <desc id="description">Single-pass parser · 512 Keep-Alive peers · partial-arena smuggling guard · 64-slot LRU SQLite cache</desc>
+  <rect width="1000" height="612" rx="14" fill="#F8F6F0"/>
+  <g font-family="Menlo, SFMono-Regular, Consolas, -apple-system, PingFang SC, sans-serif">
+    <rect x="36" y="24" width="928" height="42" rx="8" fill="#141413" stroke="none"/>
+    <text x="54" y="51" fill="#FDFCF9" font-size="19" text-anchor="start" font-weight="700">KBOOT · PURE-K HTTP/1.1 KEEP-ALIVE REACTOR PIPELINE</text>
+    <text x="36" y="90" fill="#645F56" font-size="14.5" text-anchor="start">Single-pass parser · 512 Keep-Alive peers · partial-arena smuggling guard · 64-slot LRU SQLite cache</text>
+    <g>
+      <rect x="36" y="122" width="212" height="92" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="142.0" y="153.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">1. TCP Reactor</text>
+      <text x="142.0" y="174.0" fill="#645F56" font-size="12.5" text-anchor="middle">std::net · 512 peers</text>
+      <text x="142.0" y="195.0" fill="#645F56" font-size="12.5" text-anchor="middle">idle eviction · pipeline</text>
+    </g>
+    <path d="M248 168H272" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="265,164 272,168 265,172" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="272" y="122" width="212" height="92" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="378.0" y="153.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">2. HTTP/1.1 Parse</text>
+      <text x="378.0" y="174.0" fill="#645F56" font-size="12.5" text-anchor="middle">7.43M ops/s single-pass</text>
+      <text x="378.0" y="195.0" fill="#645F56" font-size="12.5" text-anchor="middle">chunked · multipart</text>
+    </g>
+    <path d="M484 168H508" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="501,164 508,168 501,172" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="508" y="122" width="212" height="92" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="614.0" y="153.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">3. Route &amp; Guard</text>
+      <text x="614.0" y="174.0" fill="#645F56" font-size="12.5" text-anchor="middle">Prefix8 80.13M ops/s</text>
+      <text x="614.0" y="195.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Middleware · JWT · 429</text>
+    </g>
+    <path d="M720 168H744" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="737,164 744,168 737,172" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="744" y="122" width="212" height="92" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="850.0" y="153.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">4. Bind &amp; Validate</text>
+      <text x="850.0" y="174.0" fill="#645F56" font-size="12.5" text-anchor="middle">128B LUT 32.11M ops/s</text>
+      <text x="850.0" y="195.0" fill="#645F56" font-size="12.5" text-anchor="middle">fields&lt;T&gt; · RFC 422</text>
+    </g>
+    <path d="M850 214V260" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="846,253 850,260 854,253" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="518" y="260" width="446" height="118" rx="8" fill="#FDFCF9" stroke="#141413" stroke-width="1.2"/>
+      <text x="741.0" y="294.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">5. Domain Handler + UnitOfWork + kboot-orm</text>
+      <text x="741.0" y="315.0" fill="#645F56" font-size="12.5" text-anchor="middle">• db.transaction() { insert_model + flush_uow_outbox }</text>
+      <text x="741.0" y="336.0" fill="#645F56" font-size="12.5" text-anchor="middle">• 256-conn SQLite pool · 64-slot LRU stmt cache (4.08M qps)</text>
+      <text x="741.0" y="357.0" fill="#645F56" font-size="12.5" text-anchor="middle">• Automatic SQLITE_BUSY retry · Savepoints · PG v3 wire</text>
+    </g>
+    <path d="M518 319H482" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="489,315 482,319 489,323" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="260" width="446" height="118" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="259.0" y="294.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">6. Response, Caching, Security &amp; Telemetry</text>
+      <text x="259.0" y="315.0" fill="#645F56" font-size="12.5" text-anchor="middle">• resp_json_struct&lt;T&gt; (@Sensitive masked, @JsonIgnore dropped)</text>
+      <text x="259.0" y="336.0" fill="#645F56" font-size="12.5" text-anchor="middle">• RFC 9110 weak ETag 304 · 405 + Allow · OWASP headers</text>
+      <text x="259.0" y="357.0" fill="#645F56" font-size="12.5" text-anchor="middle">• O(1) Prometheus Metrics (202M ops/s) &amp; 8-bucket Histogram</text>
+    </g>
+    <path d="M259 378V418" fill="none" stroke="#394DF2" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="7 5"/>
+    <polyline points="255,411 259,418 263,411" fill="none" stroke="#394DF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M741 378V418" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="7 5"/>
+    <polyline points="737,411 741,418 745,411" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="418" width="446" height="108" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="259.0" y="447.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">Realtime &amp; SPA Upgrades</text>
+      <text x="259.0" y="468.0" fill="#645F56" font-size="12.5" text-anchor="middle">• Detach socket for RFC 6455 WebSocket -&gt; WsHub rooms</text>
+      <text x="259.0" y="489.0" fill="#645F56" font-size="12.5" text-anchor="middle">• SSE streaming via WakeHub fixed-ring fan-out (78.7M ops/s)</text>
+      <text x="259.0" y="510.0" fill="#645F56" font-size="12.5" text-anchor="middle">• Inertia.js v2 HTML shell / X-Inertia JSON / 409 reload</text>
+    </g>
+    <g>
+      <rect x="518" y="418" width="446" height="108" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="741.0" y="447.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">Periodic Maintenance Tick (serve_app)</text>
+      <text x="741.0" y="468.0" fill="#645F56" font-size="12.5" text-anchor="middle">• reclaim_expired_leases (Queue) + outbox_reclaim_expired</text>
+      <text x="741.0" y="489.0" fill="#645F56" font-size="12.5" text-anchor="middle">• wf_wake_due_sleepers + cache_prune_expired</text>
+      <text x="741.0" y="510.0" fill="#645F56" font-size="12.5" text-anchor="middle">• tick_scheduled_jobs (Cron) + run_worker_once</text>
+    </g>
+    <rect x="36" y="554" width="928" height="38" rx="8" fill="#394DF2" stroke="none"/>
+    <text x="500.0" y="578" fill="#FDFCF9" font-size="14" text-anchor="middle" font-weight="600">Complete Web + API + Realtime + Maintenance loop inside one zero-GC native binary</text>
+  </g>
+</svg>

@@ -1,0 +1,42 @@
+# `kboot-config`: Open-Addressed Config, `.env` Loading & Fail-Fast Audits
+
+> **Package**: `packages/kboot-config/kboot_config.k` (829 LOC, 100% Pure K)  
+> **Role**: Provides open-addressed `Config`, full `.env` parsing, and fail-fast `ConfigReport` startup validation.
+
+## 1. Config & Audit API Reference
+
+Both `Config` and `ConfigReport` are `root struct`s — declare them in `main()` or test locals and pass by `&`:
+
+| Function / Fluent Method | Signature | Behavior |
+| :--- | :--- | :--- |
+| `config_set` / `cfg.set` | `set(cfg, key, value) -> Config&` | Insert or update key (auto-compacts arena on overwrites) |
+| `config_load_dotenv_str` / `cfg.load_dotenv` | `load_dotenv(cfg, content, override = false) -> Config&` | Parses `#` comments, quotes, escapes, and `export KEY=VAL` |
+| `config_load_dotenv_file` / `cfg.load_dotenv_file` | `load_dotenv_file(cfg, path, override = false) -> bool` | Loads `.env` from disk; returns `false` cleanly if absent |
+| `config_get` / `cfg.get` | `get(cfg, key, default_val, out&)` | **Env-first**: `os::getenv` -> local `cfg` -> `default_val` |
+| `config_get_override_first` / `cfg.get_override_first` | `get_override_first(cfg, key, default_val, out&)` | **Local-first**: ideal for deterministic unit tests |
+| `config_get_int` / `cfg.get_int` | `get_int(cfg, key, default_val) -> i64` | Typed integer lookup with fallback |
+| `config_get_bool` / `cfg.get_bool` | `get_bool(cfg, key, default_val) -> bool` | Parses `1/true/yes/on` vs `0/false/no/off` |
+| `config_require` / `cfg.require` | `require(cfg, key, report&, out&) -> bool` | Records missing/empty keys into `report` |
+| `config_report_ok` / `report.ok` | `ok(report) -> bool` | True iff zero required keys are missing |
+| `config_report_format` / `report.format_missing` | `format_missing(report, out&)` | Formats all missing keys in one startup diagnostic |
+
+## 2. Fail-Fast Startup Pattern
+
+```k
+var cfg = Config { .. };
+let _ = cfg.load_dotenv_file(".env", false);
+var report = ConfigReport { .. };
+var db_url: u8[>..] = [];
+var jwt_key: u8[>..] = [];
+let _ = cfg.require("DATABASE_URL", report, db_url);
+let _ = cfg.require("JWT_SECRET", report, jwt_key);
+if !report.ok() {
+    var msg: u8[>..] = [];
+    report.format_missing(msg);
+    write_stderr(msg[..]);
+    exit(1);
+}
+```
+
+- Next: [Redacted Logs & Tracing](kboot-config-observability.html) · [Prometheus Metrics](kboot-config-metrics.html)
+- Textbook: [Chapter 5 · Config & Observability](../tutorial/ch05-config-observability.html)

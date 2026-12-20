@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" role="img" aria-labelledby="title description">
+  <title id="title">KBOOT · 持久化任务队列与检查点工作流 / SAGA 引擎</title>
+  <desc id="description">由 JobQueueLease.tla · JobChainHandoff.tla · WorkflowSignal.tla 三重形式化模型检验保护</desc>
+  <rect width="1000" height="640" rx="14" fill="#F8F6F0"/>
+  <g font-family="Menlo, SFMono-Regular, Consolas, -apple-system, PingFang SC, sans-serif">
+    <rect x="36" y="24" width="928" height="42" rx="8" fill="#141413" stroke="none"/>
+    <text x="54" y="51" fill="#FDFCF9" font-size="19" text-anchor="start" font-weight="700">KBOOT · 持久化任务队列与检查点工作流 / SAGA 引擎</text>
+    <text x="36" y="90" fill="#645F56" font-size="14.5" text-anchor="start">由 JobQueueLease.tla · JobChainHandoff.tla · WorkflowSignal.tla 三重形式化模型检验保护</text>
+    <rect x="36" y="116" width="452" height="444" rx="10" fill="#FDFCF9" stroke="#141413" stroke-width="1.2"/>
+    <text x="56" y="146" fill="#141413" font-size="16" font-weight="700">kboot-queue（租约围栏任务队列）</text>
+    <g>
+      <rect x="56" y="162" width="412" height="74" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="262.0" y="184.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">幂等入队与链式编排</text>
+      <text x="262.0" y="205.0" fill="#645F56" font-size="12.5" text-anchor="middle">enqueue_unique 唯一键去重 · batch_create 批次</text>
+      <text x="262.0" y="226.0" fill="#645F56" font-size="12.5" text-anchor="middle">enqueue_chain_next -&gt; 子任务保持 waiting_chain</text>
+    </g>
+    <path d="M262 236V260" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="258,253 262,260 266,253" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="56" y="260" width="412" height="84" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="262.0" y="277.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">单调 lease_epoch 租约认领</text>
+      <text x="262.0" y="298.0" fill="#645F56" font-size="12.5" text-anchor="middle">claim_next_with_lease 原子认领并递增 lease_epoch</text>
+      <text x="262.0" y="319.0" fill="#645F56" font-size="12.5" text-anchor="middle">Worker 崩溃 -&gt; 租约过期自动回收重入 pending</text>
+      <text x="262.0" y="340.0" fill="#645F56" font-size="12.5" text-anchor="middle">过期 Worker 延迟 ACK/Fail 被 409 严格拒绝</text>
+    </g>
+    <path d="M262 344V368" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="258,361 262,368 266,361" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="56" y="368" width="412" height="84" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="262.0" y="385.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">父子原子交接、退避重试与死信重放</text>
+      <text x="262.0" y="406.0" fill="#645F56" font-size="12.5" text-anchor="middle">父任务完成 -&gt; 子任务原子转 pending（失败则级联）</text>
+      <text x="262.0" y="427.0" fill="#645F56" font-size="12.5" text-anchor="middle">指数退避 -&gt; dead_letter 死信 -&gt; 手动一键重放</text>
+      <text x="262.0" y="448.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Scheduled 五字段 Cron 按分钟原子去重</text>
+    </g>
+    <g>
+      <rect x="56" y="468" width="412" height="74" rx="8" fill="#141413" stroke="#141413" stroke-width="1.2"/>
+      <text x="262.0" y="490.0" fill="#FDFCF9" font-size="15" text-anchor="middle" font-weight="700">编译期自动发现</text>
+      <text x="262.0" y="511.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">namespace kboot_jobs: @Job &amp; @Scheduled</text>
+      <text x="262.0" y="532.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">run_worker_once + tick_scheduled_jobs</text>
+    </g>
+    <rect x="512" y="116" width="452" height="444" rx="10" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+    <text x="532" y="146" fill="#141413" font-size="16" font-weight="700">kboot-workflow（持久化工作流与 Saga）</text>
+    <g>
+      <rect x="532" y="162" width="412" height="74" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="738.0" y="184.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">独占执行租约 + 确定性步骤记忆化</text>
+      <text x="738.0" y="205.0" fill="#645F56" font-size="12.5" text-anchor="middle">wf_acquire_lease 防止并发重放竞态</text>
+      <text x="738.0" y="226.0" fill="#645F56" font-size="12.5" text-anchor="middle">wf_step(key) 首次成功后落盘记忆，重放零重复执行</text>
+    </g>
+    <path d="M738 236V260" fill="none" stroke="#394DF2" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="734,253 738,260 742,253" fill="none" stroke="#394DF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="532" y="260" width="412" height="84" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="738.0" y="277.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">BEGIN IMMEDIATE 原子信号等待/投递</text>
+      <text x="738.0" y="298.0" fill="#645F56" font-size="12.5" text-anchor="middle">先到达信号直接消费，无需挂起</text>
+      <text x="738.0" y="319.0" fill="#645F56" font-size="12.5" text-anchor="middle">未到达信号在事务内原子挂起 waiting_signal</text>
+      <text x="738.0" y="340.0" fill="#645F56" font-size="12.5" text-anchor="middle">跨进程重启与并发投递严格零丢失唤醒</text>
+    </g>
+    <path d="M738 344V368" fill="none" stroke="#394DF2" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="734,361 738,368 742,361" fill="none" stroke="#394DF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="532" y="368" width="412" height="84" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="738.0" y="385.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">持久化休眠与 Saga 补偿不变量</text>
+      <text x="738.0" y="406.0" fill="#645F56" font-size="12.5" text-anchor="middle">wf_sleep 落盘唤醒时间 -&gt; wf_wake_due_sleepers</text>
+      <text x="738.0" y="427.0" fill="#645F56" font-size="12.5" text-anchor="middle">wf_mark_compensated 标记受保护不可被覆盖</text>
+      <text x="738.0" y="448.0" fill="#645F56" font-size="12.5" text-anchor="middle">已补偿 Saga 禁止误标记完成（终态不可变 409）</text>
+    </g>
+    <g>
+      <rect x="532" y="468" width="412" height="74" rx="8" fill="#141413" stroke="#141413" stroke-width="1.2"/>
+      <text x="738.0" y="490.0" fill="#FDFCF9" font-size="15" text-anchor="middle" font-weight="700">编译期自动发现</text>
+      <text x="738.0" y="511.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">namespace kboot_workflows: @WorkflowDef</text>
+      <text x="738.0" y="532.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">dispatch_workflow(db, ctx, workflow_id)</text>
+    </g>
+    <rect x="36" y="582" width="928" height="38" rx="8" fill="#394DF2" stroke="none"/>
+    <text x="500.0" y="606" fill="#FDFCF9" font-size="14" text-anchor="middle" font-weight="600">全部状态机均无外部 Broker 依赖 —— 单 SQLite WAL / PostgreSQL 即可支撑企业级队列与长流程</text>
+  </g>
+</svg>

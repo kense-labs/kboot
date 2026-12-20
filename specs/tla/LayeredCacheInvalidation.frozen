@@ -1,0 +1,20 @@
+# model-check-design freeze: spec=LayeredCacheInvalidation.tla config=LayeredCacheInvalidation.cfg at 2026-12-20T14:38Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 4d754f352f6b3ca355a940c053b86ed7b04b1388a093ec39207c85e73f1cb580 NoStaleReadAfterInvalidate
+inv eb027d286d18b0d6eb8dec69acc29431ac4499c6653e798c046be94d5edf5407 NoRevokedEntryServedFromL1
+inv bdc96c819cf35e5e4c8a46f3f65d895b4874e3be29b730168c64969639fae1dd EpochMonotonic
+inv cdd1c575c2ab23d9d716d4ce7b0e0697cc647476aef05a956a010a5f7bb02416 L1EpochNeverExceedsGlobal
+inv 40b60ab021bf8b7548964c97b7c282e6228c202afb130b9a849c43700e0c763a RevokedKeyAbsentFromL2
+const Keys {"k1", "k2"}
+const Vals {"v1", "v2"}
+const MaxEpoch 2
+const MaxTime 2
+action BumpEpoch
+action InvalidateKey
+action Put
+action ReadL1EvictStale
+action ReadL1Hit
+action ReadL2Fill
+action RemoteInvalidateBump
+action Tick
+deadlock on

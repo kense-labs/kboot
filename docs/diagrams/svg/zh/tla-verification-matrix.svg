@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="650" viewBox="0 0 1000 650" role="img" aria-labelledby="title description">
+  <title id="title">KBOOT · 9 套 TLA+ / TLC 形式化验证矩阵</title>
+  <desc id="description">源码精确行号锚定（anchors.sh）· 死锁检测 · 100% 动作覆盖率 · 突变体杀伤证明（Fail-Closed）</desc>
+  <rect width="1000" height="650" rx="14" fill="#F8F6F0"/>
+  <g font-family="Menlo, SFMono-Regular, Consolas, -apple-system, PingFang SC, sans-serif">
+    <rect x="36" y="24" width="928" height="42" rx="8" fill="#141413" stroke="none"/>
+    <text x="54" y="51" fill="#FDFCF9" font-size="19" text-anchor="start" font-weight="700">KBOOT · 9 套 TLA+ / TLC 形式化验证矩阵</text>
+    <text x="36" y="90" fill="#645F56" font-size="14.5" text-anchor="start">源码精确行号锚定（anchors.sh）· 死锁检测 · 100% 动作覆盖率 · 突变体杀伤证明（Fail-Closed）</text>
+    <g>
+      <rect x="36" y="118" width="296" height="106" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="184.0" y="156.0" fill="#141413" font-size="14.5" text-anchor="middle" font-weight="700">JobQueueLease.tla</text>
+      <text x="184.0" y="177.0" fill="#645F56" font-size="12.5" text-anchor="middle">[kboot-queue]</text>
+      <text x="184.0" y="198.0" fill="#645F56" font-size="12.5" text-anchor="middle">单调租约围栏与批次精确计数</text>
+    </g>
+    <g>
+      <rect x="352" y="118" width="296" height="106" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="500.0" y="156.0" fill="#141413" font-size="14.5" text-anchor="middle" font-weight="700">JobChainHandoff.tla</text>
+      <text x="500.0" y="177.0" fill="#645F56" font-size="12.5" text-anchor="middle">[kboot-queue]</text>
+      <text x="500.0" y="198.0" fill="#645F56" font-size="12.5" text-anchor="middle">幂等入队与父子任务链交接</text>
+    </g>
+    <g>
+      <rect x="668" y="118" width="296" height="106" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="816.0" y="156.0" fill="#141413" font-size="14.5" text-anchor="middle" font-weight="700">WorkflowSignal.tla</text>
+      <text x="816.0" y="177.0" fill="#645F56" font-size="12.5" text-anchor="middle">[kboot-workflow]</text>
+      <text x="816.0" y="198.0" fill="#645F56" font-size="12.5" text-anchor="middle">零丢失唤醒与 Saga 终态不可变</text>
+    </g>
+    <g>
+      <rect x="36" y="242" width="296" height="106" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="184.0" y="280.0" fill="#141413" font-size="14.5" text-anchor="middle" font-weight="700">OutboxRelay.tla</text>
+      <text x="184.0" y="301.0" fill="#645F56" font-size="12.5" text-anchor="middle">[kboot-orm]</text>
+      <text x="184.0" y="322.0" fill="#645F56" font-size="12.5" text-anchor="middle">事务外箱原子性与多中继围栏</text>
+    </g>
+    <g>
+      <rect x="352" y="242" width="296" height="106" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="500.0" y="280.0" fill="#141413" font-size="14.5" text-anchor="middle" font-weight="700">OptimisticLock.tla</text>
+      <text x="500.0" y="301.0" fill="#645F56" font-size="12.5" text-anchor="middle">[kboot-orm]</text>
+      <text x="500.0" y="322.0" fill="#645F56" font-size="12.5" text-anchor="middle">聚合根 CAS 乐观并发零丢失</text>
+    </g>
+    <g>
+      <rect x="668" y="242" width="296" height="106" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="816.0" y="280.0" fill="#141413" font-size="14.5" text-anchor="middle" font-weight="700">DistributedLock.tla</text>
+      <text x="816.0" y="301.0" fill="#645F56" font-size="12.5" text-anchor="middle">[kboot-orm]</text>
+      <text x="816.0" y="322.0" fill="#645F56" font-size="12.5" text-anchor="middle">分布式互斥与僵尸持有者拦截</text>
+    </g>
+    <g>
+      <rect x="36" y="366" width="296" height="106" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="184.0" y="404.0" fill="#141413" font-size="14.5" text-anchor="middle" font-weight="700">CircuitBreaker.tla</text>
+      <text x="184.0" y="425.0" fill="#645F56" font-size="12.5" text-anchor="middle">[kboot-mesh]</text>
+      <text x="184.0" y="446.0" fill="#645F56" font-size="12.5" text-anchor="middle">半开探针上限与冷却期快速失败</text>
+    </g>
+    <g>
+      <rect x="352" y="366" width="296" height="106" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="500.0" y="404.0" fill="#141413" font-size="14.5" text-anchor="middle" font-weight="700">IdempotencyInbox.tla</text>
+      <text x="500.0" y="425.0" fill="#645F56" font-size="12.5" text-anchor="middle">[kboot-mesh]</text>
+      <text x="500.0" y="446.0" fill="#645F56" font-size="12.5" text-anchor="middle">跨进程至多一次与载荷冲突 422</text>
+    </g>
+    <g>
+      <rect x="668" y="366" width="296" height="106" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="816.0" y="404.0" fill="#141413" font-size="14.5" text-anchor="middle" font-weight="700">WsHubLifecycle.tla</text>
+      <text x="816.0" y="425.0" fill="#645F56" font-size="12.5" text-anchor="middle">[kboot-realtime]</text>
+      <text x="816.0" y="446.0" fill="#645F56" font-size="12.5" text-anchor="middle">连接代际围栏与房间清理安全</text>
+    </g>
+    <g>
+      <rect x="36" y="496" width="928" height="76" rx="8" fill="#141413" stroke="#141413" stroke-width="1.2"/>
+      <text x="500.0" y="-251.0" fill="#FDFCF9" font-size="15" text-anchor="middle" font-weight="700">Fail-Closed 验证流水线：make verify 与 make verify-large</text>
+      <text x="500.0" y="-230.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">1</text>
+      <text x="500.0" y="-209.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">.</text>
+      <text x="500.0" y="-188.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="-167.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">a</text>
+      <text x="500.0" y="-146.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">n</text>
+      <text x="500.0" y="-125.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">c</text>
+      <text x="500.0" y="-104.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">h</text>
+      <text x="500.0" y="-83.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">o</text>
+      <text x="500.0" y="-62.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">r</text>
+      <text x="500.0" y="-41.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">s</text>
+      <text x="500.0" y="-20.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">.</text>
+      <text x="500.0" y="1.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">s</text>
+      <text x="500.0" y="22.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">h</text>
+      <text x="500.0" y="43.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="64.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">校</text>
+      <text x="500.0" y="85.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">验</text>
+      <text x="500.0" y="106.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">源</text>
+      <text x="500.0" y="127.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">码</text>
+      <text x="500.0" y="148.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">精</text>
+      <text x="500.0" y="169.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">确</text>
+      <text x="500.0" y="190.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">行</text>
+      <text x="500.0" y="211.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">锚</text>
+      <text x="500.0" y="232.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">点</text>
+      <text x="500.0" y="253.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="274.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="295.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">-</text>
+      <text x="500.0" y="316.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">&gt;</text>
+      <text x="500.0" y="337.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="358.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="379.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">2</text>
+      <text x="500.0" y="400.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">.</text>
+      <text x="500.0" y="421.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="442.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">T</text>
+      <text x="500.0" y="463.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">L</text>
+      <text x="500.0" y="484.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">C</text>
+      <text x="500.0" y="505.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="526.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">2</text>
+      <text x="500.0" y="547.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">.</text>
+      <text x="500.0" y="568.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">1</text>
+      <text x="500.0" y="589.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">9</text>
+      <text x="500.0" y="610.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="631.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">穷</text>
+      <text x="500.0" y="652.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">举</text>
+      <text x="500.0" y="673.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">状</text>
+      <text x="500.0" y="694.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">态</text>
+      <text x="500.0" y="715.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">空</text>
+      <text x="500.0" y="736.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">间</text>
+      <text x="500.0" y="757.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">与</text>
+      <text x="500.0" y="778.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">死</text>
+      <text x="500.0" y="799.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">锁</text>
+      <text x="500.0" y="820.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">检</text>
+      <text x="500.0" y="841.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">验</text>
+      <text x="500.0" y="862.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="883.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="904.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">-</text>
+      <text x="500.0" y="925.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">&gt;</text>
+      <text x="500.0" y="946.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="967.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="988.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">3</text>
+      <text x="500.0" y="1009.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">.</text>
+      <text x="500.0" y="1030.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle"> </text>
+      <text x="500.0" y="1051.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">注</text>
+      <text x="500.0" y="1072.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">入</text>
+      <text x="500.0" y="1093.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">突</text>
+      <text x="500.0" y="1114.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">变</text>
+      <text x="500.0" y="1135.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">体</text>
+      <text x="500.0" y="1156.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">证</text>
+      <text x="500.0" y="1177.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">明</text>
+      <text x="500.0" y="1198.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">每</text>
+      <text x="500.0" y="1219.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">条</text>
+      <text x="500.0" y="1240.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">不</text>
+      <text x="500.0" y="1261.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">变</text>
+      <text x="500.0" y="1282.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">量</text>
+      <text x="500.0" y="1303.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">均</text>
+      <text x="500.0" y="1324.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">可</text>
+      <text x="500.0" y="1345.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">检</text>
+      <text x="500.0" y="1366.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">出</text>
+      <text x="500.0" y="1387.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">缺</text>
+      <text x="500.0" y="1408.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">陷</text>
+    </g>
+    <rect x="36" y="592" width="928" height="38" rx="8" fill="#394DF2" stroke="none"/>
+    <text x="500.0" y="616" fill="#FDFCF9" font-size="14" text-anchor="middle" font-weight="600">9 套规约覆盖全部有状态分布式协议 · 修改任何并发敏感代码后运行 make verify 立即回归验证</text>
+  </g>
+</svg>

@@ -1,0 +1,17 @@
+# model-check-design freeze: spec=AsyncTaskCancelDispose.tla config=AsyncTaskCancelDispose.cfg at 2026-12-20T15:46Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv c6b52001ab0b0c1601e3966c94f97f1f717dda799609125a4bdb14a993799119 ZeroResourceLeakOnTerminal
+inv 44f24af8632939979490169d41a114eef8f0170a61737adf8cd780c92191e2e8 DisposeAtMostOnce
+inv e29711ae8ad53e0629a159291606774d0d64aa2618f57707240a7f4028bb0ce6 CancelRollsBackUncommittedTx
+inv 436b2d1f8a385a9ef078977885620fadb143fa9095cf4554cebd861551e28ece LifoDisposalOrder
+const Tasks {"t1", "t2"}
+action BeginInnerTx
+action DisposeInnerTx
+action DisposeOuterSock
+action IdempotentRedisp
+action NormalCommit
+action OpenSock
+action RequestCancel
+action StartUnwind
+action SuspendAwait
+deadlock on

@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="690" viewBox="0 0 1000 690" role="img" aria-labelledby="title description">
+  <title id="title">KBOOT · 编译期约定命名空间与零反射展开</title>
+  <desc id="description">一行 import kboot.prelude; 解锁无前缀装饰器，由 K 编译器 const for 静态展开为原生机器码</desc>
+  <rect width="1000" height="690" rx="14" fill="#F8F6F0"/>
+  <g font-family="Menlo, SFMono-Regular, Consolas, -apple-system, PingFang SC, sans-serif">
+    <rect x="36" y="24" width="928" height="42" rx="8" fill="#141413" stroke="none"/>
+    <text x="54" y="51" fill="#FDFCF9" font-size="19" text-anchor="start" font-weight="700">KBOOT · 编译期约定命名空间与零反射展开</text>
+    <text x="36" y="90" fill="#645F56" font-size="14.5" text-anchor="start">一行 import kboot.prelude; 解锁无前缀装饰器，由 K 编译器 const for 静态展开为原生机器码</text>
+    <g>
+      <rect x="36" y="114" width="928" height="66" rx="8" fill="#141413" stroke="#141413" stroke-width="1.2"/>
+      <text x="500.0" y="142.0" fill="#FDFCF9" font-size="15" text-anchor="middle" font-weight="700">import kboot.prelude;  ——  保留装饰器名义身份的无前缀类型别名</text>
+      <text x="500.0" y="163.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">@Get/@Post · @Table/@Column · @Aggregate/@EventListener · @Required/@Sensitive · @Job/@Scheduled · @WorkflowDef · @Service · @Traced</text>
+    </g>
+    <path d="M122 180V214" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="118,207 122,214 126,207" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M311 180V214" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="307,207 311,214 315,207" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M500 180V214" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="496,207 500,214 504,207" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M689 180V214" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="685,207 689,214 693,207" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M878 180V214" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="874,207 878,214 882,207" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="214" width="173" height="128" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="122.5" y="233.0" fill="#141413" font-size="14" text-anchor="middle" font-weight="700">kboot_models</text>
+      <text x="122.5" y="254.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Table · @Column</text>
+      <text x="122.5" y="275.0" fill="#645F56" font-size="12.5" text-anchor="middle">@PrimaryKey · @Indexed</text>
+      <text x="122.5" y="296.0" fill="#645F56" font-size="12.5" text-anchor="middle">↓</text>
+      <text x="122.5" y="317.0" fill="#645F56" font-size="12.5" text-anchor="middle">bootstrap_app(db)</text>
+      <text x="122.5" y="338.0" fill="#645F56" font-size="12.5" text-anchor="middle">自动建表与索引</text>
+    </g>
+    <path d="M122 342V382" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="118,375 122,382 126,375" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="225" y="214" width="173" height="128" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="311.5" y="233.0" fill="#141413" font-size="14" text-anchor="middle" font-weight="700">kboot_routes</text>
+      <text x="311.5" y="254.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Get/@Post/@Delete</text>
+      <text x="311.5" y="275.0" fill="#645F56" font-size="12.5" text-anchor="middle">@RequireRole · @Throttle</text>
+      <text x="311.5" y="296.0" fill="#645F56" font-size="12.5" text-anchor="middle">↓</text>
+      <text x="311.5" y="317.0" fill="#645F56" font-size="12.5" text-anchor="middle">三遍特异性排序</text>
+      <text x="311.5" y="338.0" fill="#645F56" font-size="12.5" text-anchor="middle">自动生成 OpenAPI</text>
+    </g>
+    <path d="M311 342V382" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="307,375 311,382 315,375" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="414" y="214" width="173" height="128" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="500.5" y="233.0" fill="#141413" font-size="14" text-anchor="middle" font-weight="700">kboot_listeners</text>
+      <text x="500.5" y="254.0" fill="#645F56" font-size="12.5" text-anchor="middle">@EventListener(&quot;...&quot;)</text>
+      <text x="500.5" y="275.0" fill="#645F56" font-size="12.5" text-anchor="middle">@EventListener(&quot;*&quot;)</text>
+      <text x="500.5" y="296.0" fill="#645F56" font-size="12.5" text-anchor="middle">↓</text>
+      <text x="500.5" y="317.0" fill="#645F56" font-size="12.5" text-anchor="middle">UoW 提交后</text>
+      <text x="500.5" y="338.0" fill="#645F56" font-size="12.5" text-anchor="middle">精确 + 通配扇出</text>
+    </g>
+    <path d="M500 342V382" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="496,375 500,382 504,375" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="603" y="214" width="173" height="128" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="689.5" y="233.0" fill="#141413" font-size="14" text-anchor="middle" font-weight="700">kboot_jobs</text>
+      <text x="689.5" y="254.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Job(queue, retries)</text>
+      <text x="689.5" y="275.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Scheduled(cron, name)</text>
+      <text x="689.5" y="296.0" fill="#645F56" font-size="12.5" text-anchor="middle">↓</text>
+      <text x="689.5" y="317.0" fill="#645F56" font-size="12.5" text-anchor="middle">自动发现 Worker</text>
+      <text x="689.5" y="338.0" fill="#645F56" font-size="12.5" text-anchor="middle">与分钟去重 Cron</text>
+    </g>
+    <path d="M689 342V382" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="685,375 689,382 693,375" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="792" y="214" width="173" height="128" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="878.5" y="233.0" fill="#141413" font-size="14" text-anchor="middle" font-weight="700">kboot_workflows</text>
+      <text x="878.5" y="254.0" fill="#645F56" font-size="12.5" text-anchor="middle">@WorkflowDef(name, v)</text>
+      <text x="878.5" y="275.0" fill="#645F56" font-size="12.5" text-anchor="middle">+ @Traced AOP wrap</text>
+      <text x="878.5" y="296.0" fill="#645F56" font-size="12.5" text-anchor="middle">↓</text>
+      <text x="878.5" y="317.0" fill="#645F56" font-size="12.5" text-anchor="middle">持久化工作流分发</text>
+      <text x="878.5" y="338.0" fill="#645F56" font-size="12.5" text-anchor="middle">零开销 AOP 切面</text>
+    </g>
+    <path d="M878 342V382" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="874,375 878,382 882,375" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="382" width="928" height="120" rx="8" fill="#FDFCF9" stroke="#141413" stroke-width="1.2"/>
+      <text x="500.0" y="417.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">K 编译器静态展开：const for &lt;Name, Fn, Meta&gt; in decorated&lt;D, namespace ...&gt;</text>
+      <text x="500.0" y="438.0" fill="#645F56" font-size="12.5" text-anchor="middle">• 零运行时反射表、零注解扫描开销、零反射元数据内存税</text>
+      <text x="500.0" y="459.0" fill="#645F56" font-size="12.5" text-anchor="middle">• 编译期校验所有路由/事件/任务签名，基于 fields&lt;T&gt; 与 128B LUT 生成零宏编解码与校验器</text>
+      <text x="500.0" y="480.0" fill="#645F56" font-size="12.5" text-anchor="middle">• 经 Clang -O3 --lto --cpu=native 生成 ~240–484 KB 单一原生可执行文件</text>
+    </g>
+    <path d="M260 502V536" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="256,529 260,536 264,529" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M500 502V536" fill="none" stroke="#394DF2" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="496,529 500,536 504,529" fill="none" stroke="#394DF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M740 502V536" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="736,529 740,536 744,529" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="536" width="290" height="76" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="181.0" y="559.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">开箱即用内建端点</text>
+      <text x="181.0" y="580.0" fill="#645F56" font-size="12.5" text-anchor="middle">/health · /ready · /metrics</text>
+      <text x="181.0" y="601.0" fill="#645F56" font-size="12.5" text-anchor="middle">/openapi.json · /_routes</text>
+    </g>
+    <g>
+      <rect x="355" y="536" width="290" height="76" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="500.0" y="559.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">单函数声明式启动</text>
+      <text x="500.0" y="580.0" fill="#645F56" font-size="12.5" text-anchor="middle">kboot::bootstrap_app(db)</text>
+      <text x="500.0" y="601.0" fill="#645F56" font-size="12.5" text-anchor="middle">kboot::serve_app(app, db, ctx, ...)</text>
+    </g>
+    <g>
+      <rect x="674" y="536" width="290" height="76" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="819.0" y="559.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">确定性系统体量</text>
+      <text x="819.0" y="580.0" fill="#645F56" font-size="12.5" text-anchor="middle">macOS ~240 KB · Linux ~285 KB</text>
+      <text x="819.0" y="601.0" fill="#645F56" font-size="12.5" text-anchor="middle">Windows ~484 KB · 零 GC 停顿</text>
+    </g>
+    <rect x="36" y="632" width="928" height="38" rx="8" fill="#394DF2" stroke="none"/>
+    <text x="500.0" y="656" fill="#FDFCF9" font-size="14" text-anchor="middle" font-weight="600">所有约定命名空间在编译期完全静态求值 —— 错误的路由签名或字段类型在构建阶段即刻暴露</text>
+  </g>
+</svg>

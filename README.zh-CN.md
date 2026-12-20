@@ -22,10 +22,10 @@ KBoot 从底层的四个语言与系统原语出发，一次性打破这一对�
    `packages/` 下所有子包均为纯 K 源码（`make pure-k-check` 强制校验 `0` 个 `.c`/`.h`/`.cpp` 文件）。密码学（16 字滑动窗口 SHA-256、预计算中态 HMAC/PBKDF2、支持零停机密钥轮换的 HS256 JWT）、128 字节位掩码 LUT 校验器、HTTP/1.1 Keep-Alive Reactor、RFC 6455 WebSocket、PostgreSQL v3 线协议以及直连 `extern "sqlite3"` 动态库绑定均**无需任何 C 编译器或第三方 C 头文件 SDK**，在 **macOS ARM64、Linux ARM64/x86_64、Windows x86_64** 上一次编写即可编译出 **< 500 KB** 的原生二进制。
 2. **编译期类型化装饰器——零运行时反射开销**
    依托 K 原生的 `decorator` 声明、AOP `wrap { next() }` 拦截器以及针对 `decorated<D, ...>` 和 `fields<T>` 的 `const for` 编译期展开，路由（`@Get`/`@Post`）、数据表模型（`@Table`/`@Column`）、输入校验（`@Required`/`@Email`/`@Uuid`/`@Sensitive`）、访问控制（`@RequireAuth`/`@RequireRole`/`@Throttle`）、异步任务（`@Job`/`@Scheduled`）、持久化工作流（`@WorkflowDef`）及 OpenAPI 3.1.0 文档全部在编译期完成展开。仅需一行 `import kboot.prelude;`，即可使用无命名空间前缀的简洁装饰器语法，同时保持零运行时反射损耗。
-3. **内核原生领域驱动设计（DDD）与原子一致性**
-   战略与战术 DDD 原语（`@BoundedContext`、`@Aggregate`、`@Entity`、`@ValueObject`、防溢出 `Money`、`Specification`、`@Policy`）位于整个依赖图最底层。`UnitOfWork` + `EventCollector` + `flush_uow_outbox` 确保聚合状态变更与领域事件在同一 ACID 事务内原子提交，并内置 CAS 乐观锁、嵌套 Savepoint 事务以及带校验和防漂移检查的数据库迁移引擎。
-4. **形式化验证 + 真实多进程竞态压测的分布式运行时**
-   全部 8 套核心并发与分布式协议均通过 **TLA+ / TLC 2.19 穷举模型检验（28 条安全不变量，Fail-Closed，100% 动作覆盖率）**，并在基于 `kpm` 拉起的**真实 5 进程微服务集群**上通过 6 项高并发竞态风暴压测。框架内置基于 `kpm` 的 `kboot dev` 开发服务器，开箱支持按需增量热重载、多服务编排以及内置 Round-Robin 开发代理。
+3. **`async` 优先并发与 `using` / `dispose()` 确定性资源安全**
+   原生可取消 `async fn` 覆盖 HTTP/1.1（`@AsyncGet`..`@AsyncRoute`、`serve_async_loop`、`AsyncServerHandle` 优雅停机排空、`client_call_async`）、纯 K RFC 8446 TLS 1.3 + mTLS、流式 SSE / LLM、PostgreSQL v3 SCRAM-SHA-256（`PgAsyncConn`）、Redis RESP2（`AsyncRedisClient` / `AsyncLayeredCache`）、`@AsyncJob` 异步队列、`@AsyncWorkflowDef` 信号等待以及取消安全熔断器 `CircuitBreakerHandle`（无缝组合 `tasks::join2` / `tasks::timeout`）。配套全栈 `using var` RAII 守卫（`Db`、`DbPool`、`PoolLease`、`TxGuard`、`StmtGuard`、`MigrationLockGuard`、`TcpSocket`、`TlsCertStore`、`JobLeaseGuard`、`WorkflowRunGuard`、`WsTunnelGuard`），无论正常返回、早退还是 `await` 中途取消，均严格按 LIFO 顺序释放资源。
+4. **23 套 TLA+ 形式化验证 + 真实基础设施与多进程竞态实测**
+   全部 **23** 套核心并发、异步取消与分布式协议均通过 **TLA+ / TLC 2.19 穷举模型检验**（标准 + 大规模状态空间、源码精确行号锚点、`.frozen` 不变量摘要、死锁检测、100% 动作覆盖与缺陷突变体击杀），并在实时 **PostgreSQL 16（FORCE RLS + 异步 SCRAM-SHA-256）**、**Redis 8**、**KMQ**、**KFS（SigV4）** 与 **5 进程 `kpm` 集群**上通过全部端到端与 6 场高并发竞态风暴压测。框架内置 `kboot dev` 开发服务器，开箱支持按需热重载、多服务编排与 Round-Robin 开发代理。
 
 ---
 
@@ -80,18 +80,32 @@ fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
         amount_cents: input.amount_cents,
         status: "created",
     };
-    let err = kboot_orm::insert_model(ctx.db, order);
-    if kboot_ddd::is_err(err) { kboot_http::resp_error(resp, err); return; }
-
-    var jid: u8[>..] = [];
-    let _, _ = kboot_queue::enqueue_unique(ctx.db, "default", "send_receipt", "{}", order.id[..], 0, 3, "", jid);
+    {
+        using var tx = kboot_orm::tx_guard_begin(ctx.db);
+        let err = tx.db.insert(order);
+        if kboot_ddd::is_err(err) { kboot_http::resp_error(resp, err); return; } // `using` 自动回滚！
+        var jid: u8[>..] = [];
+        let _, qerr = kboot_queue::enqueue_unique(tx.db, "default", "send_receipt", "{}", order.id[..], 0, 3, "", jid);
+        if kboot_ddd::is_err(qerr) { kboot_http::resp_error(resp, qerr); return; }
+        let cerr = kboot_orm::tx_guard_commit(tx);
+        if kboot_ddd::is_err(cerr) { kboot_http::resp_error(resp, cerr); return; }
+    }
     kboot_http::resp_json_struct(resp, 201, order);
 }
 
-@Job("default", 3)
-fn kboot_jobs::send_receipt(db: const Db&, ctx: AppCtx&, job: ClaimedJob, payload: const u8[:]) -> DomainError {
-    let _ = db; let _ = ctx; let _ = job; let _ = payload;
-    return kboot_ddd::ok_err();
+@AsyncGet("/v1/orders/:id/status")
+async fn kboot_routes::order_status_async(ctx: StatusCtx&, req: AsyncRequest&, resp: AsyncResponse&) {
+    using var pg = await kboot_orm::pg_connect_scram_only_async("127.0.0.1", 5432, "app", "secret", "billing", 5000);
+    var rows: u8[>..] = [];
+    let _ = await kboot_orm::pg_exec_simple_async(pg, "SELECT 1 AS ok", rows, 5000);
+    kboot_http::async_resp_json(resp, 200, rows[..]);
+}
+
+@AsyncJob("default", 3)
+async fn kboot_jobs::send_receipt(db: Db, ctx: AppCtx&, job_id: const u8[:], payload: const u8[:]) -> bool {
+    let _ = db; let _ = ctx; let _ = job_id; let _ = payload;
+    await yield_now();
+    return true;
 }
 ```
 
@@ -128,20 +142,22 @@ KBoot 保持严格无环的分层依赖结构（`kboot-ddd` 与 `kboot-config` �
 git clone --recursive https://github.com/kense-labs/kboot.git
 cd kboot
 
-# 2. 执行纯 K 门禁（校验 0 个 C/C++ 文件）、锁定/审计依赖、运行全部 17 套 K 测试并构建 CLI
-make all
+# 2. 执行纯 K 门禁（校验 0 个 C/C++ 文件）、锁定/审计依赖、运行全部 13 子包 + 4 示例 + 全平台 E2E 并构建 CLI
+make all test-examples
 
-# 3. 运行 16 项纯 K 原生 AOT 性能基准测试（-O3 --lto --cpu=native）
-make bench
+# 3. 运行实时 PostgreSQL 16（FORCE RLS + 异步 SCRAM-SHA-256）与实时 Redis 8 + KMQ + KFS 联动 E2E
+make test-pg-rls
+make test-live-infra
 
-# 4. 运行 TLA+/TLC 形式化验证（8 套规约，28 条不变量，Fail-Closed）
+# 4. 运行全部 23 套 TLA+/TLC 形式化验证（标准 + 大规模状态空间，Fail-Closed）
 make verify
+make verify-large
 
-# 5. 运行真实 5 进程 ./kpm 微服务并发竞态端到端压测（3 × ledger + 2 × gateway）
-make test-kpm-race
+# 5. 运行真实 5 进程 ./kpm 并发竞态压测与内置 kboot dev 热重载 E2E
+make test-kpm-race && make test-dev-server
 
-# 6. 运行内置 kboot dev 开发服务器端到端测试（单服务热重载 + 多服务 kboot.dev.kcl 集群）
-make test-dev-server
+# 6. 构建并校验 164 页中英文文档站点（0 断链，1,832 个导出符号零漂移）
+make site
 ```
 
 ### 内置 `kpm` 开发服务器与 DDD 代码生成器
@@ -180,30 +196,32 @@ make test-dev-server
 | 命名空间 | 装饰器 | 编译期 / 启动期行为 |
 |---|---|---|
 | `kboot_models` | `@Table`、`@Column`、`@PrimaryKey`、`@Indexed`、`@Aggregate` | `kboot::bootstrap_app(db)` 自动建表与建索引；支持 `insert_model`、`find_by_id_json`、`paginate_model_json`、`delete_by_id` |
-| `kboot_routes` | `@Get`、`@Post`、`@Put`、`@Patch`、`@Delete`、`@Route`、`@RequireAuth`、`@RequireRole`、`@Throttle`、`@CacheControl`、`@Deprecated`、`@OpenApi` | 按特异性自动排序的编译期路由分发，自动绑定校验 `bind_and_validate` 与结构体序列化 `resp_json_struct`，内置 `/openapi.json`（OpenAPI 3.1.0）与 `/_routes` |
+| `kboot_routes` | `@Get`..`@Route`、**`@AsyncGet`..`@AsyncRoute`**、`@RequireAuth`、`@RequireRole`、`@Throttle`、`@CacheControl`、`@Deprecated`、`@OpenApi` | 按特异性自动排序的同步与原生异步路由分发（`dispatch_async_routes` / `serve_async_loop`），自动校验 `bind_and_validate`，内置 `/openapi.json`（OpenAPI 3.1.0）、`/docs`、`/sdk.ts` 与 `/_routes` |
 | `kboot_listeners` | `@EventListener("order.created")` / `@EventListener("*")` | `UnitOfWork` 提交后的编译期领域事件扇出（`uow_dispatch_listeners`） |
-| `kboot_jobs` | `@Job`、`@Scheduled` | 自动发现队列 Worker（`run_worker_once`）与按分钟去重的定时任务（`tick_scheduled_jobs`） |
-| `kboot_workflows` | `@WorkflowDef` | 自动发现并调度持久化工作流（`dispatch_workflow`） |
+| `kboot_jobs` | `@Job`、**`@AsyncJob`**、`@Scheduled` | 自动发现同步与取消安全异步队列 Worker（`run_async_worker_once` + `JobLeaseGuard`）及按分钟去重的定时任务（`tick_scheduled_jobs`） |
+| `kboot_workflows` | `@WorkflowDef`、**`@AsyncWorkflowDef`** | 自动发现并调度持久化工作流（`dispatch_workflow` / `dispatch_async_workflow` + `wf_wait_signal_async`） |
 | **AOP 拦截器** | `@Traced("label")`、`@TracedAsync("label")` | 零开销 `wrap { next() }` / `wrap { await next() }` 链路观测切面 |
 
 ---
 
 ## 形式化验证与多进程并发竞态实测
 
-### 1. TLA+ / TLC 2.19 形式化验证（`specs/tla/` — 8 套规约，28 条不变量）
+### 1. TLA+ / TLC 2.19 形式化验证（`specs/tla/` — 23 套规约，标准 + 大规模状态空间）
 
-每份 TLA+ 规约均与核心源码精确行号锚定（`anchors.sh`），经 TLC 2.19 穷举探索（开启死锁检测、100% 动作覆盖率、Fail-Closed `VERDICT: PASS`），并逐条注入缺陷突变体证明所有不变量均具备检出能力：
+每份 TLA+ 规约均与核心源码精确行号锚定（`anchors.sh`）并锁定 `.frozen` 摘要，经 TLC 2.19 穷举探索（开启死锁检测、100% 动作覆盖率、Fail-Closed `VERDICT: PASS`），并逐条注入缺陷突变体证明所有不变量均具备检出能力（完整 23 套规约矩阵见 [`docs/zh/verification.md`](docs/zh/verification.md)）：
 
 | 规约文件 | 验证协议 | 核心安全不变量 |
 |---|---|---|
-| [`JobQueueLease.tla`](specs/tla/JobQueueLease.tla) | 队列租约认领与崩溃恢复 | 单调 `lease_epoch` 围栏、过期 Worker ACK/Fail 严格拒绝、批次计数精确一致 |
-| [`WorkflowSignal.tla`](specs/tla/WorkflowSignal.tla) | 工作流信号与 Saga 补偿 | `BEGIN IMMEDIATE` 原子等待/投递（零丢失唤醒）、单次消费、Saga 补偿完整保留、终态不可变 |
-| [`OutboxRelay.tla`](specs/tla/OutboxRelay.tla) | 事务外箱中继 | UoW 提交/回滚原子性、多中继器租约围栏、零幻影发布与零重复发布 |
-| [`OptimisticLock.tla`](specs/tla/OptimisticLock.tla) | 聚合 CAS 乐观并发 | `WHERE id = ? AND version = loaded_version` 严格保证零更新丢失 |
-| [`JobChainHandoff.tla`](specs/tla/JobChainHandoff.tla) | 幂等入队与任务链交接 | `enqueue_unique` 严格去重、父任务成功后才将子任务由 `waiting_chain` 转为 `pending` |
-| [`DistributedLock.tla`](specs/tla/DistributedLock.tla) | 租约围栏分布式互斥锁 | 严格互斥、跨释放/重获取单调递增围栏纪元、僵尸持有者续约与释放彻底拦截 |
-| [`CircuitBreaker.tla`](specs/tla/CircuitBreaker.tla) | 微服务熔断器 | `HalfOpen` 并发探针数严格有界、`Open` 冷却期内零放行、半开失败立刻重开、`Closed` 计数归零 |
-| [`IdempotencyInbox.tla`](specs/tla/IdempotencyInbox.tla) | 跨进程幂等键与收件箱 | 跨 OS 进程至多执行一次副作用、载荷哈希冲突返回 `422`、确定性缓存重放、零幻影完成 |
+| [`JobQueueLease.tla`](specs/tla/JobQueueLease.tla) & [`JobChainHandoff.tla`](specs/tla/JobChainHandoff.tla) | 队列租约认领、幂等入队与父子任务链 | 单调 `lease_epoch` 围栏、过期 ACK 拒绝、父成功后严格交接子任务 |
+| [`WorkflowSignal.tla`](specs/tla/WorkflowSignal.tla) & [`WorkflowBudgetCancel.tla`](specs/tla/WorkflowBudgetCancel.tla) | 工作流信号、Saga 与 AI/Agent 预算围栏 | 零丢失唤醒、Saga 补偿保留、取消或策略撤权后零新增扣费 |
+| [`OutboxRelay.tla`](specs/tla/OutboxRelay.tla) & [`OptimisticLock.tla`](specs/tla/OptimisticLock.tla) | 事务外箱中继与聚合 CAS 乐观锁 | UoW 提交/回滚原子性、多中继租约围栏、零更新丢失 |
+| [`DistributedLock.tla`](specs/tla/DistributedLock.tla) & [`TenantPoolIsolation.tla`](specs/tla/TenantPoolIsolation.tla) | 分布式互斥锁与多租户 PG16 RLS `DbPool` | 严格互斥、零跨租户会话泄漏、脏连接必驱逐、过期 `lease_gen` 释放拒收 |
+| [`NestedTxSavepoint.tla`](specs/tla/NestedTxSavepoint.tla)、[`MigrationLedger.tla`](specs/tla/MigrationLedger.tla) & [`UpgradeRollback.tla`](specs/tla/UpgradeRollback.tla) | Savepoint 事务传播、SHA-256 迁移与跨版本升级回退 | `rollbackOnly` 阻断提交、零 Schema 漂移、单写者迁移锁、滚动升级安全回退 |
+| [`QuotaReservation.tla`](specs/tla/QuotaReservation.tla)、[`ServiceCredentialRotation.tla`](specs/tla/ServiceCredentialRotation.tla) & [`TlsCertRotation.tla`](specs/tla/TlsCertRotation.tla) | 两阶段额度账本、KVault `OPS-01` 密钥轮换与 TLS 1.3 mTLS | `used + reserved <= Limit`、旧钥到期拒收、双缓冲证书快照永不撕裂 |
+| [`CircuitBreaker.tla`](specs/tla/CircuitBreaker.tla)、[`IdempotencyInbox.tla`](specs/tla/IdempotencyInbox.tla) & [`StreamConsumerOffset.tla`](specs/tla/StreamConsumerOffset.tla) | 微服务熔断器、跨进程幂等与 KMQ 流式消费位点 | `HalfOpen` 探针有界、跨进程至多一次副作用、载荷冲突 `422` / 消费停机熔断 |
+| [`WsHubLifecycle.tla`](specs/tla/WsHubLifecycle.tla) & [`LayeredCacheInvalidation.tla`](specs/tla/LayeredCacheInvalidation.tla) | WebSocket 房间 Hub 与 L1+L2 纪元失效缓存 | `conn_gen` 代际围栏、失效与撤权后零陈旧读 |
+| [`AsyncTaskCancelDispose.tla`](specs/tla/AsyncTaskCancelDispose.tla) & [`AsyncFanoutTimeout.tla`](specs/tla/AsyncFanoutTimeout.tla) | 异步 `await` 取消、LIFO `using` 栈展开与 `tasks::timeout` 扇出 | 终态零资源泄漏、幂等 `dispose()` 至多一次、超时取消 `HalfOpen` 探针零泄漏 |
+| [`AsyncJobLeaseCancel.tla`](specs/tla/AsyncJobLeaseCancel.tla) & [`AsyncServerShutdownDrain.tla`](specs/tla/AsyncServerShutdownDrain.tla) | `@AsyncJob` `JobLeaseGuard` 取消与 `AsyncServerHandle` 优雅停机排空 | 取消任务绝不滞留 `running`、排空后零新连接接入、`activeConns == 0` 后方关闭监听 |
 
 ### 2. 真实 5 进程 `./kpm` 微服务并发竞态压测（`tests/kpm_cluster/`）
 
@@ -245,7 +263,7 @@ make test-dev-server
 
 | 目标平台 | 架构 | 构建命令 | 验证门禁 | Strip 后体积 |
 |---|---|---|---|---:|
-| **macOS** | ARM64 (Apple Silicon) | `k build -O3 --lto --cpu=native` | 17/17 K 测试 + 8/8 TLA+ + 6/6 `kpm` 竞态 + `dev` E2E | **~240 KB** |
+| **macOS** | ARM64 (Apple Silicon) | `k build -O3 --lto --cpu=native` | 13 子包 + 4 示例 + PG16/Redis/KMQ/KFS E2E + 23/23 TLA+ + `kpm` 竞态 | **~240 KB** |
 | **Linux** | ARM64 (Ubuntu / UTM) | `k build -O3 --lto --cpu=native` | 17/17 K 测试 + 16/16 纯 K 基准 | **~285 KB** |
 | **Windows 11** | x86_64 | `k build -O3` | 16/16 纯 K 基准（动态链接 `sqlite3.dll`） | **~484 KB** |
 
@@ -253,10 +271,13 @@ make test-dev-server
 
 ## 更多文档
 
+- **在线文档站点**：[https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/)（164 页中英文文档，`.github/workflows/pages.yml` 自动部署）
+- [`docs/zh/index.md`](docs/zh/index.md) — 文档总览、9 章完整教材、全部 13 个子组件手册、架构图解、23 套 TLA+ 证明与 4 个实战小项目
 - [`README.md`](README.md) — Full English Documentation
+- [`docs/zh/roadmap.md`](docs/zh/roadmap.md) — KBoot × Kense OS 架构演进与落地路线图
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — DDD 分层架构、编译期保证与并发运行时模型
 - [`AGENTS.md`](AGENTS.md) — 面向贡献者与 AI 编程代理的工程不变量与验证清单
-- [`examples/orders_api/main.k`](examples/orders_api/main.k) — 端到端声明式装饰器参考服务
+- [`examples/orders_api/main.k`](examples/orders_api/main.k) · [`examples/taskboard_realtime/main.k`](examples/taskboard_realtime/main.k) · [`examples/payout_saga/main.k`](examples/payout_saga/main.k) · [`examples/saas_console/main.k`](examples/saas_console/main.k) — 可运行纯 K 示例小项目
 
 ## 许可证
 

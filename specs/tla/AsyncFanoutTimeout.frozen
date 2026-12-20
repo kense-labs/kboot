@@ -1,0 +1,22 @@
+# model-check-design freeze: spec=AsyncFanoutTimeout.tla config=AsyncFanoutTimeout.cfg at 2026-12-20T15:47Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 6ab0916cabb1a8377522b1b48721aa4014a22620ad07a073cb5c97a922b0caca HalfOpenProbeBounded
+inv 4141b29f785c1951a114054678e58e75625225acd781483971435ab40fc09b65 HalfOpenProbeNeverLeaked
+inv db2d9b1a5ffb3cf075aa1fad3e097e7f8f1a703d36b7be6734bd3d5d04d013cd OpenSocketsZeroWhenIdle
+inv 3662f8830bda3420c25cc35f7421bb925bdf893d29b56e4bb96019fd814748ee CancelledChildrenSettled
+const Children {"c1", "c2", "c3", "c4"}
+const FailThreshold 1
+const SuccessThreshold 2
+const MaxProbes 2
+const MaxEpoch 2
+action AdmitClosed
+action AdmitHalfOpenFromOpen
+action AdmitHalfOpenProbe
+action CompleteFailure
+action CompleteSuccess
+action Done
+action DrainCancelledChild
+action FireTimeout
+action RejectFast503
+action StartAwaitIo
+deadlock on

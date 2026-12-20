@@ -181,13 +181,12 @@ fn handle_health(app: const AppSettings&, resp: kboot_http::Response&) {
 }
 
 fn handle_ready(db: const kboot_orm::Db&, resp: kboot_http::Response&) {
-    let stmt, err = kboot_orm::db_prepare(db, "SELECT 1");
-    if !err.is_ok() {
+    using var st = kboot_orm::db_stmt_using(db, "SELECT 1");
+    if st.stmt == 0 {
         let _ = resp.json(503, "{\"status\":\"unavailable\",\"database\":\"unavailable\"}");
         return;
     }
-    let ok = kboot_orm::sqlite_step(stmt) == kboot_orm::SQLITE_ROW;
-    kboot_orm::sqlite_finalize(stmt);
+    let ok = kboot_orm::sqlite_step(st.stmt) == kboot_orm::SQLITE_ROW;
     if !ok {
         let _ = resp.json(503, "{\"status\":\"unavailable\",\"database\":\"unavailable\"}");
         return;
@@ -421,10 +420,9 @@ fn serve_reactor_loop<OnStep>(app: const AppSettings&, reactor: u64, tick_interv
 // Run a single share-nothing OS thread worker attached to a shared listener fd & atomic accept pool.
 fn serve_worker_loop<OnStep>(app: const AppSettings&, listen_fd: i64, pool: u64, worker_id: i32,
                              tick_interval_ms: i32) -> i32 {
-    let reactor = kboot_http::reactor_attach_pool_raw(listen_fd, pool, worker_id);
-    if reactor == 0 { return 1; }
-    defer kboot_http::reactor_close(reactor);
-    serve_reactor_loop(app, reactor, tick_interval_ms) { is_tick, req, resp, now =>
+    using var r = kboot_http::reactor_guard_wrap(kboot_http::reactor_attach_pool_raw(listen_fd, pool, worker_id));
+    if r.rh == 0 { return 1; }
+    serve_reactor_loop(app, r.rh, tick_interval_ms) { is_tick, req, resp, now =>
         OnStep(is_tick, req, resp, now);
     };
     return 0;
@@ -437,17 +435,16 @@ fn serve_forever<OnStep>(app: const AppSettings&, tick_interval_ms: i32) -> i32 
     install_cancel_handlers();
     let scfg = server_config(app);
     let logger = kboot_config::Logger { component: app.name, min_level: kboot_config::LOG_INFO, json_format: false };
-    let reactor = kboot_http::reactor_open_raw(app.host[..], app.port, if app.reuse_port { 1 } else { 0 });
-    if reactor == 0 { return 1; }
-    defer kboot_http::reactor_close(reactor);
+    using var r = kboot_http::reactor_open_using(app.host[..], app.port, if app.reuse_port { 1 } else { 0 });
+    if r.rh == 0 { return 1; }
 
-    let actual_port = kboot_http::reactor_local_port(reactor);
+    let actual_port = kboot_http::reactor_local_port(r.rh);
     var msg: u8[>..] = [];
     format(msg, "listening on http://", app.host[..], ":", actual_port,
            " (framework=kboot, reactor=pure-k, workers=", app.workers, ", keepalive=", scfg.keepalive_enabled, ")");
     logger.info(msg[..], "");
 
-    serve_reactor_loop(app, reactor, tick_interval_ms) { is_tick, req, resp, now =>
+    serve_reactor_loop(app, r.rh, tick_interval_ms) { is_tick, req, resp, now =>
         OnStep(is_tick, req, resp, now);
     };
     return 0;
@@ -533,4 +530,69 @@ fn serve_app<Ctx, CheckAuth>(app: const AppSettings&, db: const kboot_orm::Db&, 
             };
         }
     };
+}
+
+// ---------------------------------------------------------------------------
+// Async-First Declarative Application Runtime (`@AsyncGet`..`@AsyncRoute` + `using`)
+// Built-in /health & /ready probes + compile-time async routes + graceful shutdown drain!
+// ---------------------------------------------------------------------------
+
+fn handle_async_builtin_endpoints(app_name: const u8[:], app_version: const u8[:], db: kboot_orm::Db,
+                                  req: kboot_http::AsyncRequest&, resp: kboot_http::AsyncResponse&) -> bool {
+    if kboot_http::async_match_route("GET", "/health", req) {
+        var out: u8[>..] = [];
+        out.append("{\"status\":\"ok\",\"app\":");
+        json::format_string(out, app_name);
+        out.append(",\"version\":");
+        json::format_string(out, app_version);
+        out.append(",\"runtime\":\"async\"}");
+        kboot_http::async_resp_json(resp, 200, out[..]);
+        kboot_http::async_resp_security_headers(resp);
+        return true;
+    }
+    if kboot_http::async_match_route("GET", "/ready", req) {
+        using var st = kboot_orm::db_stmt_using(db, "SELECT 1");
+        let ok = st.stmt != 0 && kboot_orm::sqlite_step(st.stmt) == kboot_orm::SQLITE_ROW;
+        kboot_http::async_resp_json(resp, if ok { 200 } else { 503 },
+            if ok { "{\"status\":\"ok\",\"database\":\"ok\"}" } else { "{\"status\":\"unavailable\"}" });
+        kboot_http::async_resp_security_headers(resp);
+        return true;
+    }
+    return false;
+}
+
+async fn handle_async_app_request<Ctx>(app_name: const u8[:], app_version: const u8[:],
+                                       db: kboot_orm::Db, ctx: Ctx&,
+                                       req: kboot_http::AsyncRequest&, resp: kboot_http::AsyncResponse&) {
+    if handle_async_builtin_endpoints(app_name, app_version, db, req, resp) { return; }
+    let matched = await kboot_http::dispatch_async_routes(ctx, req, resp);
+    kboot_http::async_resp_security_headers(resp);
+    if !matched {
+        kboot_http::async_resp_json(resp, 404, "{\"error\":\"not_found\"}");
+    }
+}
+
+// Accept and serve requests on `AsyncServerHandle` until `async_server_begin_drain(srv)` or `max_requests` reached.
+// Every accepted peer uses `using var peer = await async_server_accept_lease_async(...)` so shutdown & cancel drain cleanly!
+async fn serve_async_loop<Ctx>(srv: kboot_http::AsyncServerHandle, app_name: const u8[:], app_version: const u8[:],
+                               db: kboot_orm::Db, ctx: Ctx&, max_requests: i64 = 0, accept_poll_ms: i32 = 100) -> i64 {
+    var served: i64 = 0;
+    loop {
+        if kboot_http::async_server_is_draining(srv) || is_cancelled() {
+            kboot_http::async_server_begin_drain(srv);
+            break;
+        }
+        if max_requests > 0 && served >= max_requests { break; }
+        using var peer = await kboot_http::async_server_accept_lease_async(srv, accept_poll_ms);
+        if !kboot_http::async_peer_valid(peer) { continue; }
+        var req = kboot_http::AsyncRequest { .. };
+        if (await kboot_http::read_request_async(peer.fd, 5000, req)) == 1 {
+            var resp = kboot_http::AsyncResponse { .. };
+            await handle_async_app_request(app_name, app_version, db, ctx, req, resp);
+            let _ = await kboot_http::write_response_async(peer.fd, resp, 5000);
+            served += 1;
+        }
+    }
+    let _ = await kboot_http::async_server_wait_drained(srv, 3000);
+    return served;
 }

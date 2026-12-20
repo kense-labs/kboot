@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="612" viewBox="0 0 1000 612" role="img" aria-labelledby="title description">
+  <title id="title">KBOOT · 纯 K HTTP/1.1 Keep-Alive Reactor 请求管线</title>
+  <desc id="description">单遍直偏移解析 · 512 并发持久连接 · 流水线局部缓冲防走私 · 64 槽 LRU 预编译缓存</desc>
+  <rect width="1000" height="612" rx="14" fill="#F8F6F0"/>
+  <g font-family="Menlo, SFMono-Regular, Consolas, -apple-system, PingFang SC, sans-serif">
+    <rect x="36" y="24" width="928" height="42" rx="8" fill="#141413" stroke="none"/>
+    <text x="54" y="51" fill="#FDFCF9" font-size="19" text-anchor="start" font-weight="700">KBOOT · 纯 K HTTP/1.1 Keep-Alive Reactor 请求管线</text>
+    <text x="36" y="90" fill="#645F56" font-size="14.5" text-anchor="start">单遍直偏移解析 · 512 并发持久连接 · 流水线局部缓冲防走私 · 64 槽 LRU 预编译缓存</text>
+    <g>
+      <rect x="36" y="122" width="212" height="92" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="142.0" y="153.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">1. TCP Reactor</text>
+      <text x="142.0" y="174.0" fill="#645F56" font-size="12.5" text-anchor="middle">std::net · 512 连接</text>
+      <text x="142.0" y="195.0" fill="#645F56" font-size="12.5" text-anchor="middle">空闲回收 · 流水线</text>
+    </g>
+    <path d="M248 168H272" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="265,164 272,168 265,172" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="272" y="122" width="212" height="92" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="378.0" y="153.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">2. HTTP/1.1 解析</text>
+      <text x="378.0" y="174.0" fill="#645F56" font-size="12.5" text-anchor="middle">7.43M ops/s 单遍解析</text>
+      <text x="378.0" y="195.0" fill="#645F56" font-size="12.5" text-anchor="middle">分块传输 · Multipart</text>
+    </g>
+    <path d="M484 168H508" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="501,164 508,168 501,172" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="508" y="122" width="212" height="92" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="614.0" y="153.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">3. 路由与守卫</text>
+      <text x="614.0" y="174.0" fill="#645F56" font-size="12.5" text-anchor="middle">Prefix8 80.13M ops/s</text>
+      <text x="614.0" y="195.0" fill="#645F56" font-size="12.5" text-anchor="middle">中间件 · JWT · 限流</text>
+    </g>
+    <path d="M720 168H744" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="737,164 744,168 737,172" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="744" y="122" width="212" height="92" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="850.0" y="153.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">4. 绑定与校验</text>
+      <text x="850.0" y="174.0" fill="#645F56" font-size="12.5" text-anchor="middle">128B LUT 32.11M ops/s</text>
+      <text x="850.0" y="195.0" fill="#645F56" font-size="12.5" text-anchor="middle">fields&lt;T&gt; · 422 错误包</text>
+    </g>
+    <path d="M850 214V260" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="846,253 850,260 854,253" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="518" y="260" width="446" height="118" rx="8" fill="#FDFCF9" stroke="#141413" stroke-width="1.2"/>
+      <text x="741.0" y="294.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">5. 领域处理器 + UnitOfWork + kboot-orm</text>
+      <text x="741.0" y="315.0" fill="#645F56" font-size="12.5" text-anchor="middle">• db.transaction() { insert_model + flush_uow_outbox }</text>
+      <text x="741.0" y="336.0" fill="#645F56" font-size="12.5" text-anchor="middle">• 256 连接池 · 每连接 64 槽 LRU 预编译缓存 (4.08M qps)</text>
+      <text x="741.0" y="357.0" fill="#645F56" font-size="12.5" text-anchor="middle">• 自动 SQLITE_BUSY 退避重试 · 嵌套 Savepoint · PG v3 协议</text>
+    </g>
+    <path d="M518 319H482" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="489,315 482,319 489,323" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="260" width="446" height="118" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="259.0" y="294.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">6. 响应序列化、缓存、安全头与可观测性</text>
+      <text x="259.0" y="315.0" fill="#645F56" font-size="12.5" text-anchor="middle">• resp_json_struct&lt;T&gt;（自动脱敏 @Sensitive、跳过 @JsonIgnore）</text>
+      <text x="259.0" y="336.0" fill="#645F56" font-size="12.5" text-anchor="middle">• RFC 9110 弱 ETag 304 · 405 + Allow · OWASP 安全头</text>
+      <text x="259.0" y="357.0" fill="#645F56" font-size="12.5" text-anchor="middle">• O(1) Prometheus 指标（202M ops/s）与 8 桶延迟直方图</text>
+    </g>
+    <path d="M259 378V418" fill="none" stroke="#394DF2" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="7 5"/>
+    <polyline points="255,411 259,418 263,411" fill="none" stroke="#394DF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M741 378V418" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="7 5"/>
+    <polyline points="737,411 741,418 745,411" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="418" width="446" height="108" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="259.0" y="447.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">实时通道与全栈 SPA 升级</text>
+      <text x="259.0" y="468.0" fill="#645F56" font-size="12.5" text-anchor="middle">• 连接无缝移交 RFC 6455 WebSocket -&gt; WsHub 房间广播</text>
+      <text x="259.0" y="489.0" fill="#645F56" font-size="12.5" text-anchor="middle">• WakeHub 定长环形缓冲 SSE 扇出（78.74M ops/s）</text>
+      <text x="259.0" y="510.0" fill="#645F56" font-size="12.5" text-anchor="middle">• Inertia.js v2 HTML 外壳 / X-Inertia 局部 JSON / 409 重载</text>
+    </g>
+    <g>
+      <rect x="518" y="418" width="446" height="108" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="741.0" y="447.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">周期运维时钟（serve_app 内置）</text>
+      <text x="741.0" y="468.0" fill="#645F56" font-size="12.5" text-anchor="middle">• 回收过期任务租约（Queue）与过期外箱租约（Outbox）</text>
+      <text x="741.0" y="489.0" fill="#645F56" font-size="12.5" text-anchor="middle">• 唤醒到期持久化休眠工作流 + 清理过期 TTL 缓存</text>
+      <text x="741.0" y="510.0" fill="#645F56" font-size="12.5" text-anchor="middle">• 分钟去重 Cron 调度 + 自动认领执行 @Job 任务</text>
+    </g>
+    <rect x="36" y="554" width="928" height="38" rx="8" fill="#394DF2" stroke="none"/>
+    <text x="500.0" y="578" fill="#FDFCF9" font-size="14" text-anchor="middle" font-weight="600">单二进制内建完整 Web + API + 实时 + 后台运维闭环 · 零外部网关或反射容器依赖</text>
+  </g>
+</svg>

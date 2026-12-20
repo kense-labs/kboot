@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="690" viewBox="0 0 1000 690" role="img" aria-labelledby="title description">
+  <title id="title">KBOOT · COMPILE-TIME CONVENTION NAMESPACES</title>
+  <desc id="description">One `import kboot.prelude;` expands routes, models, events, jobs &amp; workflows at compile time</desc>
+  <rect width="1000" height="690" rx="14" fill="#F8F6F0"/>
+  <g font-family="Menlo, SFMono-Regular, Consolas, -apple-system, PingFang SC, sans-serif">
+    <rect x="36" y="24" width="928" height="42" rx="8" fill="#141413" stroke="none"/>
+    <text x="54" y="51" fill="#FDFCF9" font-size="19" text-anchor="start" font-weight="700">KBOOT · COMPILE-TIME CONVENTION NAMESPACES</text>
+    <text x="36" y="90" fill="#645F56" font-size="14.5" text-anchor="start">One `import kboot.prelude;` expands routes, models, events, jobs &amp; workflows at compile time</text>
+    <g>
+      <rect x="36" y="114" width="928" height="66" rx="8" fill="#141413" stroke="#141413" stroke-width="1.2"/>
+      <text x="500.0" y="142.0" fill="#FDFCF9" font-size="15" text-anchor="middle" font-weight="700">import kboot.prelude;  —  Unqualified Type Aliases Preserving Nominal Decorator Identity</text>
+      <text x="500.0" y="163.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">@Get/@Post · @Table/@Column · @Aggregate/@EventListener · @Required/@Sensitive · @Job/@Scheduled · @WorkflowDef · @Service · @Traced</text>
+    </g>
+    <path d="M122 180V214" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="118,207 122,214 126,207" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M311 180V214" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="307,207 311,214 315,207" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M500 180V214" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="496,207 500,214 504,207" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M689 180V214" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="685,207 689,214 693,207" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M878 180V214" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="874,207 878,214 882,207" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="214" width="173" height="128" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="122.5" y="233.0" fill="#141413" font-size="14" text-anchor="middle" font-weight="700">kboot_models</text>
+      <text x="122.5" y="254.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Table · @Column</text>
+      <text x="122.5" y="275.0" fill="#645F56" font-size="12.5" text-anchor="middle">@PrimaryKey · @Indexed</text>
+      <text x="122.5" y="296.0" fill="#645F56" font-size="12.5" text-anchor="middle">↓</text>
+      <text x="122.5" y="317.0" fill="#645F56" font-size="12.5" text-anchor="middle">bootstrap_app(db)</text>
+      <text x="122.5" y="338.0" fill="#645F56" font-size="12.5" text-anchor="middle">auto-DDL &amp; indexes</text>
+    </g>
+    <path d="M122 342V382" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="118,375 122,382 126,375" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="225" y="214" width="173" height="128" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="311.5" y="233.0" fill="#141413" font-size="14" text-anchor="middle" font-weight="700">kboot_routes</text>
+      <text x="311.5" y="254.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Get/@Post/@Delete</text>
+      <text x="311.5" y="275.0" fill="#645F56" font-size="12.5" text-anchor="middle">@RequireRole · @Throttle</text>
+      <text x="311.5" y="296.0" fill="#645F56" font-size="12.5" text-anchor="middle">↓</text>
+      <text x="311.5" y="317.0" fill="#645F56" font-size="12.5" text-anchor="middle">3-pass specificity</text>
+      <text x="311.5" y="338.0" fill="#645F56" font-size="12.5" text-anchor="middle">&amp; OpenAPI 3.1.0</text>
+    </g>
+    <path d="M311 342V382" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="307,375 311,382 315,375" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="414" y="214" width="173" height="128" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="500.5" y="233.0" fill="#141413" font-size="14" text-anchor="middle" font-weight="700">kboot_listeners</text>
+      <text x="500.5" y="254.0" fill="#645F56" font-size="12.5" text-anchor="middle">@EventListener(&quot;...&quot;)</text>
+      <text x="500.5" y="275.0" fill="#645F56" font-size="12.5" text-anchor="middle">@EventListener(&quot;*&quot;)</text>
+      <text x="500.5" y="296.0" fill="#645F56" font-size="12.5" text-anchor="middle">↓</text>
+      <text x="500.5" y="317.0" fill="#645F56" font-size="12.5" text-anchor="middle">uow_dispatch_listeners</text>
+      <text x="500.5" y="338.0" fill="#645F56" font-size="12.5" text-anchor="middle">post-commit fan-out</text>
+    </g>
+    <path d="M500 342V382" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="496,375 500,382 504,375" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="603" y="214" width="173" height="128" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="689.5" y="233.0" fill="#141413" font-size="14" text-anchor="middle" font-weight="700">kboot_jobs</text>
+      <text x="689.5" y="254.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Job(queue, retries)</text>
+      <text x="689.5" y="275.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Scheduled(cron, name)</text>
+      <text x="689.5" y="296.0" fill="#645F56" font-size="12.5" text-anchor="middle">↓</text>
+      <text x="689.5" y="317.0" fill="#645F56" font-size="12.5" text-anchor="middle">run_worker_once &amp;</text>
+      <text x="689.5" y="338.0" fill="#645F56" font-size="12.5" text-anchor="middle">tick_scheduled_jobs</text>
+    </g>
+    <path d="M689 342V382" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="685,375 689,382 693,375" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="792" y="214" width="173" height="128" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="878.5" y="233.0" fill="#141413" font-size="14" text-anchor="middle" font-weight="700">kboot_workflows</text>
+      <text x="878.5" y="254.0" fill="#645F56" font-size="12.5" text-anchor="middle">@WorkflowDef(name, v)</text>
+      <text x="878.5" y="275.0" fill="#645F56" font-size="12.5" text-anchor="middle">+ @Traced AOP wrap</text>
+      <text x="878.5" y="296.0" fill="#645F56" font-size="12.5" text-anchor="middle">↓</text>
+      <text x="878.5" y="317.0" fill="#645F56" font-size="12.5" text-anchor="middle">dispatch_workflow</text>
+      <text x="878.5" y="338.0" fill="#645F56" font-size="12.5" text-anchor="middle">zero-overhead wrap</text>
+    </g>
+    <path d="M878 342V382" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="874,375 878,382 882,375" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="382" width="928" height="120" rx="8" fill="#FDFCF9" stroke="#141413" stroke-width="1.2"/>
+      <text x="500.0" y="417.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">K Compiler Static Expansion: const for &lt;Name, Fn, Meta&gt; in decorated&lt;D, namespace ...&gt;</text>
+      <text x="500.0" y="438.0" fill="#645F56" font-size="12.5" text-anchor="middle">• Zero runtime reflection tables, zero dynamic class scanning, zero reflection memory tax</text>
+      <text x="500.0" y="459.0" fill="#645F56" font-size="12.5" text-anchor="middle">• Type-checked handler signatures, fields&lt;T&gt; JSON/Form codecs &amp; 128B ASCII LUT validators</text>
+      <text x="500.0" y="480.0" fill="#645F56" font-size="12.5" text-anchor="middle">• Compiles through Clang -O3 --lto --cpu=native into ~240–484 KB standalone binaries</text>
+    </g>
+    <path d="M260 502V536" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="256,529 260,536 264,529" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M500 502V536" fill="none" stroke="#394DF2" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="496,529 500,536 504,529" fill="none" stroke="#394DF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M740 502V536" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="736,529 740,536 744,529" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="536" width="290" height="76" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="181.0" y="559.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">Built-In Diagnostics</text>
+      <text x="181.0" y="580.0" fill="#645F56" font-size="12.5" text-anchor="middle">/health · /ready · /metrics</text>
+      <text x="181.0" y="601.0" fill="#645F56" font-size="12.5" text-anchor="middle">/openapi.json · /_routes</text>
+    </g>
+    <g>
+      <rect x="355" y="536" width="290" height="76" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="500.0" y="559.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">Single-Call Runtime</text>
+      <text x="500.0" y="580.0" fill="#645F56" font-size="12.5" text-anchor="middle">kboot::bootstrap_app(db)</text>
+      <text x="500.0" y="601.0" fill="#645F56" font-size="12.5" text-anchor="middle">kboot::serve_app(app, db, ctx, ...)</text>
+    </g>
+    <g>
+      <rect x="674" y="536" width="290" height="76" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="819.0" y="559.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">Deterministic Footprint</text>
+      <text x="819.0" y="580.0" fill="#645F56" font-size="12.5" text-anchor="middle">macOS ~240 KB · Linux ~285 KB</text>
+      <text x="819.0" y="601.0" fill="#645F56" font-size="12.5" text-anchor="middle">Windows ~484 KB · 0 GC pauses</text>
+    </g>
+    <rect x="36" y="632" width="928" height="38" rx="8" fill="#394DF2" stroke="none"/>
+    <text x="500.0" y="656" fill="#FDFCF9" font-size="14" text-anchor="middle" font-weight="600">All 5 convention namespaces resolve statically at compile time — zero runtime reflection</text>
+  </g>
+</svg>

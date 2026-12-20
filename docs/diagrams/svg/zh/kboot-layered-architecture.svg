@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="744" viewBox="0 0 1000 744" role="img" aria-labelledby="title description">
+  <title id="title">KBOOT · 13 包无环分层架构与四层 DDD 内核</title>
+  <desc id="description">100% 纯 K 源码 · kboot-ddd 与 kboot-config 零内部依赖托底，严格单向向上装配</desc>
+  <rect width="1000" height="744" rx="14" fill="#F8F6F0"/>
+  <g font-family="Menlo, SFMono-Regular, Consolas, -apple-system, PingFang SC, sans-serif">
+    <rect x="36" y="24" width="928" height="42" rx="8" fill="#141413" stroke="none"/>
+    <text x="54" y="51" fill="#FDFCF9" font-size="19" text-anchor="start" font-weight="700">KBOOT · 13 包无环分层架构与四层 DDD 内核</text>
+    <text x="36" y="90" fill="#645F56" font-size="14.5" text-anchor="start">100% 纯 K 源码 · kboot-ddd 与 kboot-config 零内部依赖托底，严格单向向上装配</text>
+    <g>
+      <rect x="36" y="114" width="608" height="76" rx="8" fill="#141413" stroke="#141413" stroke-width="1.2"/>
+      <text x="340.0" y="147.0" fill="#FDFCF9" font-size="15" text-anchor="middle" font-weight="700">kboot 总装配包与 kboot.prelude</text>
+      <text x="340.0" y="168.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">bootstrap_app · serve_app · maintenance_tick · 无前缀装饰器导入</text>
+    </g>
+    <g>
+      <rect x="664" y="114" width="300" height="76" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="814.0" y="147.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">kboot-cli</text>
+      <text x="814.0" y="168.0" fill="#645F56" font-size="12.5" text-anchor="middle">kboot dev 热重载 · 代理 · DDD 生成器 · doctor</text>
+    </g>
+    <path d="M340 190V218" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="336,211 340,218 344,211" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M814 190V218" fill="none" stroke="#394DF2" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="7 5"/>
+    <polyline points="810,211 814,218 818,211" fill="none" stroke="#394DF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="218" width="300" height="88" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="186.0" y="247.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">kboot-mesh</text>
+      <text x="186.0" y="268.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Service · 租约服务发现</text>
+      <text x="186.0" y="289.0" fill="#645F56" font-size="12.5" text-anchor="middle">熔断器 · 跨进程幂等 · 签名中继</text>
+    </g>
+    <g>
+      <rect x="350" y="218" width="300" height="88" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="500.0" y="247.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">kboot-inertia</text>
+      <text x="500.0" y="268.0" fill="#645F56" font-size="12.5" text-anchor="middle">Inertia.js v2 服务端协议</text>
+      <text x="500.0" y="289.0" fill="#645F56" font-size="12.5" text-anchor="middle">X-Inertia · 409 版本刷新 · 局部重载</text>
+    </g>
+    <g>
+      <rect x="664" y="218" width="300" height="88" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="814.0" y="247.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">kboot-realtime</text>
+      <text x="814.0" y="268.0" fill="#645F56" font-size="12.5" text-anchor="middle">RFC 6455 WebSocket · WsHub 房间</text>
+      <text x="814.0" y="289.0" fill="#645F56" font-size="12.5" text-anchor="middle">在线状态 · Redis RESP2 · WakeHub SSE</text>
+    </g>
+    <path d="M186 306V336" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="182,329 186,336 190,329" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M500 306V336" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="496,329 500,336 504,329" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M814 306V336" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="810,329 814,336 818,329" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="336" width="300" height="96" rx="8" fill="#FDFCF9" stroke="#141413" stroke-width="1.2"/>
+      <text x="186.0" y="359.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">kboot-http</text>
+      <text x="186.0" y="380.0" fill="#645F56" font-size="12.5" text-anchor="middle">HTTP/1.1 Keep-Alive Reactor</text>
+      <text x="186.0" y="401.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Get/@Post/@RequireRole/@Throttle</text>
+      <text x="186.0" y="422.0" fill="#645F56" font-size="12.5" text-anchor="middle">OpenAPI 3.1 · ETag 304 · OWASP 安全头</text>
+    </g>
+    <g>
+      <rect x="350" y="336" width="300" height="96" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="500.0" y="359.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">kboot-queue</text>
+      <text x="500.0" y="380.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Job · @Scheduled 五字段 Cron</text>
+      <text x="500.0" y="401.0" fill="#645F56" font-size="12.5" text-anchor="middle">lease_epoch 围栏 · 任务链 · 批次</text>
+      <text x="500.0" y="422.0" fill="#645F56" font-size="12.5" text-anchor="middle">死信重放 · TLA+ 形式化验证</text>
+    </g>
+    <g>
+      <rect x="664" y="336" width="300" height="96" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="814.0" y="359.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">kboot-workflow</text>
+      <text x="814.0" y="380.0" fill="#645F56" font-size="12.5" text-anchor="middle">@WorkflowDef · 记忆化 wf_step</text>
+      <text x="814.0" y="401.0" fill="#645F56" font-size="12.5" text-anchor="middle">BEGIN IMMEDIATE 原子信号唤醒</text>
+      <text x="814.0" y="422.0" fill="#645F56" font-size="12.5" text-anchor="middle">持久化休眠 · Saga 补偿保护</text>
+    </g>
+    <path d="M186 432V462" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="182,455 186,462 190,455" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M500 432V462" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="496,455 500,462 504,455" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M814 432V462" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="810,455 814,462 818,455" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="462" width="300" height="96" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="186.0" y="485.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">kboot-auth</text>
+      <text x="186.0" y="506.0" fill="#645F56" font-size="12.5" text-anchor="middle">纯 K SHA-256 · HMAC · PBKDF2</text>
+      <text x="186.0" y="527.0" fill="#645F56" font-size="12.5" text-anchor="middle">HS256 JWT 密钥轮换 · API Key 哈希</text>
+      <text x="186.0" y="548.0" fill="#645F56" font-size="12.5" text-anchor="middle">OAuth 2.1 PKCE · 签名 URL · RBAC</text>
+    </g>
+    <g>
+      <rect x="350" y="462" width="300" height="96" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="500.0" y="485.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">kboot-validation</text>
+      <text x="500.0" y="506.0" fill="#645F56" font-size="12.5" text-anchor="middle">128B 位掩码 LUT · 零宏 fields&lt;T&gt;</text>
+      <text x="500.0" y="527.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Required/@Email/@PublicUrl/@Sensitive</text>
+      <text x="500.0" y="548.0" fill="#645F56" font-size="12.5" text-anchor="middle">JSON/表单编解码 · Patch&lt;T&gt; · 422 错误包</text>
+    </g>
+    <g>
+      <rect x="664" y="462" width="300" height="96" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="814.0" y="485.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">kboot-orm</text>
+      <text x="814.0" y="506.0" fill="#645F56" font-size="12.5" text-anchor="middle">直连 extern &quot;sqlite3&quot; + 纯 K PG v3</text>
+      <text x="814.0" y="527.0" fill="#645F56" font-size="12.5" text-anchor="middle">256 连接池 · 64 槽 LRU · Savepoint</text>
+      <text x="814.0" y="548.0" fill="#645F56" font-size="12.5" text-anchor="middle">事务外箱 · TTL 缓存 · 租约分布式锁</text>
+    </g>
+    <path d="M260 558V586" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="256,579 260,586 264,579" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M740 558V586" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="736,579 740,586 744,579" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="586" width="454" height="82" rx="8" fill="#FDFCF9" stroke="#141413" stroke-width="1.2"/>
+      <text x="263.0" y="612.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">kboot-ddd（零内部依赖内核）</text>
+      <text x="263.0" y="633.0" fill="#645F56" font-size="12.5" text-anchor="middle">@BoundedContext · @Aggregate · @Entity · @ValueObject</text>
+      <text x="263.0" y="654.0" fill="#645F56" font-size="12.5" text-anchor="middle">防溢出 Money · AggregateMeta 乐观锁 · UnitOfWork · Policy</text>
+    </g>
+    <g>
+      <rect x="510" y="586" width="454" height="82" rx="8" fill="#FDFCF9" stroke="#141413" stroke-width="1.2"/>
+      <text x="737.0" y="612.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">kboot-config（零内部依赖内核）</text>
+      <text x="737.0" y="633.0" fill="#645F56" font-size="12.5" text-anchor="middle">.env + 环境变量分层 · Fail-Fast 启动校验 · 脱敏 JSON 日志</text>
+      <text x="737.0" y="654.0" fill="#645F56" font-size="12.5" text-anchor="middle">O(1) Prometheus 指标 · 8 桶直方图 · @Traced AOP</text>
+    </g>
+    <rect x="36" y="686" width="928" height="38" rx="8" fill="#394DF2" stroke="none"/>
+    <text x="500.0" y="710" fill="#FDFCF9" font-size="14" text-anchor="middle" font-weight="600">12 个独立公开子仓库 + 1 个总装配包 · make pure-k-check 强制 0 个 C/C++ 文件 · 无环依赖</text>
+  </g>
+</svg>

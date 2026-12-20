@@ -1,0 +1,16 @@
+# model-check-design freeze: spec=TlsCertRotation.tla config=TlsCertRotation.cfg at 2026-12-20T14:37Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv cb9bf65eac4254a7bfe290add9aa4664e2e3baed3e1e3e9dd1b7f8320e270cf9 ActiveSlotAlwaysValid
+inv 6a12d9d582346c866fb2828d5f1b574e1f809cc390d8c968c683db168170defe SnapshotNeverTorn
+inv 756edb072c3821536dc75ac9b732ce4ccdf6f9eeccf0271d30216bf2ec2e37d3 GenMonotonic
+inv d9fd52f3cb45db340e007a226e6d9c58b53ca7126a1975d977b667cef9be072a InactiveWriteNeverCorruptsActive
+const Readers {"r1", "r2"}
+const Certs {"c1", "c2"}
+const MaxGen 3
+size Slots 2
+action CommitRotate
+action ReaderFinish
+action ReaderSnapshot
+action RejectInvalidRotate
+action StageValidRotate
+deadlock on

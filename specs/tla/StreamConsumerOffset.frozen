@@ -1,0 +1,15 @@
+# model-check-design freeze: spec=StreamConsumerOffset.tla config=StreamConsumerOffset.cfg at 2026-12-20T14:07Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 97d4bb2a4ed7b74cf87a6eaf38fde6b01321fdc9a19119bcbc79ccff33d7d8ab EffectAtMostOnce
+inv e387955f21a181d68a020935fc38946997fc3daf27418bbe6c49b80c961b6020 SeenMatchesEffect
+inv fa0a8eb141586a6bc6086660685192a72806d874a30883fa3ec17f57385cc16b OffsetNeverExceedsApplied
+inv a06be89f7733796b69153ae5d4f6f2be2cc030c218479ed98bc7e7188acf0af2 NoEffectAfterConflictHalt
+const Consumers {"c1", "c2"}
+const Offsets {1, 2}
+action ConsumeConflictDiffHash
+action ConsumeDuplicateSameHash
+action ConsumeFreshCommit
+action ConsumeHandlerRollback
+action ConsumeWhileHaltedRejected
+action Done
+deadlock on

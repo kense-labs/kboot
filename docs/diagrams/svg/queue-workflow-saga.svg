@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" role="img" aria-labelledby="title description">
+  <title id="title">KBOOT · LEASE-FENCED QUEUE &amp; DURABLE WORKFLOW / SAGA ENGINE</title>
+  <desc id="description">Verified by JobQueueLease.tla, JobChainHandoff.tla &amp; WorkflowSignal.tla (100% action coverage)</desc>
+  <rect width="1000" height="640" rx="14" fill="#F8F6F0"/>
+  <g font-family="Menlo, SFMono-Regular, Consolas, -apple-system, PingFang SC, sans-serif">
+    <rect x="36" y="24" width="928" height="42" rx="8" fill="#141413" stroke="none"/>
+    <text x="54" y="51" fill="#FDFCF9" font-size="19" text-anchor="start" font-weight="700">KBOOT · LEASE-FENCED QUEUE &amp; DURABLE WORKFLOW / SAGA ENGINE</text>
+    <text x="36" y="90" fill="#645F56" font-size="14.5" text-anchor="start">Verified by JobQueueLease.tla, JobChainHandoff.tla &amp; WorkflowSignal.tla (100% action coverage)</text>
+    <rect x="36" y="116" width="452" height="444" rx="10" fill="#FDFCF9" stroke="#141413" stroke-width="1.2"/>
+    <text x="56" y="146" fill="#141413" font-size="16" font-weight="700">kboot-queue (Lease-Fenced Job Queue)</text>
+    <g>
+      <rect x="56" y="162" width="412" height="74" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="262.0" y="184.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">Enqueue &amp; Dedup</text>
+      <text x="262.0" y="205.0" fill="#645F56" font-size="12.5" text-anchor="middle">enqueue_unique(idempotency_key) · batch_create</text>
+      <text x="262.0" y="226.0" fill="#645F56" font-size="12.5" text-anchor="middle">enqueue_chain_next -&gt; child stays &#x27;waiting_chain&#x27;</text>
+    </g>
+    <path d="M262 236V260" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="258,253 262,260 266,253" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="56" y="260" width="412" height="84" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="262.0" y="277.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">Monotonic lease_epoch Claim</text>
+      <text x="262.0" y="298.0" fill="#645F56" font-size="12.5" text-anchor="middle">claim_next_with_lease increments lease_epoch</text>
+      <text x="262.0" y="319.0" fill="#645F56" font-size="12.5" text-anchor="middle">Crash -&gt; reclaim_expired_leases returns to pending</text>
+      <text x="262.0" y="340.0" fill="#645F56" font-size="12.5" text-anchor="middle">Stale worker ACK/Fail rejected with HTTP 409</text>
+    </g>
+    <path d="M262 344V368" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="258,361 262,368 266,361" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="56" y="368" width="412" height="84" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="262.0" y="385.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">Atomic Handoff, Backoff &amp; DLQ</text>
+      <text x="262.0" y="406.0" fill="#645F56" font-size="12.5" text-anchor="middle">Parent complete -&gt; child waiting_chain -&gt; pending</text>
+      <text x="262.0" y="427.0" fill="#645F56" font-size="12.5" text-anchor="middle">Exponential backoff -&gt; dead_letter -&gt; replay</text>
+      <text x="262.0" y="448.0" fill="#645F56" font-size="12.5" text-anchor="middle">@Scheduled 5-field Cron (minute-deduplicated)</text>
+    </g>
+    <g>
+      <rect x="56" y="468" width="412" height="74" rx="8" fill="#141413" stroke="#141413" stroke-width="1.2"/>
+      <text x="262.0" y="490.0" fill="#FDFCF9" font-size="15" text-anchor="middle" font-weight="700">Compile-Time Discovery</text>
+      <text x="262.0" y="511.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">namespace kboot_jobs: @Job &amp; @Scheduled</text>
+      <text x="262.0" y="532.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">run_worker_once + tick_scheduled_jobs</text>
+    </g>
+    <rect x="512" y="116" width="452" height="444" rx="10" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+    <text x="532" y="146" fill="#141413" font-size="16" font-weight="700">kboot-workflow (Durable Workflow &amp; Saga)</text>
+    <g>
+      <rect x="532" y="162" width="412" height="74" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="738.0" y="184.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">Exclusive Lease + Memoized Steps</text>
+      <text x="738.0" y="205.0" fill="#645F56" font-size="12.5" text-anchor="middle">wf_acquire_lease guards replay against races</text>
+      <text x="738.0" y="226.0" fill="#645F56" font-size="12.5" text-anchor="middle">wf_step(key) caches JSON result on first success</text>
+    </g>
+    <path d="M738 236V260" fill="none" stroke="#394DF2" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="734,253 738,260 742,253" fill="none" stroke="#394DF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="532" y="260" width="412" height="84" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="738.0" y="277.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">Atomic Signal Wait / Deliver</text>
+      <text x="738.0" y="298.0" fill="#645F56" font-size="12.5" text-anchor="middle">Pre-delivered signal consumed immediately</text>
+      <text x="738.0" y="319.0" fill="#645F56" font-size="12.5" text-anchor="middle">Missing signal parks atomically in waiting_signal</text>
+      <text x="738.0" y="340.0" fill="#645F56" font-size="12.5" text-anchor="middle">Zero lost wakeups across restarts or races</text>
+    </g>
+    <path d="M738 344V368" fill="none" stroke="#394DF2" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="734,361 738,368 742,361" fill="none" stroke="#394DF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="532" y="368" width="412" height="84" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="738.0" y="385.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">Durable Sleep &amp; Saga Safety</text>
+      <text x="738.0" y="406.0" fill="#645F56" font-size="12.5" text-anchor="middle">wf_sleep persists wake_at_ms -&gt; wf_wake_due_sleepers</text>
+      <text x="738.0" y="427.0" fill="#645F56" font-size="12.5" text-anchor="middle">wf_mark_compensated preserved across step saves</text>
+      <text x="738.0" y="448.0" fill="#645F56" font-size="12.5" text-anchor="middle">Compensated workflow cannot complete (409)</text>
+    </g>
+    <g>
+      <rect x="532" y="468" width="412" height="74" rx="8" fill="#141413" stroke="#141413" stroke-width="1.2"/>
+      <text x="738.0" y="490.0" fill="#FDFCF9" font-size="15" text-anchor="middle" font-weight="700">Compile-Time Discovery</text>
+      <text x="738.0" y="511.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">namespace kboot_workflows: @WorkflowDef</text>
+      <text x="738.0" y="532.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">dispatch_workflow(db, ctx, workflow_id)</text>
+    </g>
+    <rect x="36" y="582" width="928" height="38" rx="8" fill="#394DF2" stroke="none"/>
+    <text x="500.0" y="606" fill="#FDFCF9" font-size="14" text-anchor="middle" font-weight="600">Zero external broker required — SQLite WAL or PostgreSQL powers durable queues &amp; multi-day Sagas</text>
+  </g>
+</svg>

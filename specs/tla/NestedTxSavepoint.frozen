@@ -1,0 +1,18 @@
+# model-check-design freeze: spec=NestedTxSavepoint.tla config=NestedTxSavepoint.cfg at 2026-12-20T15:02Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv f296c619fba317aa6973a53c6870ebe8007e6ed149bb1bac040d45df92118f38 OuterRollbackDiscardsAll
+inv 5ddab1996c2e65f6e229f548015e8c256070487b39912e0e2ac2ab7fe506680e RollbackOnlyBlocksCommit
+inv 9f879a004fecbba349ccf223f6accd7476a52601172de720a43648db3ae14219 DepthConsistentWithState
+inv 81e4b4935500512921483642cec9f766ae65587f2f5c48f5089d17a5c9a4e7fa InnerWritesNeverCommittedDirectly
+const Writes {"w1", "w2"}
+action BeginOuter
+action BeginSavepoint
+action CommitOuter
+action CommitSavepoint
+action Done
+action InnerWrite
+action MarkRollbackOnly
+action OuterWrite
+action RollbackOuter
+action RollbackSavepoint
+deadlock on

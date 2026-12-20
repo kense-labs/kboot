@@ -102,10 +102,14 @@ fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
         amount_cents: input.amount_cents,
         status: "created",
     };
-    let tx_err = ctx.db.transaction() {
-        ctx.db.insert(order).and_then() { enqueue_receipt_job(ctx.db, order) }
-    };
-    if !tx_err.is_ok() { let _ = resp.error(tx_err); return; }
+    {
+        using var tx = kboot_orm::tx_guard_begin(ctx.db);
+        if !tx.active { let _ = resp.error(kboot_ddd::err_infra("tx_begin", "failed starting transaction")); return; }
+        let tx_err = tx.db.insert(order).and_then() { enqueue_receipt_job(tx.db, order) };
+        if !tx_err.is_ok() { let _ = resp.error(tx_err); return; } // `using` auto-rolls back!
+        let cerr = kboot_orm::tx_guard_commit(tx);
+        if !cerr.is_ok() { let _ = resp.error(cerr); return; }
+    }
     let _ = resp.json_struct(201, OrderView {
         id: order.id, customer_email: order.customer_email,
         amount_cents: order.amount_cents, status: order.status,
@@ -146,12 +150,11 @@ fn main() {
     var app = kboot::configure("OrdersAPI", "0.7.0");
     let _ = app.with_db("orders.db").apply_config(cfg);
 
-    var db, eopen = kboot_orm::db_open_sqlite(app.db_path[..]);
-    if !eopen.is_ok() {
+    using var db = kboot_orm::db_open_using(app.db_path[..]);
+    if db.handle == 0 {
         write_stderr("orders_api: failed opening SQLite database\n");
         exit(1);
     }
-    defer kboot_orm::db_close(db);
     let eboot = kboot::bootstrap_app(db);
     if !eboot.is_ok() {
         write_stderr("orders_api: failed bootstrapping framework tables\n");

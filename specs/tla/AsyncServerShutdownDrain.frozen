@@ -1,0 +1,15 @@
+# model-check-design freeze: spec=AsyncServerShutdownDrain.tla config=AsyncServerShutdownDrain.cfg at 2026-12-20T18:17Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 6f48a6982c6e13308d5550f5162d768c4c9aba5c2423c27608d7421bf1bd99f2 NoAcceptAfterDrain
+inv 4ce155a885cac73d61c46fb94b1647fcfe1e825b2b84d0dce565ecda45ca82da CloseRequiresZeroActive
+inv 15e2fcf5665a4e90ec0d91107da2338d7e1e29c8356ccb2be7941046c786faa0 ActiveConnsMatchesLivePeers
+inv 9a3c7889be8a6fb8c420ebec04c5c7f8e72540e1474d6ec9320d5aad653f633a ListenerDisposedAtMostOnce
+const Peers {"p1", "p2"}
+action AcceptPeer
+action BeginDrain
+action DisposePeer
+action IdempotentServerDispose
+action RejectPeerWhenDraining
+action ServePeer
+action WaitDrainedAndClose
+deadlock on

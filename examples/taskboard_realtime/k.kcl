@@ -1,0 +1,21 @@
+package {
+    name = "taskboard_realtime"
+    version = "0.7.0"
+    license = "MIT"
+    description = "KBoot Full-Stack Taskboard & Realtime Collaboration Mini-Project (DDD + ORM + Validation + Inertia v2 + WebSocket/SSE)."
+    edition = "2026"
+}
+toolchain { version = ">=0.8.3" }
+dependencies {
+    kboot = { path = "../../packages/kboot" }
+    kboot_ddd = { git = "kense-labs/kboot-ddd" ref = "main" }
+    kboot_config = { git = "kense-labs/kboot-config" ref = "main" }
+    kboot_validation = { git = "kense-labs/kboot-validation" ref = "main" }
+    kboot_http = { git = "kense-labs/kboot-http" ref = "main" }
+    kboot_orm = { git = "kense-labs/kboot-orm" ref = "main" }
+    kboot_inertia = { git = "kense-labs/kboot-inertia" ref = "main" }
+    kboot_realtime = { git = "kense-labs/kboot-realtime" ref = "main" }
+}
+dev_dependencies {}
+build { entry = "main.k" output = "build" }
+test { directory = "tests" }

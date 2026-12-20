@@ -1,0 +1,14 @@
+# model-check-design freeze: spec=MigrationLedger.tla config=MigrationLedger.cfg at 2026-12-20T15:02Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 2eec1473dc6889446c10b01b92e8056b8eb45996c231ec86be6046707d11f1e5 LedgerMatchesSchema
+inv d1a8664ba25ed1acbbbba91dd3285c350e02352af79b5c25ef884d4821c1df9f AppliedHasChecksum
+inv 811afb4444bc01bfb571967a2eb8d3406e7fe0c31250d0d06b5a10e7e59cb27b UnappliedHasNoChecksum
+inv c463d639923a49038afd7a3694a88b7099f16c79d46aba01e9fbb27db6d1ca65 NoDoubleApply
+const Versions {"v1", "v2"}
+const Checksums {"h1", "h2"}
+action ApplyFailRollback
+action ApplyFresh
+action RejectChecksumDrift
+action RollbackMigration
+action VerifyIdempotentSkip
+deadlock on

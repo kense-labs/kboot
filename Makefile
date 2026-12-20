@@ -5,11 +5,14 @@ TLA_SKILL ?= /Users/roylin/.gemini/config/plugins/dmoka-skills/skills/model-chec
 SUBMODULES := kboot-ddd kboot-config kboot-auth kboot-validation kboot-http kboot-orm kboot-realtime kboot-queue kboot-workflow kboot-inertia kboot-cli kboot-mesh
 PACKAGES := $(SUBMODULES) kboot
 
-.PHONY: lock audit pure-k-check test test-e2e build-cli bench verify verify-large coverage test-kpm-race test-dev-server all
+.PHONY: lock audit pure-k-check test test-examples test-e2e test-pg-rls test-live-infra build-cli bench verify verify-large coverage test-kpm-race test-dev-server site all
 
 lock:
 	@set -e; for pkg in $(SUBMODULES); do \
 		(cd packages/$$pkg && $(K) lock >/dev/null); \
+	done
+	@set -e; for ex in orders_api taskboard_realtime payout_saga saas_console; do \
+		(cd examples/$$ex && $(K) lock >/dev/null); \
 	done
 	(cd tests/e2e && $(K) lock >/dev/null)
 	$(K) lock
@@ -31,9 +34,23 @@ test:
 		(cd packages/$$pkg && $(K) test --locked); \
 	done
 
+test-examples:
+	@set -e; for ex in orders_api taskboard_realtime payout_saga saas_console; do \
+		echo "=== Testing example $$ex ==="; \
+		(cd examples/$$ex && $(K) check main.k && $(K) test --locked); \
+	done
+
 test-e2e:
 	@echo "=== Running Full-Platform Native Multi-Threaded E2E Suite ==="
 	@cd tests/e2e && $(K) test --build --locked
+
+test-pg-rls:
+	@echo "=== Running Live PostgreSQL 16 SCRAM-SHA-256 + FORCE RLS DbPool E2E ==="
+	@bash tests/e2e/run_pg_rls_e2e.sh
+
+test-live-infra:
+	@echo "=== Running Live Redis + KMQ + KFS Kense OS Infrastructure E2E ==="
+	@bash tests/e2e/run_live_infra_e2e.sh
 
 build-cli:
 	@mkdir -p build
@@ -66,11 +83,53 @@ verify:
 	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/IdempotencyInbox.tla" --config "specs/tla/IdempotencyInbox.cfg"; \
 	echo "=== Formal Verify (TLA+ / TLC): WsHubLifecycle ==="; \
 	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/WsHubLifecycle.tla" --repo packages/kboot-realtime; \
-	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/WsHubLifecycle.tla" --config "specs/tla/WsHubLifecycle.cfg"
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/WsHubLifecycle.tla" --config "specs/tla/WsHubLifecycle.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): TenantPoolIsolation ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/TenantPoolIsolation.tla" --repo packages/kboot-orm; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/TenantPoolIsolation.tla" --config "specs/tla/TenantPoolIsolation.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): StreamConsumerOffset ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/StreamConsumerOffset.tla" --repo packages/kboot-mesh; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/StreamConsumerOffset.tla" --config "specs/tla/StreamConsumerOffset.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): WorkflowBudgetCancel ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/WorkflowBudgetCancel.tla" --repo packages/kboot-workflow; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/WorkflowBudgetCancel.tla" --config "specs/tla/WorkflowBudgetCancel.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): TlsCertRotation ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/TlsCertRotation.tla" --repo packages/kboot-http; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/TlsCertRotation.tla" --config "specs/tla/TlsCertRotation.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): LayeredCacheInvalidation ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/LayeredCacheInvalidation.tla" --repo packages/kboot-realtime; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/LayeredCacheInvalidation.tla" --config "specs/tla/LayeredCacheInvalidation.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): NestedTxSavepoint ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/NestedTxSavepoint.tla" --repo packages/kboot-orm; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/NestedTxSavepoint.tla" --config "specs/tla/NestedTxSavepoint.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): MigrationLedger ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/MigrationLedger.tla" --repo packages/kboot-orm; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/MigrationLedger.tla" --config "specs/tla/MigrationLedger.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): UpgradeRollback ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/UpgradeRollback.tla" --repo packages/kboot-orm; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/UpgradeRollback.tla" --config "specs/tla/UpgradeRollback.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): ServiceCredentialRotation ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/ServiceCredentialRotation.tla" --repo packages/kboot-auth; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/ServiceCredentialRotation.tla" --config "specs/tla/ServiceCredentialRotation.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): QuotaReservation ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/QuotaReservation.tla" --repo packages/kboot-orm; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/QuotaReservation.tla" --config "specs/tla/QuotaReservation.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): AsyncTaskCancelDispose ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/AsyncTaskCancelDispose.tla" --repo packages/kboot-http; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/AsyncTaskCancelDispose.tla" --config "specs/tla/AsyncTaskCancelDispose.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): AsyncFanoutTimeout ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/AsyncFanoutTimeout.tla" --repo packages/kboot-mesh; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/AsyncFanoutTimeout.tla" --config "specs/tla/AsyncFanoutTimeout.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): AsyncJobLeaseCancel ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/AsyncJobLeaseCancel.tla" --repo packages/kboot-queue; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/AsyncJobLeaseCancel.tla" --config "specs/tla/AsyncJobLeaseCancel.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): AsyncServerShutdownDrain ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/AsyncServerShutdownDrain.tla" --repo packages/kboot-http; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/AsyncServerShutdownDrain.tla" --config "specs/tla/AsyncServerShutdownDrain.cfg"
 
 verify-large:
 	@set -e; export PATH="$(JAVA_BIN):$$PATH"; \
-	for spec in JobQueueLease WorkflowSignal OutboxRelay OptimisticLock JobChainHandoff DistributedLock CircuitBreaker IdempotencyInbox WsHubLifecycle; do \
+	for spec in JobQueueLease WorkflowSignal OutboxRelay OptimisticLock JobChainHandoff DistributedLock CircuitBreaker IdempotencyInbox WsHubLifecycle TenantPoolIsolation StreamConsumerOffset WorkflowBudgetCancel TlsCertRotation LayeredCacheInvalidation NestedTxSavepoint MigrationLedger UpgradeRollback ServiceCredentialRotation QuotaReservation AsyncTaskCancelDispose AsyncFanoutTimeout AsyncJobLeaseCancel AsyncServerShutdownDrain; do \
 		echo "=== Formal Verify Large (TLA+ / TLC): $$spec ==="; \
 		bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/$$spec.tla" --config "specs/tla/$$spec.large.cfg"; \
 	done
@@ -83,5 +142,8 @@ test-dev-server: build-cli
 
 coverage: lock
 	python3 scripts/coverage_e2e.py --enforce-min 95.0 --enforce-per-pkg 95.0 --enforce-fn-min 100.0
+
+site:
+	python3 docs/site/build.py --out build/site --check
 
 all: pure-k-check lock audit test test-e2e build-cli

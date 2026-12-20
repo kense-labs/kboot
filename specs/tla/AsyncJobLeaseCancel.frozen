@@ -1,0 +1,17 @@
+# model-check-design freeze: spec=AsyncJobLeaseCancel.tla config=AsyncJobLeaseCancel.cfg at 2026-12-20T18:17Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 61010fa49fa93803b39102acb79ce52a90be73d4d1efeaf29a0176f111d30ca7 CompletedAtMostOnce
+inv cc301fea2c4e359e1dd840de2aad60a9ba88992849f0036c5d59741569383b35 CancelledLeaseNeverStranded
+inv 43bb124ffbd18f28982ac92d0adbc8476eef7f2006229df5c11865f93dcbb4af ActiveGuardMatchesInFlight
+inv 5271cb76c505652e62d758a9e8c1fb3d3a4af30e06fbb9da6b47339e83f595a9 DisposeAtMostOnce
+const Workers {"w1", "w2"}
+const MaxRetries 2
+action AwaitWork
+action CancelMidAwait
+action ClaimJob
+action CompleteLease
+action DisposeOnCancel
+action Done
+action LeaseTimeoutReclaim
+action StaleFencedReject
+deadlock on

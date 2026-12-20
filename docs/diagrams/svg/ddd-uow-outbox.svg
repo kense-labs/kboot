@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="608" viewBox="0 0 1000 608" role="img" aria-labelledby="title description">
+  <title id="title">KBOOT · DDD CAS LOCKING, UNIT OF WORK &amp; TRANSACTIONAL OUTBOX</title>
+  <desc id="description">Formally verified by OptimisticLock.tla &amp; OutboxRelay.tla: 0 lost updates, 0 phantom events</desc>
+  <rect width="1000" height="608" rx="14" fill="#F8F6F0"/>
+  <g font-family="Menlo, SFMono-Regular, Consolas, -apple-system, PingFang SC, sans-serif">
+    <rect x="36" y="24" width="928" height="42" rx="8" fill="#141413" stroke="none"/>
+    <text x="54" y="51" fill="#FDFCF9" font-size="19" text-anchor="start" font-weight="700">KBOOT · DDD CAS LOCKING, UNIT OF WORK &amp; TRANSACTIONAL OUTBOX</text>
+    <text x="36" y="90" fill="#645F56" font-size="14.5" text-anchor="start">Formally verified by OptimisticLock.tla &amp; OutboxRelay.tla: 0 lost updates, 0 phantom events</text>
+    <g>
+      <rect x="36" y="118" width="286" height="116" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="179.0" y="151.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">1. Aggregate Reconstitute</text>
+      <text x="179.0" y="172.0" fill="#645F56" font-size="12.5" text-anchor="middle">meta = aggregate_reconstitute(id, v)</text>
+      <text x="179.0" y="193.0" fill="#645F56" font-size="12.5" text-anchor="middle">Enforce Money &amp; @Policy rules</text>
+      <text x="179.0" y="214.0" fill="#645F56" font-size="12.5" text-anchor="middle">aggregate_touch(meta) -&gt; v + 1</text>
+    </g>
+    <path d="M322 176H356" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="349,172 356,176 349,180" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="356" y="118" width="288" height="116" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="500.0" y="151.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">2. EventCollector + UoW</text>
+      <text x="500.0" y="172.0" fill="#645F56" font-size="12.5" text-anchor="middle">collector_record(events, type, ...)</text>
+      <text x="500.0" y="193.0" fill="#645F56" font-size="12.5" text-anchor="middle">uow_stage_events(uow, events)</text>
+      <text x="500.0" y="214.0" fill="#645F56" font-size="12.5" text-anchor="middle">Holds staged events in memory</text>
+    </g>
+    <path d="M644 176H678" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="671,172 678,176 671,180" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="678" y="118" width="286" height="116" rx="8" fill="#141413" stroke="#141413" stroke-width="1.2"/>
+      <text x="821.0" y="151.0" fill="#FDFCF9" font-size="15" text-anchor="middle" font-weight="700">3. Single ACID Transaction</text>
+      <text x="821.0" y="172.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">UPDATE ... WHERE version = v</text>
+      <text x="821.0" y="193.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">0 rows -&gt; HTTP 409 Conflict!</text>
+      <text x="821.0" y="214.0" fill="#D4CDC0" font-size="12.5" text-anchor="middle">flush_uow_outbox(db, uow)</text>
+    </g>
+    <path d="M821 234V276" fill="none" stroke="#141413" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="817,269 821,276 825,269" fill="none" stroke="#141413" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M500 234V276" fill="none" stroke="#394DF2" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="7 5"/>
+    <polyline points="496,269 500,276 504,269" fill="none" stroke="#394DF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="276" width="446" height="120" rx="8" fill="#FDFCF9" stroke="#D4CDC0" stroke-width="1.2"/>
+      <text x="259.0" y="311.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">In-Process Fan-Out (Post-Commit Only)</text>
+      <text x="259.0" y="332.0" fill="#645F56" font-size="12.5" text-anchor="middle">• uow_commit(uow) -&gt; uow_dispatch_listeners(uow, ctx)</text>
+      <text x="259.0" y="353.0" fill="#645F56" font-size="12.5" text-anchor="middle">• Exact @EventListener(&quot;order.created&quot;) + wildcard &quot;*&quot;</text>
+      <text x="259.0" y="374.0" fill="#645F56" font-size="12.5" text-anchor="middle">• DB rollback -&gt; uow_rollback(uow): 0 phantom dispatches</text>
+    </g>
+    <g>
+      <rect x="518" y="276" width="446" height="120" rx="8" fill="#FDFCF9" stroke="#394DF2" stroke-width="1.2"/>
+      <text x="741.0" y="311.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">Outbox Relay Workers (Lease-Fenced)</text>
+      <text x="741.0" y="332.0" fill="#645F56" font-size="12.5" text-anchor="middle">• outbox_claim_next -&gt; monotonic lease_epoch += 1</text>
+      <text x="741.0" y="353.0" fill="#645F56" font-size="12.5" text-anchor="middle">• Crashed relayer -&gt; outbox_reclaim_expired re-queues</text>
+      <text x="741.0" y="374.0" fill="#645F56" font-size="12.5" text-anchor="middle">• Stale relayer mark_published rejected by epoch check</text>
+    </g>
+    <path d="M741 396V434" fill="none" stroke="#394DF2" stroke-width="1.6" stroke-linecap="round"/>
+    <polyline points="737,427 741,434 745,427" fill="none" stroke="#394DF2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g>
+      <rect x="36" y="434" width="928" height="94" rx="8" fill="#FDFCF9" stroke="#141413" stroke-width="1.2"/>
+      <text x="500.0" y="466.0" fill="#141413" font-size="15" text-anchor="middle" font-weight="700">Cross-Service Delivery: HMAC-SHA256 Signed Webhook + Consumer Inbox (IdempotencyInbox.tla)</text>
+      <text x="500.0" y="487.0" fill="#645F56" font-size="12.5" text-anchor="middle">mesh_relay_outbox_once signs (event_id + payload) with HMAC-SHA256 -&gt; downstream verifies signature (401 on tamper)</text>
+      <text x="500.0" y="508.0" fill="#645F56" font-size="12.5" text-anchor="middle">and deduplicates via _kboot_webhook_inbox PRIMARY KEY(event_id) for exact-once cross-process processing.</text>
+    </g>
+    <rect x="36" y="550" width="928" height="38" rx="8" fill="#394DF2" stroke="none"/>
+    <text x="500.0" y="574" fill="#FDFCF9" font-size="14" text-anchor="middle" font-weight="600">Verified under 60-way 3-process CAS debit storm (0 lost updates) &amp; 30x webhook replay storm</text>
+  </g>
+</svg>

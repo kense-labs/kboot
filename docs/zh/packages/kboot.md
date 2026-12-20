@@ -1,0 +1,104 @@
+# `kboot`：总装配、`kboot.prelude` 与 5 大约定命名空间
+
+> **所属子包**：`packages/kboot/`（`kboot.k` 536 行 + `prelude.k` 115 行，100% Pure K）  
+> **核心职责**：将全部 12 个功能子包统一编织为“零反射、一键启动”的全栈应用内核，提供 `AppSettings` 链式配置、`kboot.prelude` 裸装饰器入口、`bootstrap_app` 自动建表与 `serve_app` 一行启动。
+
+## 1. 一行 `import kboot.prelude;` 解锁全部裸装饰器与核心类型
+
+`packages/kboot/prelude.k` 刻意不声明外层 `namespace`，将所有高频装饰器与核心类型作为原生 K 类型别名导出（K 编译器保留完整装饰器身份，所有 `decorated<...>` 编译期引擎无缝识别）：
+
+| 类别 | 裸导出符号（无需模块前缀） |
+| :--- | :--- |
+| **HTTP 路由与治理** | `@Get` `@Post` `@Put` `@Patch` `@Delete` `@Route` `@Middleware` `@UseMiddleware` `@RequireAuth` `@RequireRole` `@Throttle` `@CacheControl` `@Deprecated` `@OpenApi` |
+| **AOP 追踪** | `@Traced` `@TracedAsync` |
+| **ORM 建模** | `@Table` `@Column` `@PrimaryKey` `@Indexed` |
+| **DDD 领域建模** | `@BoundedContext` `@Aggregate` `@Entity` `@ValueObject` `@DomainEventMeta` `@EventListener` `@CommandHandler` `@QueryHandler` `@Policy` `@Invariant` |
+| **DTO 校验与 JSON** | `@Required` `@MinLen` `@MaxLen` `@Range` `@Email` `@Slug` `@Uuid` `@AlphaNum` `@OneOf` `@PublicUrl` `@Sensitive` `@JsonName` `@JsonIgnore` |
+| **异步与网格** | `@Job` `@Scheduled` `@WorkflowDef` `@Service` `@RpcEndpoint` |
+| **核心框架类型** | `Request` `Response` `RateLimiter` `Db` `DistributedLock` `WsHub` `PresenceRegistry` `WakeHub` `CircuitBreaker` `ServiceInstance` `DomainError` `UnitOfWork` `EventCollector` `AggregateMeta` `EntityId` `Money` `CorrelationContext` `ValidationBag` `QueryBuilder` `ClaimedJob` `WorkflowHandle` `InertiaPage` `Config` `ConfigReport` `Metrics` `Logger` `JwtKeyRing` `Principal` `ResourceAcl` `GrantEntry` |
+
+> **命名注意**：`Patch` 在 prelude 中指向 `@Patch`（HTTP 路由装饰器 `kboot_http::Patch`）；使用三态局部更新枚举时请始终显式写作 `kboot_validation::Patch<T>`。
+
+## 2. 五大编译期约定命名空间
+
+KBoot 无需任何手写 `router.register(...)`、`orm.register(...)` 或 DI 容器配置，编译器通过 `const for` 在编译期静态发现以下 5 个命名空间内的所有带装饰器项：
+
+| 约定命名空间 | 标注装饰器 | 消费入口 | 编译期行为 |
+| :--- | :--- | :--- | :--- |
+| `kboot_models::*` | `@Table` / `@PrimaryKey` / `@Column` / `@Indexed` | `kboot::bootstrap_app(db)` -> `kboot_orm::auto_migrate_models` | 展开 `CREATE TABLE IF NOT EXISTS` 与 `CREATE INDEX` DDL |
+| `kboot_routes::*` | `@Get` / `@Post` / `@RequireRole` / `@Throttle` / `@OpenApi` | `kboot::handle_app_request` -> `kboot_http::dispatch_routes_guarded` | 生成两阶段特异性路由匹配与 `/openapi.json` / `/routes` |
+| `kboot_listeners::*` | `@EventListener("event.name")` | `uow.dispatch_listeners(ctx)` | 按事件名静态分派给匹配监听器 |
+| `kboot_jobs::*` | `@Job("queue", max_retries)` / `@Scheduled("cron", "name")` | `kboot_queue::run_worker_once` / `tick_scheduled_jobs` | 按函数叶名派发持久化任务与 Cron 定时任务 |
+| `kboot_workflows::*` | `@WorkflowDef("name", version)` | `kboot_workflow::dispatch_workflow` | 按工作流名定位重放函数，支持崩溃后确定性恢复 |
+
+## 3. `AppSettings` 完整配置 API 参考
+
+`AppSettings` 是普通值 `struct`（可安全复制与传参），所有 `with_*` 与 `apply_config` 方法均返回 `AppSettings&` 支持流畅链式构建：
+
+| 函数 / 方法 | 签名 | 默认值 / 说明 |
+| :--- | :--- | :--- |
+| `kboot::configure` | `configure(name, version) -> AppSettings` | 初始化应用名、版本与默认配置 |
+| `app.with_host` | `with_host(app, host) -> AppSettings&` | 绑定地址，默认 `"127.0.0.1"` |
+| `app.with_port` | `with_port(app, port) -> AppSettings&` | 监听端口，默认 `8000` |
+| `app.with_db` | `with_db(app, db_path) -> AppSettings&` | SQLite 路径 / `":memory:"` / `"postgres://..."` |
+| `app.with_cors` | `with_cors(app, origins) -> AppSettings&` | 允许的 CORS Origin 逗号白名单或 `"*"` |
+| `app.with_jwt_secret` | `with_jwt_secret(app, secret) -> AppSettings&` | 默认 HS256 密钥（多密钥轮换推荐 `JwtKeyRing`） |
+| `app.with_workers` | `with_workers(app, workers) -> AppSettings&` | 多线程 Reactor 工作线程数，默认 `1` |
+| `app.with_keepalive` | `with_keepalive(app, enabled, timeout_ms, max_requests) -> AppSettings&` | HTTP/1.1 Keep-Alive 开关、空闲超时与单连接上限 |
+| `app.with_trust_proxy` | `with_trust_proxy(app, trust) -> AppSettings&` | 是否信任反代注入的 `X-Forwarded-For` 作为限流客户端 IP |
+| `app.apply_config` | `apply_config(app, cfg) -> AppSettings&` | 从 `Config` 读取 `HOST` / `PORT` / `DB_PATH` / `JWT_SECRET` / `CORS_ORIGINS` 等覆盖项 |
+| `kboot::server_config` | `server_config(app) -> kboot_http::ServerConfig` | 导出底层 HTTP Reactor 所需配置 |
+
+## 4. 完整最小全栈装配示例
+
+```k
+import std;
+import kboot;
+import kboot.prelude;
+import kboot_ddd;
+import kboot_config;
+import kboot_http;
+import kboot_orm;
+
+@Table("items")
+struct kboot_models::Item {
+    @PrimaryKey @Column("id", "TEXT", false) id: u8[..63] = "",
+    @Column("name", "TEXT", false) name: u8[..127] = "",
+}
+
+struct AppCtx { db: Db }
+
+@Get("/v1/items")
+@OpenApi("List items", "Items")
+fn kboot_routes::list_items(ctx: AppCtx&, req: Request&, resp: Response&) {
+    var out: u8[>..] = [];
+    let _, err = kboot_orm::paginate_model_json<kboot_models::Item>(ctx.db, "id", false, req.query_int("page", 1), 20, out);
+    if !err.is_ok() { let _ = resp.error(err); return; }
+    let _ = resp.json(200, out[..]);
+}
+
+fn main() {
+    var cfg = Config { .. };
+    let _ = cfg.load_dotenv_file(".env", false);
+    var app = kboot::configure("ItemsAPI", "1.0.0");
+    let _ = app.with_db("items.db").with_workers(4).with_keepalive(true, 15000, 1000).apply_config(cfg);
+
+    using var db = kboot_orm::db_open_using(app.db_path[..]);
+    if db.handle == 0 || !kboot::bootstrap_app(db).is_ok() { exit(1); }
+
+    var ctx = AppCtx { db: db };
+    var rl = RateLimiter { .. };
+    var metrics = Metrics { .. };
+    exit(kboot::serve_app(app, db, ctx, rl, metrics, 5000) { c, req, resp, role =>
+        let _ = c; let _ = req; let _ = resp; let _ = role; true
+    });
+}
+```
+
+## 5. 常见陷阱与排障
+
+- **`root struct` 禁止放进 `AppCtx`**：`RateLimiter`、`Metrics`、`Config`、`JwtKeyRing`、`WsHub` 等均为 `root struct`，必须作为 `main()` 局部变量或模块级 `var` 声明，再按 `&` 传参。
+- **`bootstrap_app` vs `bootstrap_storage`**：`bootstrap_storage(db)` 只初始化框架内部表（迁移、外箱、缓存、分布锁、队列、工作流、网格）；`bootstrap_app(db)` 在此基础上额外执行 `auto_migrate_models(db)` 自动建表所有 `kboot_models::*` 结构体。
+
+- 下一篇：[kboot · 生命周期、探针与优雅停机](kboot-lifecycle.html) · [kboot · 生产部署与多线程排障](kboot-production.html)
+- 教材配套：[第 1 章 · 心智模型与 5 大命名空间](../tutorial/ch01-mental-model.html)

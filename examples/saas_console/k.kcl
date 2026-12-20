@@ -1,0 +1,21 @@
+package {
+    name = "saas_console"
+    version = "0.7.0"
+    license = "MIT"
+    description = "KBoot SaaS Admin Console Mini-Project (ConfigReport + JwtKeyRing + RBAC/ACL + Patch<T> + SSRF Defense + CAS + DistributedLock + Inertia v2)."
+    edition = "2026"
+}
+toolchain { version = ">=0.8.3" }
+dependencies {
+    kboot = { path = "../../packages/kboot" }
+    kboot_ddd = { git = "kense-labs/kboot-ddd" ref = "main" }
+    kboot_config = { git = "kense-labs/kboot-config" ref = "main" }
+    kboot_auth = { git = "kense-labs/kboot-auth" ref = "main" }
+    kboot_validation = { git = "kense-labs/kboot-validation" ref = "main" }
+    kboot_http = { git = "kense-labs/kboot-http" ref = "main" }
+    kboot_orm = { git = "kense-labs/kboot-orm" ref = "main" }
+    kboot_inertia = { git = "kense-labs/kboot-inertia" ref = "main" }
+}
+dev_dependencies {}
+build { entry = "main.k" output = "build" }
+test { directory = "tests" }

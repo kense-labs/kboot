@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE language SYSTEM "language.dtd">
+<!-- TLA+ formal specification syntax highlighting for Pandoc (skylighting). -->
+<language name="tla" version="1" kateversion="5.0" section="Sources"
+          extensions="*.tla" mimetype="text/x-tla" priority="5">
+  <highlighting>
+    <list name="keywords">
+      <item>MODULE</item> <item>EXTENDS</item> <item>CONSTANTS</item> <item>CONSTANT</item>
+      <item>VARIABLES</item> <item>VARIABLE</item> <item>ASSUME</item> <item>ASSUMPTION</item>
+      <item>THEOREM</item> <item>AXIOM</item> <item>IF</item> <item>THEN</item>
+      <item>ELSE</item> <item>CASE</item> <item>OTHER</item> <item>LET</item>
+      <item>IN</item> <item>EXCEPT</item> <item>UNCHANGED</item> <item>ENABLED</item>
+      <item>SUBSET</item> <item>UNION</item> <item>DOMAIN</item> <item>CHOOSE</item>
+      <item>LOCAL</item> <item>INSTANCE</item> <item>WITH</item> <item>RECURSIVE</item>
+      <item>SF_</item> <item>WF_</item>
+    </list>
+    <list name="constants">
+      <item>TRUE</item> <item>FALSE</item> <item>BOOLEAN</item> <item>Nat</item>
+      <item>Int</item> <item>STRING</item>
+    </list>
+    <contexts>
+      <context name="Normal" attribute="Normal Text" lineEndContext="#stay">
+        <DetectSpaces/>
+        <Detect2Chars char="\" char1="*" attribute="Comment" context="LineComment"/>
+        <Detect2Chars char="(" char1="*" attribute="Comment" context="BlockComment" beginRegion="Comment"/>
+        <DetectChar char="&quot;" attribute="String" context="String"/>
+        <RegExpr String="----+|====+" attribute="Operator"/>
+        <RegExpr String="\\[A-Za-z]+" attribute="Keyword"/>
+        <keyword String="keywords" attribute="Keyword"/>
+        <keyword String="constants" attribute="Constant"/>
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*(?=\s*(\([^)]*\))?\s*==)" attribute="Function"/>
+        <RegExpr String="[0-9]+" attribute="DecVal"/>
+        <RegExpr String="/\\|\\/|=&gt;|&lt;=&gt;|\|-&gt;|&lt;&lt;|&gt;&gt;|==|:=|#|~|'" attribute="Operator"/>
+        <AnyChar String="{}()[]" attribute="Normal Text"/>
+        <AnyChar String="+-*/=&lt;&gt;.,:!@" attribute="Operator"/>
+      </context>
+      <context name="LineComment" attribute="Comment" lineEndContext="#pop"/>
+      <context name="BlockComment" attribute="Comment" lineEndContext="#stay">
+        <Detect2Chars char="*" char1=")" attribute="Comment" context="#pop" endRegion="Comment"/>
+      </context>
+      <context name="String" attribute="String" lineEndContext="#pop">
+        <HlCStringChar attribute="Special Char"/>
+        <DetectChar char="&quot;" attribute="String" context="#pop"/>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Normal Text" defStyleNum="dsNormal"/>
+      <itemData name="Keyword" defStyleNum="dsKeyword"/>
+      <itemData name="Function" defStyleNum="dsFunction"/>
+      <itemData name="Constant" defStyleNum="dsConstant"/>
+      <itemData name="Comment" defStyleNum="dsComment"/>
+      <itemData name="String" defStyleNum="dsString"/>
+      <itemData name="Special Char" defStyleNum="dsSpecialChar"/>
+      <itemData name="DecVal" defStyleNum="dsDecVal"/>
+      <itemData name="Operator" defStyleNum="dsOperator"/>
+    </itemDatas>
+  </highlighting>
+  <general>
+    <comments>
+      <comment name="singleLine" start="\*"/>
+      <comment name="multiLine" start="(*" end="*)"/>
+    </comments>
+    <keywords casesensitive="1"/>
+  </general>
+</language>
