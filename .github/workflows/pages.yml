@@ -37,14 +37,15 @@ jobs:
         run: python3 docs/site/build.py --out build/site --check
 
       - uses: actions/configure-pages@v5
-        with:
-          enablement: true
+        if: github.event.repository.has_pages
 
       - uses: actions/upload-pages-artifact@v3
+        if: github.event.repository.has_pages
         with:
           path: build/site
 
   deploy:
+    if: github.event.repository.has_pages
     needs: build
     runs-on: ubuntu-latest
     environment:
