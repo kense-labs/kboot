@@ -165,27 +165,27 @@ def label_pair(en_url, page_titles):
         "docs/roadmap.html": ("Kense OS Roadmap", "Kense OS 演进路线图"),
         "docs/diagrams.html": ("Architecture Diagrams", "7 张架构图解"),
         "docs/quickstart.html": ("10-Min Quick Start", "10 分钟快速上手"),
-        "docs/kboot-via-k/index.html": ("Preface · Hardware Latency & 20 Ch Map", "序言 · 硬件延迟阶梯与 20 章导览"),
-        "docs/kboot-via-k/ch01-aot-binary-icache-execution.html": ("Ch 1 · AOT 237 KB Binary & iCache", "第 1 章 · AOT 237 KB 与 iCache 物理"),
-        "docs/kboot-via-k/ch02-memory-hierarchy-cache-lines.html": ("Ch 2 · 64B Cache Lines & False Sharing", "第 2 章 · 64B 缓存行、对齐与伪共享"),
-        "docs/kboot-via-k/ch03-atomics-memory-ordering-slabs.html": ("Ch 3 · TSO vs ARM64 Atomics & Slabs", "第 3 章 · TSO/ARM64 内存序与无锁 Slab"),
-        "docs/kboot-via-k/ch04-comptime-metaprogramming-aop-di.html": ("Ch 4 · const for, AOP & @Injectable DI", "第 4 章 · 编译期元编程、AOP 与 DI"),
-        "docs/kboot-via-k/ch05-coroutines-task-scope-unwind.html": ("Ch 5 · Coroutines, task_scope & using", "第 5 章 · 无栈协程、task_scope 与取消展开"),
-        "docs/kboot-via-k/ch06-kqueue-epoll-keepalive-pipelining.html": ("Ch 6 · kqueue/epoll & 1M RPS Pipelining", "第 6 章 · kqueue/epoll 与百万 RPS 流水线"),
-        "docs/kboot-via-k/ch07-prefix8-routing-and-guards.html": ("Ch 7 · Prefix8 u64 Routing & Guards", "第 7 章 · Prefix8 单指令路由与守卫管线"),
-        "docs/kboot-via-k/ch08-streaming-gzip-and-problem-detail.html": ("Ch 8 · SSE/Chunked, Gzip & RFC 9457", "第 8 章 · SSE/Chunked、Gzip 与 RFC 9457"),
-        "docs/kboot-via-k/ch09-branchless-lut-validation-and-codec.html": ("Ch 9 · Branch Prediction & 128B LUT", "第 9 章 · 分支预测、checkfree 与 128B LUT"),
-        "docs/kboot-via-k/ch10-constant-time-sha256-hmac-argon2id.html": ("Ch 10 · 1-Line SHA-256, HMAC & Argon2id", "第 10 章 · 单缓存行 SHA-256 与 Argon2id"),
-        "docs/kboot-via-k/ch11-hardened-jwt-totp-jwks-tls13.html": ("Ch 11 · JWT, TOTP, JWKS & TLS 1.3", "第 11 章 · 加固 JWT、TOTP、JWKS 与 TLS 1.3"),
-        "docs/kboot-via-k/ch12-ddd-cqrs-cas-outbox.html": ("Ch 12 · 4-Layer DDD, CQRS & Outbox", "第 12 章 · 四层 DDD、CQRS、CAS 与外箱"),
-        "docs/kboot-via-k/ch13-sqlite-wal-nvme-and-lru-cache.html": ("Ch 13 · NVMe WAL, Pointer Tag & 64-LRU", "第 13 章 · NVMe WAL、指针标记与 64 槽 LRU"),
-        "docs/kboot-via-k/ch14-postgres-v3-wire-tls-and-rls.html": ("Ch 14 · PG v3 Wire, 1-RTT & FORCE RLS", "第 14 章 · PG v3 线协议、单 RTT 与 RLS"),
-        "docs/kboot-via-k/ch15-locks-quotas-and-layered-cache.html": ("Ch 15 · Locks, Quotas & L1+L2 Cache", "第 15 章 · 分布锁、配额预扣与 L1+L2 缓存"),
-        "docs/kboot-via-k/ch16-queues-zombie-fencing-worker-pools.html": ("Ch 16 · ACID Queues & 48B Worker Pool", "第 16 章 · ACID 队列、僵尸围栏与协程池"),
-        "docs/kboot-via-k/ch17-durable-workflows-signals-sagas.html": ("Ch 17 · Workflows, 6-Step Signal & Saga", "第 17 章 · 工作流、六步信号与 Saga 补偿"),
-        "docs/kboot-via-k/ch18-mesh-breakers-bulkheads-realtime.html": ("Ch 18 · Breakers, 64B Bucket & WsHub", "第 18 章 · 双代际熔断、64B 令牌桶与 WsHub"),
-        "docs/kboot-via-k/ch19-tla-methodology-and-counterexamples.html": ("Ch 19 · 34 TLA+ Specs & 5 Forensics", "第 19 章 · 34 套 TLA+ 规约与 5 组反例取证"),
-        "docs/kboot-via-k/ch20-race-storms-observability-runbook.html": ("Ch 20 · Race Storms, 203M Metrics & Ops", "第 20 章 · 竞态风暴、L1 监控与排障手册"),
+        "docs/kboot-via-k/index.html": ("Preface · 20-Ch Map", "序言 · 硬件阶梯与目录"),
+        "docs/kboot-via-k/ch01-aot-binary-icache-execution.html": ("01 · AOT 237KB & iCache", "01 · AOT 237KB 与 iCache"),
+        "docs/kboot-via-k/ch02-memory-hierarchy-cache-lines.html": ("02 · 64B Cache & False Sharing", "02 · 64B 缓存行与伪共享"),
+        "docs/kboot-via-k/ch03-atomics-memory-ordering-slabs.html": ("03 · TSO/ARM64 & Slabs", "03 · TSO/ARM64 与原子 Slab"),
+        "docs/kboot-via-k/ch04-comptime-metaprogramming-aop-di.html": ("04 · const for, AOP & DI", "04 · 编译期 AOP 与 DI"),
+        "docs/kboot-via-k/ch05-coroutines-task-scope-unwind.html": ("05 · Coroutines & using", "05 · 无栈协程与取消展开"),
+        "docs/kboot-via-k/ch06-kqueue-epoll-keepalive-pipelining.html": ("06 · kqueue/epoll & 1M RPS", "06 · Reactor 与百万 RPS"),
+        "docs/kboot-via-k/ch07-prefix8-routing-and-guards.html": ("07 · Prefix8 & Guard Chain", "07 · Prefix8 路由与守卫"),
+        "docs/kboot-via-k/ch08-streaming-gzip-and-problem-detail.html": ("08 · SSE, Gzip & RFC 9457", "08 · SSE、Gzip 与 9457"),
+        "docs/kboot-via-k/ch09-branchless-lut-validation-and-codec.html": ("09 · Branchless 128B LUT", "09 · 无分支 128B LUT 校验"),
+        "docs/kboot-via-k/ch10-constant-time-sha256-hmac-argon2id.html": ("10 · SHA-256 & Argon2id", "10 · 单行 SHA-256 与 Argon2id"),
+        "docs/kboot-via-k/ch11-hardened-jwt-totp-jwks-tls13.html": ("11 · JWT, TOTP & TLS 1.3", "11 · JWT、TOTP 与 TLS 1.3"),
+        "docs/kboot-via-k/ch12-ddd-cqrs-cas-outbox.html": ("12 · 4-Layer DDD & Outbox", "12 · 四层 DDD、CAS 与外箱"),
+        "docs/kboot-via-k/ch13-sqlite-wal-nvme-and-lru-cache.html": ("13 · NVMe WAL & 64-LRU", "13 · NVMe WAL 与 64 槽 LRU"),
+        "docs/kboot-via-k/ch14-postgres-v3-wire-tls-and-rls.html": ("14 · PG v3 1-RTT & RLS", "14 · PG v3 单 RTT 与 RLS"),
+        "docs/kboot-via-k/ch15-locks-quotas-and-layered-cache.html": ("15 · Locks, Quotas & Cache", "15 · 分布锁、配额与 L1+L2"),
+        "docs/kboot-via-k/ch16-queues-zombie-fencing-worker-pools.html": ("16 · Queues & 48B Pool", "16 · ACID 队列与 48B 池"),
+        "docs/kboot-via-k/ch17-durable-workflows-signals-sagas.html": ("17 · Workflows & Sagas", "17 · 工作流、信号与 Saga"),
+        "docs/kboot-via-k/ch18-mesh-breakers-bulkheads-realtime.html": ("18 · Breakers, 64B & WsHub", "18 · 熔断、64B 桶与 WsHub"),
+        "docs/kboot-via-k/ch19-tla-methodology-and-counterexamples.html": ("19 · 34 TLA+ & Forensics", "19 · 34 套 TLA+ 与反例取证"),
+        "docs/kboot-via-k/ch20-race-storms-observability-runbook.html": ("20 · Race, 203M Metrics & Ops", "20 · 竞态、203M 监控与排障"),
         "docs/tutorial.html": ("Textbook Syllabus (9 Ch)", "实战教材大纲（9 章）"),
         "docs/tutorial/ch01-mental-model.html": ("Ch 1 · Mental Model & 5 Namespaces", "第 1 章 · 心智模型与 5 命名空间"),
         "docs/tutorial/ch02-http-validation.html": ("Ch 2 · HTTP Routes, Auth & Validation", "第 2 章 · 路由、鉴权与校验"),
@@ -268,31 +268,31 @@ def build_sidebar_groups():
         "docs/site/index.html",
     ]
     kvk_groups = [
-        ("kvk-p1", "KBoot via K · I. Hardware & DI (Ch 1–4)", "《KBoot via K》一 · 硬件、内存与 DI（1–4 章）", [
+        ("kvk-p1", "KBoot via K · I. Hardware", "KBoot via K · 一 硬件与 DI", [
             "docs/kboot-via-k/index.html",
             "docs/kboot-via-k/ch01-aot-binary-icache-execution.html",
             "docs/kboot-via-k/ch02-memory-hierarchy-cache-lines.html",
             "docs/kboot-via-k/ch03-atomics-memory-ordering-slabs.html",
             "docs/kboot-via-k/ch04-comptime-metaprogramming-aop-di.html",
         ], True),
-        ("kvk-p2", "KBoot via K · II. Reactor & Wire (Ch 5–8)", "《KBoot via K》二 · 协程、Reactor 与协议（5–8 章）", [
+        ("kvk-p2", "KBoot via K · II. Reactor", "KBoot via K · 二 协程与网络", [
             "docs/kboot-via-k/ch05-coroutines-task-scope-unwind.html",
             "docs/kboot-via-k/ch06-kqueue-epoll-keepalive-pipelining.html",
             "docs/kboot-via-k/ch07-prefix8-routing-and-guards.html",
             "docs/kboot-via-k/ch08-streaming-gzip-and-problem-detail.html",
         ], False),
-        ("kvk-p3", "KBoot via K · III. Validation & Crypto (Ch 9–11)", "《KBoot via K》三 · 校验与硬件密码学（9–11 章）", [
+        ("kvk-p3", "KBoot via K · III. Crypto", "KBoot via K · 三 校验与安全", [
             "docs/kboot-via-k/ch09-branchless-lut-validation-and-codec.html",
             "docs/kboot-via-k/ch10-constant-time-sha256-hmac-argon2id.html",
             "docs/kboot-via-k/ch11-hardened-jwt-totp-jwks-tls13.html",
         ], False),
-        ("kvk-p4", "KBoot via K · IV. DDD & Storage (Ch 12–15)", "《KBoot via K》四 · DDD 与存储物理（12–15 章）", [
+        ("kvk-p4", "KBoot via K · IV. Storage", "KBoot via K · 四 DDD 与存储", [
             "docs/kboot-via-k/ch12-ddd-cqrs-cas-outbox.html",
             "docs/kboot-via-k/ch13-sqlite-wal-nvme-and-lru-cache.html",
             "docs/kboot-via-k/ch14-postgres-v3-wire-tls-and-rls.html",
             "docs/kboot-via-k/ch15-locks-quotas-and-layered-cache.html",
         ], False),
-        ("kvk-p5", "KBoot via K · V. Mesh, TLA+ & Ops (Ch 16–20)", "《KBoot via K》五 · 队列、网格、TLA+ 与运维（16–20 章）", [
+        ("kvk-p5", "KBoot via K · V. Mesh & TLA+", "KBoot via K · 五 网格与 TLA+", [
             "docs/kboot-via-k/ch16-queues-zombie-fencing-worker-pools.html",
             "docs/kboot-via-k/ch17-durable-workflows-signals-sagas.html",
             "docs/kboot-via-k/ch18-mesh-breakers-bulkheads-realtime.html",
@@ -443,7 +443,7 @@ def render_sidebar(root, out_url, groups):
             txt = zh_t if zh_mode else en_t
             badge = '<span class="sb-en-badge">EN</span>' if en_only else ""
             rows.append(
-                f'<a class="sb-row" href="{root}{href}" '
+                f'<a class="sb-row" href="{root}{href}" title="{html.escape(txt)}" '
                 f'data-en-href="{root}{en_u}" data-zh-href="{root}{zh_u}"{cur}>'
                 f'<span class="sb-row-label" data-en="{html.escape(en_t)}" data-zh="{html.escape(zh_t)}">{html.escape(txt)}</span>'
                 f'{badge}</a>'
@@ -451,7 +451,7 @@ def render_sidebar(root, out_url, groups):
         g_txt = zh_g if zh_mode else en_g
         parts.append(
             f'<details class="sb-group" data-group="{key}"{open_attr}>'
-            f'<summary class="sb-group-head">'
+            f'<summary class="sb-group-head" title="{html.escape(g_txt)}">'
             f'<span class="sb-group-label">{chevron}<span data-en="{html.escape(en_g)}" data-zh="{html.escape(zh_g)}">{html.escape(g_txt)}</span></span>'
             f'<span class="sb-group-count">{len(items)}</span>'
             f'</summary>'
