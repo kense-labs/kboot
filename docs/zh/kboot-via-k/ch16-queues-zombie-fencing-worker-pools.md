@@ -24,6 +24,8 @@ WHERE id = ? AND status = 'running' AND lease_epoch = ?
 
 过期 Worker A 提交 `lease_epoch = 1` 时 `sqlite_changes == 0`，写入被拒（`JobQueueLease.tla`：`BatchCountAtMostOne`、`SingleActiveOwner`、`AttemptsBounded`）。
 
+<!-- KB_LAB:tla_lease_fence -->
+
 ---
 
 ## 16.3 父子任务链（`JobChainHandoff.tla`）与取消安全 `JobLeaseGuard`

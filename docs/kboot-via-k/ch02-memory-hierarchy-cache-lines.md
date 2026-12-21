@@ -2,6 +2,8 @@
 
 CPU clock speeds stopped scaling twenty years ago; memory bandwidth and cache-line traffic now govern backend throughput. A single L3 miss to DRAM (~80–100 ns) stalls a 3.5 GHz core for **300+ clock cycles**—enough time to execute ~1,500 ALU instructions. This chapter dissects how KBoot structures its data in memory to keep hot bytes inside L1d/L2 cache lines, eliminate pointer chasing, prevent cross-core MESI false sharing, and avoid split-lock penalties.
 
+<!-- KB_LAB:cache_line -->
+
 ---
 
 ## 2.1 Spatial Locality, Hardware Prefetchers & `u8[..N]` AoS Layout

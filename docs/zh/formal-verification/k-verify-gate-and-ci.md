@@ -16,6 +16,8 @@
 
 > **严格 Fail-Closed 原则**：只要出现任意一条 `Vacuous`、`Weak-Spec`、`Counterexample`、`Unknown` 或 `Timeout`，`k verify` 一律返回非零退出码，**绝不**静默放行或签发 `--proof-cert` 证明证书。
 
+<!-- KB_LAB:k_verify_gate -->
+
 ---
 
 ## 2. `k verify` 与 `k claims` 完整命令行参考

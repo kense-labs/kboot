@@ -22,6 +22,8 @@ When the K compiler compiles an `async fn`, it lowers the function into an expli
 
 This is why putting unnecessary `yield_now()` calls in `async fn` is an anti-pattern flagged by `kboot audit`: every artificial `await` splits the state machine into extra states and spills live registers into the coroutine frame unnecessarily.
 
+<!-- KB_LAB:coroutine_unwind -->
+
 ---
 
 ## 5.2 Cooperative `task_scope()` Scheduling Quantum (`serve_concurrent_loop`)

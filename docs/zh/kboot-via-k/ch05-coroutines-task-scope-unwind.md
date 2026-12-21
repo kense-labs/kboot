@@ -17,6 +17,8 @@
 
 K 编译器将每个 `async fn` 降级为一个扁平的**有限状态机结构体**：仅包含一个状态枚举字段与跨 `await` 存活的局部变量，零栈拷贝、零分段栈探测。这也是 `kboot audit` 严禁在 `async fn` 开头插入无意义 `yield_now()` 的硬件原因——每多写一个无谓的 `await`，状态机就多切出一个状态并把寄存器溢写回帧内存。
 
+<!-- KB_LAB:coroutine_unwind -->
+
 ---
 
 ## 5.2 协作式 `task_scope()` 调度时间片（`serve_concurrent_loop`）

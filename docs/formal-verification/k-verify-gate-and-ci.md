@@ -16,6 +16,8 @@ Every `ensures` clause passes three consecutive, non-skippable fail-closed phase
 
 > **Fail-Closed Guarantee**: Any `Vacuous`, `Weak-Spec`, `Counterexample`, `Unknown`, or `Timeout` causes `k verify` to exit non-zero and strictly refuses to issue a `--proof-cert`.
 
+<!-- KB_LAB:k_verify_gate -->
+
 ---
 
 ## 2. Complete `k verify` & `k claims` CLI Reference

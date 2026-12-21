@@ -21,6 +21,7 @@ Start from the top and progress deeper as needed — beginner guides and the K S
 
 ## Architecture & Visual Blueprints
 
+- [Interactive Internals Lab (6 Live Simulators)](interactive-labs.md) — *K, Byte by Byte*-style interactive labs for 64B cache lines & false sharing, Prefix8 `u64` routing, LIFO coroutine `using` unwinds, 128B LUT validation, TLA+ `lease_epoch` zombie fencing, and K's 3-phase `k verify` proof gate.
 - [Architecture & First-Principles DDD](architecture.md) — The 4 non-negotiable invariants, 4-layer DDD layout, 5 compile-time convention namespaces, and K memory ergonomics for backend services.
 - [7 Architecture Diagrams](diagrams.md) — Interactive vector blueprints (auto-adapting to light/dark themes) covering package layering, compile-time namespaces, HTTP reactor, transactional outbox, queues/workflows, 5-process mesh, and TLA+ verification.
 

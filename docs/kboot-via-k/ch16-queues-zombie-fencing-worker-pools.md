@@ -24,6 +24,8 @@ t = 32s  Worker B claims job #42 -> status='running', lease_epoch=2, lease_until
 t = 33s  Worker A unfreezes and attempts to mark job #42 completed (or failed!)
 ```
 
+<!-- KB_LAB:tla_lease_fence -->
+
 Every claim increments `lease_epoch = lease_epoch + 1`, and both `kboot_queue::job_lease_complete` (`kboot_queue.k:1069`) and `kboot_queue::job_lease_fail` (`kboot_queue.k:1081`) execute:
 
 ```sql

@@ -26,6 +26,7 @@ if SITE not in sys.path:
     sys.path.insert(0, SITE)
 
 from code_links import build_symbol_index, enhance_html_code_and_links
+from interactive_labs import replace_lab_placeholders
 from kui_shell import render_actions, render_topnav_island
 from landing import (
     render_guide_bot,
@@ -105,6 +106,7 @@ for pattern in ("svg/*.svg", "svg/zh/*.svg"):
     COPIES += sorted(os.path.relpath(p, ROOT).replace(os.sep, "/") for p in glob.glob(os.path.join(ROOT, "docs", "diagrams", pattern)))
 
 ASSET_ARGS = []
+LABS_VER = ""
 
 # Full 1:1 EN <-> ZH document pairs across the entire site
 EN_TO_ZH = {
@@ -148,7 +150,8 @@ TOPNAV_ITEMS = [
     ("Docs", "文档", "docs/index.html", "docs/zh/index.html",
      {"docs/index.html", "docs/zh/index.html", "docs/quickstart.html", "docs/zh/quickstart.html",
       "docs/architecture.html", "docs/zh/architecture.html", "docs/roadmap.html", "docs/zh/roadmap.html",
-      "docs/diagrams.html", "docs/zh/diagrams.html", "docs/verification.html", "docs/zh/verification.html",
+      "docs/diagrams.html", "docs/zh/diagrams.html", "docs/interactive-labs.html", "docs/zh/interactive-labs.html",
+      "docs/verification.html", "docs/zh/verification.html",
       "docs/benchmarks.html", "docs/zh/benchmarks.html",
       "ARCHITECTURE.html", "AGENTS.html", "docs/site/index.html", "docs/zh/site.html"},
      ("docs/stdlib/", "docs/zh/stdlib/", "docs/formal-verification/", "docs/zh/formal-verification/",
@@ -186,6 +189,7 @@ def label_pair(en_url, page_titles):
         "docs/architecture.html": ("Architecture & DDD", "架构设计与 DDD 分层"),
         "docs/roadmap.html": ("Kense OS Roadmap", "Kense OS 演进路线图"),
         "docs/diagrams.html": ("Architecture Diagrams", "7 张架构图解"),
+        "docs/interactive-labs.html": ("Interactive Internals Lab", "交互式原理实验室 (6)"),
         "docs/quickstart.html": ("10-Min Quick Start", "10 分钟快速上手"),
         "docs/stdlib/core-strings-collections.html": ("Core, Strings & Collections", "核心、字符串与集合"),
         "docs/stdlib/os-time-json-encoding.html": ("OS, Time, JSON & Encoding", "OS、时间、JSON 与编解码"),
@@ -292,6 +296,7 @@ def build_sidebar_groups():
         "index.html",
         "docs/index.html",
         "docs/quickstart.html",
+        "docs/interactive-labs.html",
         "docs/architecture.html",
         "docs/roadmap.html",
         "docs/diagrams.html",
@@ -686,8 +691,10 @@ def apply_kui_chrome(out_path, root, out_url, src_rel, groups, sym_index=None, i
     raw = raw.replace("<!--KUI_ACTIONS-->", render_lang_dropdown(root, out_url))
     raw = raw.replace("<!--KUI_SIDEBAR-->", render_sidebar(root, out_url, groups))
     raw = raw.replace("<!--KUI_LANDING-->", render_landing(root, zh_mode) if is_home else "")
+    raw, has_labs = replace_lab_placeholders(raw, zh=zh_mode)
     raw = raw.replace("<!--KUI_EXTRA_HEAD-->", "")
-    raw = raw.replace("<!--KUI_EXTRA_SCRIPTS-->", "")
+    extra_scripts = f'<script src="{root}interactive_labs.js?v={LABS_VER}"></script>' if has_labs else ""
+    raw = raw.replace("<!--KUI_EXTRA_SCRIPTS-->", extra_scripts)
     back_lbl = "返回顶部" if zh_mode else "Back to top"
     btt_fab = (
         f'<button type="button" id="k-btt-fab" class="k-btt-fab" data-back-top '
@@ -877,7 +884,7 @@ def main():
         shutil.rmtree(out_dir)
     os.makedirs(out_dir)
 
-    for asset in ("style.css", "search.js", "site.js"):
+    for asset in ("style.css", "search.js", "site.js", "interactive_labs.js"):
         shutil.copy(os.path.join(SITE, asset), os.path.join(out_dir, asset))
 
     from generate_search import build_index
@@ -885,6 +892,9 @@ def main():
     def file_hash(fname):
         with open(os.path.join(SITE, fname), "rb") as f:
             return hashlib.sha256(f.read()).hexdigest()[:10]
+
+    global LABS_VER
+    LABS_VER = file_hash("interactive_labs.js")
 
     ASSET_ARGS.extend([
         "--metadata", "searchfile=" + build_index(out_dir),

@@ -2928,7 +2928,7 @@
     if (!body) return;
     var activeLang = getActiveLang();
     body.querySelectorAll("div.sourceCode, pre").forEach(function (block) {
-      if (block.closest("[data-kb-scrolly], .kb-code-window, .kui-mermaid-wrap")) return;
+      if (block.closest("[data-kb-scrolly], .kb-code-window, .kui-mermaid-wrap, .k-lab-fig")) return;
       if (block.classList.contains("mermaid")) return;
       if (block.tagName === "PRE" && block.parentElement && block.parentElement.classList.contains("sourceCode")) return;
       if (block.parentElement && block.parentElement.classList.contains("kui-code-wrap")) return;

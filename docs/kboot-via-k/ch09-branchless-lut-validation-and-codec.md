@@ -19,6 +19,8 @@ Consider classifying one byte `c` as an email local-part character (`a-z`, `A-Z`
   ```
   Classifying `c` compiles to **one L1d byte load (`LDRB`) + one bitwise `TST`/`AND`**—data-dependent, zero mispredicted character-class branches, and permanently pinned in L1d (128 bytes out of 64 KiB = 0.2% of L1d!).
 
+<!-- KB_LAB:lut_validate -->
+
 ---
 
 ## 9.2 How `checkfree fn` Strips Hardware Bounds-Check Branches

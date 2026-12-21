@@ -18,6 +18,8 @@ CPU execution:         CMP x0, x1  ->  NE -> skip entire route in 1 cycle (0 loo
 
 Even for routes shorter than 8 bytes, length + packed prefix masks reject > 95% of non-matching routes without ever entering segment splitting or `{param}` extraction.
 
+<!-- KB_LAB:prefix8 -->
+
 ---
 
 ## 7.2 Three-Pass Compile-Time Dispatch (`dispatch_routes_guarded`)
