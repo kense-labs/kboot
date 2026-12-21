@@ -24,6 +24,9 @@ def collect_pages():
     for src in sorted(glob.glob(os.path.join(ROOT, "docs", "stdlib", "*.md"))):
         name = os.path.basename(src)
         pages.append(("docs/stdlib/" + name, "docs/stdlib/" + name[:-3] + ".html"))
+    for src in sorted(glob.glob(os.path.join(ROOT, "docs", "formal-verification", "*.md"))):
+        name = os.path.basename(src)
+        pages.append(("docs/formal-verification/" + name, "docs/formal-verification/" + name[:-3] + ".html"))
     for src in sorted(glob.glob(os.path.join(ROOT, "docs", "packages", "*.md"))):
         name = os.path.basename(src)
         pages.append(("docs/packages/" + name, "docs/packages/" + name[:-3] + ".html"))
@@ -39,6 +42,9 @@ def collect_pages():
     for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "stdlib", "*.md"))):
         name = os.path.basename(src)
         pages.append(("docs/zh/stdlib/" + name, "docs/zh/stdlib/" + name[:-3] + ".html"))
+    for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "formal-verification", "*.md"))):
+        name = os.path.basename(src)
+        pages.append(("docs/zh/formal-verification/" + name, "docs/zh/formal-verification/" + name[:-3] + ".html"))
     for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "packages", "*.md"))):
         name = os.path.basename(src)
         pages.append(("docs/zh/packages/" + name, "docs/zh/packages/" + name[:-3] + ".html"))

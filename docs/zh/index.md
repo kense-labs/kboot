@@ -13,10 +13,11 @@
 | **1. 入门 · 10 分钟跑通** | [10 分钟快速上手](quickstart.md) | 克隆验证、`kboot doctor`、`kboot new`、声明 `@Table`/`@Post` 并启动 `kboot dev` 热重载 |
 | **2. 基础 · K 标准库参考** | [核心与集合](stdlib/core-strings-collections.md) · [OS/时间/JSON](stdlib/os-time-json-encoding.md) · [异步/网络/FFI](stdlib/async-net-crypto-ffi.md) | 系统查阅 K 语言数组/切片、`std`/`dictionary`/`os`/`time`/`json`/`base64`/`regex`/`tasks`/`net`/`crypto`/`tls`/`ffi` 核心 API 及与 KBoot 的分工边界 |
 | **3. 实战 · 全栈开发** | [KBoot 完整教材（9 章）](tutorial.md) | 从 `import kboot.prelude;` 和 DDD 建模出发，一路贯穿 ORM、队列、工作流 Saga、WebSocket、Inertia v2 与微服务网格 |
-| **4. 演练 · 可运行项目** | [5 个实战示例小项目](examples.md) | `orders_api`、`taskboard_realtime`、`payout_saga`、`saas_console` 与 5 进程 `kpm_cluster`，附全量高亮 K 源码 |
-| **5. 查阅 · 模块 API 手册** | [全部 13 个子组件参考](#全部-13-个子组件参考) | 逐包查阅装饰器、核心结构体、函数签名与分布式并发安全不变量 |
-| **6. 验收 · 形式化验证与性能** | [TLA+ 形式化验证](verification.md) · [16 项纯 K 基准](benchmarks.md) | 34 套 TLC 2.19 形式化规约、6 场 5 进程并发风暴实测以及 16 项纯 K 微基准 |
-| **7. 进阶 · 底层硬件内核** | [《KBoot via K》深度专栏（5 卷 20 章）](kboot-via-k/index.md) | 比肩《CLR via C#》的底层专著：237 KB L2 驻留、64B 缓存行与伪共享、TSO/ARM64 原子序、百万 RPS 流水线、单缓存行 SHA-256、NVMe WAL、PG v3 单 RTT 线协议与 34 套 TLA+ 反例取证 |
+| **4. 核心能力 · 原生数学形式化验证** | [01 安全阶梯与契约](formal-verification/safety-ladder-contracts.md) · [02 循环递归与高级证明](formal-verification/loops-recursion-and-advanced.md) · [03 三阶段门禁与 CI](formal-verification/k-verify-gate-and-ci.md) · [04 KBoot 内核与 TLA+ 双轨](formal-verification/kboot-formal-architecture.md) | 零外部依赖纯 K 内置定理证明器（`k verify` / `k claims`）、8 级安全阶梯（`checkfree`/`abortfree`/`total`/`nowrap`）、`requires`/`ensures`/`struct invariant`、零可信基 Houdini、有界浮点、三阶段门禁与离线验签，以及 KBoot 全 12 子包 38 个 `checkfree fn` 内核 |
+| **5. 演练 · 可运行项目** | [5 个实战示例小项目](examples.md) | `orders_api`、`taskboard_realtime`、`payout_saga`、`saas_console` 与 5 进程 `kpm_cluster`，附全量高亮 K 源码 |
+| **6. 查阅 · 模块 API 手册** | [全部 13 个子组件参考](#全部-13-个子组件参考) | 逐包查阅装饰器、核心结构体、函数签名与分布式并发安全不变量 |
+| **7. 验收 · TLA+ 并发验证与性能** | [34 套 TLA+ 形式化验证](verification.md) · [16 项纯 K 基准](benchmarks.md) | 34 套 TLC 2.19 形式化规约、6 场 5 进程并发风暴实测以及 16 项纯 K 微基准 |
+| **8. 进阶 · 底层硬件内核** | [《KBoot via K》深度专栏（5 卷 20 章）](kboot-via-k/index.md) | 比肩《CLR via C#》的底层专著：237 KB L2 驻留、64B 缓存行与伪共享、TSO/ARM64 原子序、百万 RPS 流水线、单缓存行 SHA-256、NVMe WAL、PG v3 单 RTT 线协议与 34 套 TLA+ 反例取证 |
 
 ## 架构设计与矢量图解
 

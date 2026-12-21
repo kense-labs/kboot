@@ -329,9 +329,10 @@ All 16 core subsystem microbenchmarks below run **100% Pure-K** code compiled wi
 
 ## Documentation
 
-- **Live Documentation Site**: [https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/) (223 bilingual pages, auto-deployed via `.github/workflows/pages.yml`)
-- [`docs/index.md`](docs/index.md) — Documentation Hub (progressive order: Quick Start → K Standard Library → 9-Chapter Textbook → All 13 Subpackages → TLA+ & Benchmarks → Advanced Internals)
+- **Live Documentation Site**: [https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/) (231 bilingual pages, auto-deployed via `.github/workflows/pages.yml`)
+- [`docs/index.md`](docs/index.md) — Documentation Hub (progressive order: Quick Start → K Standard Library → 9-Chapter Textbook → Native Formal Verification → All 13 Subpackages → TLA+ & Benchmarks → Advanced Internals)
 - [`docs/stdlib/core-strings-collections.md`](docs/stdlib/core-strings-collections.md) — **K Standard Library Reference** (`std`, `dictionary`, `os`, `time`, `json`, `base64`, `regex`, `tasks`, `net`, `crypto`, `tls`, `ffi`)
+- [`docs/formal-verification/safety-ladder-contracts.md`](docs/formal-verification/safety-ladder-contracts.md) — **Native Mathematical Formal Verification** (4-chapter dedicated guide: `k verify` / `k claims`, 8-rung safety ladder, `nowrap` / `requires` / `ensures` / `struct invariant`, Zero-TCB Houdini, finite-float Real, 3-phase gate, offline `--verify-cert` & KBoot's 38 `checkfree fn` kernels)
 - [`docs/kboot-via-k/index.md`](docs/kboot-via-k/index.md) — **《KBoot via K》** (Advanced 5-Part / 20-Chapter Hardware-First Internals Monograph)
 - [`README.zh-CN.md`](README.zh-CN.md) — 简体中文完整文档
 - [`docs/roadmap.md`](docs/roadmap.md) — KBoot × Kense OS Roadmap & Delivery Matrix

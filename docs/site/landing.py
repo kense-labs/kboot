@@ -595,6 +595,7 @@ def render_landing(root, zh):
     docs_href = f"{root}docs/zh/index.html" if zh else f"{root}docs/index.html"
     qs_href = f"{root}docs/zh/quickstart.html" if zh else f"{root}docs/quickstart.html"
     stdlib_href = f"{root}docs/zh/stdlib/core-strings-collections.html" if zh else f"{root}docs/stdlib/core-strings-collections.html"
+    fv_href = f"{root}docs/zh/formal-verification/safety-ladder-contracts.html" if zh else f"{root}docs/formal-verification/safety-ladder-contracts.html"
     kvk_href = f"{root}docs/zh/kboot-via-k/index.html" if zh else f"{root}docs/kboot-via-k/index.html"
     tut_href = f"{root}docs/zh/tutorial.html" if zh else f"{root}docs/tutorial.html"
     pkg_base = f"{root}docs/zh/packages/" if zh else f"{root}docs/packages/"
@@ -923,8 +924,8 @@ async fn kboot_routes::create_order(
   <section class="k-section k-bounds kb-proofs" id="kb-proofs" aria-labelledby="kb-proofs-heading">
     <div class="k-section-head">
       <div>
-        <h2 id="kb-proofs-heading">{_t(zh, "生产级正确性与原生性能实测", "Formally verified concurrency & native throughput")}</h2>
-        <p class="k-section-note">{_t(zh, "9 套 TLC 2.19 TLA+ 形式化规约守护所有有状态协议，16 项纯 K 基准均在 Apple Silicon ARM64（-O3 --lto）下实测。", "9 TLC 2.19 TLA+ specs prove every stateful protocol, alongside 16 Pure-K benchmarks measured with k build -O3 --lto.")}</p>
+        <h2 id="kb-proofs-heading">{_t(zh, "原生数学形式化验证、34 套 TLA+ 与原生性能实测", "Native mathematical proofs, 34 TLA+ specs & native speed")}</h2>
+        <p class="k-section-note">{_t(zh, "K 编译器零外部依赖内置数学证明器（k verify）+ 全 12 子包 38 个 checkfree fn 内核 + 34 套 TLC 2.19 TLA+ 规约，配合 Apple Silicon ARM64（-O3 --lto）下 16 项纯 K 基准。", "Zero-dependency built-in pure-K prover (k verify) + 38 checkfree fn kernels across all 12 crates + 34 TLC 2.19 TLA+ specs, alongside 16 Pure-K benchmarks with k build -O3 --lto.")}</p>
       </div>
       <a class="k-more-link" href="{bench_href}">{_t(zh, "查看全部 16 项基准", "Full benchmarks")} <span aria-hidden="true">→</span></a>
     </div>
@@ -950,15 +951,15 @@ async fn kboot_routes::create_order(
 
     <div class="k-clean-pillars">
       <article class="k-pillar-card">
-        <h3><a href="{diag_href}">{_t(zh, "7 张高清矢量架构图解", "7 Vector Architecture Diagrams")} <span aria-hidden="true">→</span></a></h3>
-        <p>{_t(zh, "覆盖 13 包依赖图、5 大编译期命名空间、HTTP Reactor、DDD 外箱、Saga 引擎与 5 进程集群，原生支持深浅色切换。", "Covering the 13-package DAG, 5 namespaces, HTTP reactor, DDD outbox, Saga engine, and 5-process mesh in light & dark themes.")}</p>
+        <h3><a href="{fv_href}">{_t(zh, "K 原生数学形式化验证（k verify）", "Native Mathematical Proofs (k verify)")} <span aria-hidden="true">→</span></a></h3>
+        <p>{_t(zh, "零外部依赖内置证明器：checkfree / abortfree / total / nowrap、requires/ensures、struct invariant、循环/递归归纳、零依赖有界浮点与三阶段门禁 + 38 个 KBoot checkfree 内核。", "Zero-dep built-in prover: checkfree/abortfree/total/nowrap, requires/ensures, struct invariants, Houdini loops, finite-float Real, 3-phase gate & 38 KBoot checkfree kernels.")}</p>
       </article>
       <article class="k-pillar-card">
-        <h3><a href="{ver_href}">{_t(zh, "9 套 TLA+ 规约与 6 场竞态风暴", "9 TLA+ Specs & 6 Live Race Storms")} <span aria-hidden="true">→</span></a></h3>
+        <h3><a href="{ver_href}">{_t(zh, "34 套 TLA+ 规约与 6 场竞态风暴", "34 TLA+ Specs & 6 Live Race Storms")} <span aria-hidden="true">→</span></a></h3>
         <p>{_t(zh, "源码精确行锚定 + 突变体杀伤证明 + 真实 5 进程 ./kpm 并发风暴实测，全部规约源码支持站内高亮直阅。", "Source-anchored TLC 2.19 proofs, mutant-killed invariants, and 5-process race tests with syntax-highlighted .tla source.")}</p>
       </article>
       <article class="k-pillar-card">
-        <h3><a href="{bench_href}">{_t(zh, "16 项纯 K 基准与跨平台体量", "16 Pure-K Benchmarks & Footprint")} <span aria-hidden="true">→</span></a></h3>
+        <h3><a href="{bench_href}">{_t(zh, "16 项纯 K 基准与 7 张矢量图解", "16 Pure-K Benchmarks & 7 Diagrams")} <span aria-hidden="true">→</span></a></h3>
         <p>{_t(zh, "完整公开解析、路由、校验、JWT、SQLite LRU、队列与 WebSocket 实测吞吐，以及 macOS / Linux / Windows 二进制体积。", "Full methodology and numbers across HTTP, validation, JWT, SQLite LRU, queue, WebSockets, and cross-platform binary sizes.")}</p>
       </article>
     </div>
@@ -978,6 +979,7 @@ def render_landing_footer(root, zh, source_rel):
     docs_home = f"{root}docs/zh/index.html" if zh else f"{root}docs/index.html"
     qs = f"{root}docs/zh/quickstart.html" if zh else f"{root}docs/quickstart.html"
     stdlib = f"{root}docs/zh/stdlib/core-strings-collections.html" if zh else f"{root}docs/stdlib/core-strings-collections.html"
+    fv = f"{root}docs/zh/formal-verification/safety-ladder-contracts.html" if zh else f"{root}docs/formal-verification/safety-ladder-contracts.html"
     kvk = f"{root}docs/zh/kboot-via-k/index.html" if zh else f"{root}docs/kboot-via-k/index.html"
     tut = f"{root}docs/zh/tutorial.html" if zh else f"{root}docs/tutorial.html"
     pkgs = f"{root}docs/zh/packages/kboot.html" if zh else f"{root}docs/packages/kboot.html"
@@ -1023,7 +1025,8 @@ def render_landing_footer(root, zh, source_rel):
       <div class="k-footer-col">
         <h3>{_t(zh, "验证与源码", "Proofs & Source")}</h3>
         <ul>
-          <li><a href="{ver}">{_t(zh, "TLA+ 与多进程压测", "TLA+ & Race Suite")}</a></li>
+          <li><a href="{fv}">{_t(zh, "原生数学形式化验证", "Native Formal Verification")}</a></li>
+          <li><a href="{ver}">{_t(zh, "34 套 TLA+ 与竞态压测", "34 TLA+ & Race Suite")}</a></li>
           <li><a href="{bench}">{_t(zh, "16 项纯 K 基准", "16 Pure-K Benchmarks")}</a></li>
           <li><a href="https://github.com/kense-labs/kboot">GitHub · kense-labs/kboot</a></li>
         </ul>

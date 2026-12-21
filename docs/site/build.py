@@ -50,6 +50,9 @@ for src in sorted(glob.glob(os.path.join(ROOT, "docs", "*.md"))):
 for src in sorted(glob.glob(os.path.join(ROOT, "docs", "stdlib", "*.md"))):
     name = os.path.basename(src)
     PAGES.append(("docs/stdlib/" + name, "docs/stdlib/" + name[:-3] + ".html"))
+for src in sorted(glob.glob(os.path.join(ROOT, "docs", "formal-verification", "*.md"))):
+    name = os.path.basename(src)
+    PAGES.append(("docs/formal-verification/" + name, "docs/formal-verification/" + name[:-3] + ".html"))
 for src in sorted(glob.glob(os.path.join(ROOT, "docs", "packages", "*.md"))):
     name = os.path.basename(src)
     PAGES.append(("docs/packages/" + name, "docs/packages/" + name[:-3] + ".html"))
@@ -65,6 +68,9 @@ for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "*.md"))):
 for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "stdlib", "*.md"))):
     name = os.path.basename(src)
     PAGES.append(("docs/zh/stdlib/" + name, "docs/zh/stdlib/" + name[:-3] + ".html"))
+for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "formal-verification", "*.md"))):
+    name = os.path.basename(src)
+    PAGES.append(("docs/zh/formal-verification/" + name, "docs/zh/formal-verification/" + name[:-3] + ".html"))
 for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "packages", "*.md"))):
     name = os.path.basename(src)
     PAGES.append(("docs/zh/packages/" + name, "docs/zh/packages/" + name[:-3] + ".html"))
@@ -114,6 +120,10 @@ for src in sorted(glob.glob(os.path.join(ROOT, "docs", "stdlib", "*.md"))):
     stem = os.path.basename(src)[:-3]
     if os.path.exists(os.path.join(ROOT, "docs", "zh", "stdlib", stem + ".md")):
         EN_TO_ZH[f"docs/stdlib/{stem}.html"] = f"docs/zh/stdlib/{stem}.html"
+for src in sorted(glob.glob(os.path.join(ROOT, "docs", "formal-verification", "*.md"))):
+    stem = os.path.basename(src)[:-3]
+    if os.path.exists(os.path.join(ROOT, "docs", "zh", "formal-verification", stem + ".md")):
+        EN_TO_ZH[f"docs/formal-verification/{stem}.html"] = f"docs/zh/formal-verification/{stem}.html"
 for src in sorted(glob.glob(os.path.join(ROOT, "docs", "packages", "*.md"))):
     stem = os.path.basename(src)[:-3]
     if os.path.exists(os.path.join(ROOT, "docs", "zh", "packages", stem + ".md")):
@@ -149,7 +159,11 @@ TOPNAV_ITEMS = [
     ("Examples", "示例项目", "docs/examples.html", "docs/zh/examples.html",
      {"docs/examples.html", "docs/zh/examples.html"}),
     ("Benchmarks", "性能与验证", "docs/benchmarks.html", "docs/zh/benchmarks.html",
-     {"docs/benchmarks.html", "docs/zh/benchmarks.html", "docs/verification.html", "docs/zh/verification.html"}),
+     {"docs/benchmarks.html", "docs/zh/benchmarks.html", "docs/verification.html", "docs/zh/verification.html",
+      "docs/formal-verification/safety-ladder-contracts.html", "docs/zh/formal-verification/safety-ladder-contracts.html",
+      "docs/formal-verification/loops-recursion-and-advanced.html", "docs/zh/formal-verification/loops-recursion-and-advanced.html",
+      "docs/formal-verification/k-verify-gate-and-ci.html", "docs/zh/formal-verification/k-verify-gate-and-ci.html",
+      "docs/formal-verification/kboot-formal-architecture.html", "docs/zh/formal-verification/kboot-formal-architecture.html"}),
 ]
 
 
@@ -181,6 +195,10 @@ def label_pair(en_url, page_titles):
         "docs/stdlib/core-strings-collections.html": ("Core, Strings & Collections", "核心、字符串与集合"),
         "docs/stdlib/os-time-json-encoding.html": ("OS, Time, JSON & Encoding", "OS、时间、JSON 与编解码"),
         "docs/stdlib/async-net-crypto-ffi.html": ("Async, Net, Crypto & FFI", "异步、网络、密码学与 FFI"),
+        "docs/formal-verification/safety-ladder-contracts.html": ("01 · Safety Ladder & Contracts", "01 · 安全阶梯与契约语法"),
+        "docs/formal-verification/loops-recursion-and-advanced.html": ("02 · Loops, Recursion & Prover", "02 · 循环、递归与高级证明"),
+        "docs/formal-verification/k-verify-gate-and-ci.html": ("03 · 3-Phase Gate & CI Audit", "03 · 三阶段门禁与 CI 审计"),
+        "docs/formal-verification/kboot-formal-architecture.html": ("04 · KBoot Kernels & TLA+", "04 · KBoot 内核与 TLA+ 双轨"),
         "docs/kboot-via-k/index.html": ("Preface · 20-Ch Map", "序言 · 硬件阶梯与目录"),
         "docs/kboot-via-k/ch01-aot-binary-icache-execution.html": ("01 · AOT 237KB & iCache", "01 · AOT 237KB 与 iCache"),
         "docs/kboot-via-k/ch02-memory-hierarchy-cache-lines.html": ("02 · 64B Cache & False Sharing", "02 · 64B 缓存行与伪共享"),
@@ -287,6 +305,12 @@ def build_sidebar_groups():
         "docs/stdlib/core-strings-collections.html",
         "docs/stdlib/os-time-json-encoding.html",
         "docs/stdlib/async-net-crypto-ffi.html",
+    ]
+    formal_order = [
+        "docs/formal-verification/safety-ladder-contracts.html",
+        "docs/formal-verification/loops-recursion-and-advanced.html",
+        "docs/formal-verification/k-verify-gate-and-ci.html",
+        "docs/formal-verification/kboot-formal-architecture.html",
     ]
     kvk_groups = [
         ("kvk-p1", "KBoot via K · I. Hardware", "KBoot via K · 一 硬件与 DI", [
@@ -423,9 +447,10 @@ def build_sidebar_groups():
     add_group("overview", "Overview & Getting Started", "概览与快速上手", overview_order, True)
     add_group("stdlib", "K Standard Library", "K 标准库参考", stdlib_order, True)
     add_group("textbook", "Textbook & Mini-Projects", "教材与实战项目", textbook_order, True)
+    add_group("formal-verify", "Native Formal Verification", "原生数学形式化验证", formal_order, True)
     for gkey, gen, gzh, gurls, gopen in module_groups:
         add_group(gkey, gen, gzh, gurls, gopen)
-    add_group("quality", "Verification & Benchmarks", "形式化验证与基准", quality_order, False)
+    add_group("quality", "TLA+ Proofs & Benchmarks", "TLA+ 并发验证与基准", quality_order, False)
     for gkey, gen, gzh, gurls, gopen in kvk_groups:
         add_group(gkey, gen, gzh, gurls, gopen)
 
