@@ -34,7 +34,8 @@
 | `maintenance_tick` | `maintenance_tick(db, queue, now_ms) -> i64` | 清理过期 TTL 缓存 + 回收过期队列租约 + 回收过期 Outbox 租约 + 唤醒到期休眠工作流，返回总处理条数 |
 | `run_app_tick` | `run_app_tick<Ctx>(db, ctx, now_ms)` | 执行 `maintenance_tick` + `kboot_queue::tick_scheduled_jobs` |
 | `serve_reactor_loop` | `serve_reactor_loop<OnStep>(app, reactor, tick_interval_ms)` | 单工作线程 512-Peer 非阻塞 Reactor 主循环（含半包粘包紧凑缓冲 `compact_partial_arena`） |
-| `serve_app` | `serve_app<Ctx, CheckAuth>(app, db, ctx, rl, metrics, tick_interval_ms) -> i32` | 生产推荐总入口：自动按 `app.workers` 启动 Reactor 并在每个 `tick_interval_ms` 执行维护任务 |
+| `run_startup_hooks` / `run_shutdown_hooks` | `run_startup_hooks<Ctx>(ctx) -> bool` | 编译期展开执行 `namespace kboot_lifecycle` 中的 `@OnStart`/`@OnStartSync`（打开监听前快速失败校验）与 `@OnShutdown`/`@OnShutdownSync`（严格等待 `activeConns == 0` 排空后执行，经 `GracefulLifecycle.tla` 形式化验证） |
+| `serve_app` | `serve_app<Ctx, CheckAuth>(app, db, ctx, rl, metrics, tick_interval_ms) -> i32` | 生产推荐总入口：按序执行 `@OnStart`、启动 Reactor 与维护 Tick、优雅排空在途连接并在最后执行 `@OnShutdown` |
 
 ## 3. 内置运维端点清单（零代码自动挂载）
 

@@ -1,7 +1,7 @@
-# `kboot-auth`：100% 纯 K 密码学原语、常量时间比较与 PBKDF2 密码哈希
+# `kboot-auth`：100% 纯 K Argon2id、密码学原语、常量时间比较与密码哈希
 
-> **所属子包**：`packages/kboot-auth/kboot_auth.k`（1,214 行，100% Pure K，零 OpenSSL / libsodium 依赖）  
-> **核心职责**：提供经过测试向量校验的纯 K SHA-256、HMAC-SHA256（带 64 槽密钥 midstate 缓存）、PBKDF2-HMAC-SHA256 密码存储、Base64url / Hex 编解码、OS CSPRNG 随机源与防时序侧信道攻击的常量时间比较 `ct_eq`。
+> **所属子包**：`packages/kboot-auth/kboot_auth.k`（100% Pure K，零 OpenSSL / libsodium 依赖）  
+> **核心职责**：提供 OWASP 首选纯 K RFC 9106 Argon2id PHC 密码哈希与零停机多格式委派校验（`password_verify_auto` / `password_needs_rehash`）、SHA-256、HMAC-SHA256（带 64 槽密钥 midstate 缓存）、PBKDF2-HMAC-SHA256、Ed25519 / ES256 JWKS、Base64url / Hex、OS CSPRNG 与 `checkfree fn ct_eq`。
 
 ## 1. 纯 K 密码学原语与安全设计
 
@@ -12,8 +12,9 @@
 | `hmac_sha256` / `hmac_sha256_hex` | `hmac_sha256(key, msg) -> u8[32]` | 内部通过 `hmac_sha256_cached_ctx` 缓存密钥 ipad/opad midstate（加锁并发安全），热路径 JWT 验签高达 **1.77M ops/s** |
 | `hmac_cache_evict` | `hmac_cache_evict(key)` | 密钥轮换吊销时主动从 midstate 缓存清除旧密钥 |
 | `fill_secure_random` | `fill_secure_random(out: u8[:])` | 直接调用操作系统 CSPRNG（macOS `arc4random_buf` / Linux `getrandom`） |
-| `password_hash` | `password_hash(password, iterations, out)` | 生成随机 16B Salt + PBKDF2-HMAC-SHA256，输出自描述字符串 `pbkdf2_sha256$<iters>$<salt_hex>$<hash_hex>` |
-| `password_verify` | `password_verify(password, stored) -> bool` | 解析迭代次数与盐值，使用 `ct_eq` 常量时间比对派生摘要 |
+| `password_hash_argon2id` / `password_verify_argon2id` | `password_hash_argon2id(pw, out, mem_kib=19456, iters=2, p=1)` | **OWASP 首选推荐**：纯 K RFC 9106 Argon2id PHC（`$argon2id$v=19$m=19456,t=2,p=1$...`）+ 16B CSPRNG 随机盐，抗 GPU/ASIC 暴力破解 |
+| `password_verify_auto` / `password_needs_rehash` | `password_verify_auto(pw, stored) -> bool` | 零停机多格式委派验证（同时兼容 `$argon2*` 与存量 `pbkdf2_sha256$`），配合 `password_needs_rehash` 实现登录期透明升级 |
+| `password_hash` / `password_verify` | `password_hash(password, iterations, out)` | 存量兼容 PBKDF2-HMAC-SHA256，使用 `ct_eq` 常量时间比对派生摘要 |
 | `base64url_encode` / `base64url_decode` | `base64url_decode(src, out) -> bool` | 无填充 RFC 4648 URL-safe Base64，严格拒绝非法字符与非规范尾比特 |
 | `hex_encode` / `hex_decode` | `hex_decode(src, out) -> bool` | 严格校验偶数长度与合法十六进制字符 |
 | `mask_secret` | `mask_secret(s, out)` | 保留极短前后缀并遮蔽中间主体，用于管理后台安全回显 |
@@ -23,13 +24,14 @@
 ```k
 import kboot_auth;
 
-fn register_user_password(plaintext: const u8[:], stored_out: u8[>..]& ) {
-    // 生产推荐 >= 100_000 次迭代；单元测试可用 1000 次加速
-    kboot_auth::password_hash(plaintext, 100000, stored_out);
+fn register_user_password(plaintext: const u8[:], stored_out: u8[>..]& ) -> bool {
+    // 默认采用 OWASP 推荐参数：m=19456 KiB (19 MiB), t=2, p=1
+    return kboot_auth::password_hash_argon2id(plaintext, stored_out);
 }
 
 fn login_verify(plaintext: const u8[:], stored_hash: const u8[:]) -> bool {
-    return kboot_auth::password_verify(plaintext, stored_hash);
+    // 同时支持新 Argon2id 与历史 PBKDF2 哈希，登录成功后可检测 password_needs_rehash 透明升级
+    return kboot_auth::password_verify_auto(plaintext, stored_hash);
 }
 ```
 

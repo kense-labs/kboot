@@ -15,7 +15,8 @@
 | `handle_app_request` | `handle_app_request<Ctx, CheckAuth>(app, db, ctx, rl, metrics, req, resp) { ... }` | Single-request full pipeline — ideal for socket-free `k test` integration tests |
 | `maintenance_tick` | `maintenance_tick(db, queue, now_ms) -> i64` | Prunes expired cache, reclaims expired queue & outbox leases, wakes due sleeping workflows |
 | `run_app_tick` | `run_app_tick<Ctx>(db, ctx, now_ms)` | Runs `maintenance_tick` + `kboot_queue::tick_scheduled_jobs` |
-| `serve_app` | `serve_app<Ctx, CheckAuth>(app, db, ctx, rl, metrics, tick_interval_ms) -> i32` | Production entry point: spawns `app.workers` reactor threads + periodic maintenance |
+| `run_startup_hooks` / `run_shutdown_hooks` | `run_startup_hooks<Ctx>(ctx) -> bool` | Runs compile-time `@OnStart`/`@OnStartSync` hooks fail-fast before listener open, and `@OnShutdown`/`@OnShutdownSync` hooks strictly after active connections drain (`GracefulLifecycle.tla`) |
+| `serve_app` | `serve_app<Ctx, CheckAuth>(app, db, ctx, rl, metrics, tick_interval_ms) -> i32` | Production entry point: runs `@OnStart`, spawns `app.workers` reactor threads + periodic maintenance, drains in-flight requests, then runs `@OnShutdown` |
 
 ## 2. Built-In Ops Endpoints
 

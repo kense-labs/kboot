@@ -1,0 +1,16 @@
+# model-check-design freeze: spec=GracefulLifecycle.tla config=GracefulLifecycle.cfg at 2026-12-21T06:16Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv fa1bcaec549d0d5e3b005a958be61928fda1e4f7b363eb4998dfae0e99e196e3 TypeOK
+inv 71280f09a72d684e94e734ecd4baf9623ebd6d6de245048fa4869f618e3a7108 ListenRequiresStartupOk
+inv fc35b86938cda7ea4617d2fe37eedbec93f16b2805e304cf1bf1febbe5bab27a ShutdownHooksAfterDrain
+inv 84a51faf58e79a85162ea08a560bb60106344f7d24334cf1dda00e70253322b9 NoAcceptDuringShutdown
+const MaxPeers 2
+action AcceptPeer
+action BeginDrain
+action CloseListenerAndRunShutdown
+action Done
+action FinishPeer
+action OpenListener
+action StartupAbort
+action StartupSucceed
+deadlock on

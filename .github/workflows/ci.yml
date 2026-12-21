@@ -33,23 +33,24 @@ jobs:
           make test-fuzz
 
   formal-verify:
-    name: 28 TLA+ / TLC 2.19 Formal Verification Specs
+    name: 29 TLA+ / TLC 2.19 Formal Verification Specs
     needs: hygiene-and-audit
     runs-on: self-hosted
     steps:
-      - name: Verify all 28 TLA+ specs (anchors + frozen digests + deadlock check)
+      - name: Verify all 29 TLA+ specs (anchors + frozen digests + deadlock check)
         run: |
           export PATH="$HOME/.local/bin:/opt/homebrew/opt/openjdk@21/bin:$PATH"
           make verify
 
   e2e-and-race:
-    name: Native E2E, 5-Process kpm Race Storms & kboot dev E2E
+    name: Native E2E, Soak/Drain, 5-Process kpm Race Storms & kboot dev E2E
     needs: [unit-examples-fuzz, formal-verify]
     runs-on: self-hosted
     steps:
-      - name: Run platform E2E, 5-process kpm race storms & dev server E2E
+      - name: Run soak/drain, platform E2E, 5-process kpm race storms & dev server E2E
         run: |
           export PATH="$HOME/.local/bin:$PATH"
+          make test-soak
           make test-e2e
           make test-kpm-race
           make test-dev-server

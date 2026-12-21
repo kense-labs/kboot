@@ -4,7 +4,7 @@
 
 ![9 套 TLA+ 形式化验证矩阵](../diagrams/svg/zh/tla-verification-matrix.svg)
 
-## 1. TLA+ / TLC 2.19 形式化检验（`specs/tla/` — 28 套规约）
+## 1. TLA+ / TLC 2.19 形式化检验（`specs/tla/` — 29 套规约）
 
 `specs/tla/` 下每份规约均通过 `anchors.sh` 与核心 K 源码精确行号绑定，经 TLC 2.19 穷举状态空间探索（开启死锁检测与 100% 动作覆盖率，Fail-Closed `VERDICT: PASS`），并通过注入缺陷突变体证明每条安全不变量都能稳定检出真实 Bug。
 
@@ -38,8 +38,9 @@
 | [`AsyncBulkheadIsolation.tla`](../../specs/tla/AsyncBulkheadIsolation.tla) | `kboot-mesh` | 取消安全异步舱壁限流器（`Bulkhead` / `BulkheadPermit`） | `inFlight <= MaxConcurrent` 严格上限、等待中途取消/超时下许可与等待者精确守恒、底层内存仅在关闭且零在途/零等待时幂等释放一次 |
 | [`AsyncKeepAliveDrain.tla`](../../specs/tla/AsyncKeepAliveDrain.tla) | `kboot-http` | 异步优先 HTTP/1.1 Keep-Alive 连接复用与优雅停机排空 | `activeConns` 精确守恒、进入 `draining` 后绝不再发 `Connection: keep-alive`、单连接复用请求数严格有界、停机排空必收敛至零活跃连接 |
 | [`PgTlsHandshake.tla`](../../specs/tla/PgTlsHandshake.tla) | `kboot-orm` | PostgreSQL `SSLRequest` + 纯 K RFC 8446 TLS 1.3 加密握手 | `PG_SSL_REQUIRE` 模式下严格零明文降级、仅在服务端回复 `'S'` 且握手成功后激活 TLS、失败/取消零 Socket 泄漏、握手失败前绝不发送认证凭据 |
+| [`GracefulLifecycle.tla`](../../specs/tla/GracefulLifecycle.tla) | `kboot-config` / `kboot` | 声明式 `@OnStart` / `@OnShutdown` 应用生命周期与监听排空顺序 | 监听端口仅在 `@OnStart` 全部成功后打开（`ListenRequiresStartupOk`），`@OnShutdown` 仅在 `activeConns == 0` 排空后执行（`ShutdownHooksAfterDrain`），停机阶段绝不接新连接 |
 
-一键运行全部 28 套规约（标准配置、大规模状态空间配置，或通过 KAct 本地完整 CI `make ci-kact`）：
+一键运行全部 29 套规约（标准配置、大规模状态空间配置，或通过 KAct 本地完整 CI `make ci-kact`）：
 
 ```bash
 make verify

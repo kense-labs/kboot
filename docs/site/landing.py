@@ -636,8 +636,8 @@ async fn kboot_routes::create_order(
     # --- All 13 Modular Subpackages (linking to grouped chapters) ---
     packages = [
         ("kboot", "core", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "Async-First prelude、HTTP/1.1 Keep-Alive 并发服务器、@HealthCheck 探针与 TestApp。", "Async-First prelude, HTTP/1.1 Keep-Alive server, @HealthCheck probes & TestApp."),
-         "serve_app · @HealthCheck"),
+         _t(zh, "Async-First prelude、HTTP/1.1 Keep-Alive + Gzip、@OnStart/@OnShutdown、@HealthCheck 与 TestApp。", "Async-First prelude, HTTP/1.1 Keep-Alive + Gzip, @OnStart/@OnShutdown, @HealthCheck & TestApp."),
+         "serve_app · @OnStart · @HealthCheck"),
         ("kboot-config", "core", _t(zh, "3 篇分组文档", "3 chapters"),
          _t(zh, "@ConfigProps 强类型绑定、W3C traceparent、SpanGuard(using)、@HealthCheck 与 @Traced。", "@ConfigProps typed binding, W3C traceparent, SpanGuard(using), @HealthCheck & @Traced."),
          "@ConfigProps · SpanGuard"),
@@ -648,11 +648,11 @@ async fn kboot_routes::create_order(
          _t(zh, "using var db/tx/lk RAII、query_as<T>、PgAsyncPool、PG16 TLS 1.3 直连与 FORCE RLS。", "using var db/tx/lk RAII, query_as<T>, PgAsyncPool, PG16 TLS 1.3 & FORCE RLS."),
          "PgAsyncPool · PG TLS 1.3"),
         ("kboot-http", "web", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "异步优先 @Get/@Post/@AuthGuard（同步用 @GetSync）、自动 W3C traceparent、TLS 1.3 mTLS 与 OpenAPI。", "Async-First @Get/@Post/@AuthGuard (@GetSync), auto W3C traceparent, TLS 1.3 mTLS & OpenAPI."),
-         "@Get · @GetSync · TLS 1.3"),
+         _t(zh, "异步优先 @Get/@Post/@AuthGuard（同步用 @GetSync）、RFC 1952 Gzip 压缩、W3C traceparent、TLS 1.3 mTLS 与 OpenAPI。", "Async-First @Get/@Post/@AuthGuard (@GetSync), RFC 1952 Gzip, W3C traceparent, TLS 1.3 mTLS & OpenAPI."),
+         "@Get · Gzip · TLS 1.3"),
         ("kboot-auth", "web", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "纯 K Ed25519(EdDSA) + ES256 + 多算法 OIDC JWKS、checkfree ct_eq、HS256 轮换与 PKCE。", "Pure-K Ed25519(EdDSA) + ES256 + multi-alg OIDC JWKS, checkfree ct_eq, HS256 & PKCE."),
-         "EdDSA · ES256 · JWKS"),
+         _t(zh, "纯 K RFC 9106 Argon2id、Ed25519(EdDSA) + ES256 + 多算法 OIDC JWKS、checkfree ct_eq、HS256 与 PKCE。", "Pure-K RFC 9106 Argon2id, Ed25519(EdDSA) + ES256 + multi-alg OIDC JWKS, checkfree ct_eq & PKCE."),
+         "Argon2id · EdDSA · JWKS"),
         ("kboot-validation", "web", _t(zh, "3 篇分组文档", "3 chapters"),
          _t(zh, "13 个字段装饰器、128B LUT、ValidationBag 422、三态 Patch<T>、@Sensitive 与防 SSRF。", "13 decorators, 128B LUT, ValidationBag 422, Patch<T>, @Sensitive & @PublicUrl."),
          "@Required · Patch<T>"),
@@ -779,7 +779,7 @@ async fn kboot_routes::create_order(
       <div class="kb-hero-copy">
         <div class="kb-pill-note">
           <span class="kb-pill-dot" aria-hidden="true"></span>
-          <span>{_t(zh, "100% 纯 K 异步优先全栈框架 · 13 子模块 · checkfree · 28 套 TLA+ · KAct CI", "100% Pure K Async-First · 13 Modules · checkfree · 28 TLA+ Specs · KAct CI")}</span>
+          <span>{_t(zh, "100% 纯 K 异步优先全栈框架 · 13 子模块 · checkfree · 29 套 TLA+ · KAct CI", "100% Pure K Async-First · 13 Modules · checkfree · 29 TLA+ Specs · KAct CI")}</span>
         </div>
         <h1 id="kb-hero-title">{_t(zh, "异步优先、确定性释放的纯 K 全栈框架", "Async-first, deterministic Pure-K full-stack framework")}</h1>
         <p class="kb-hero-lead">{_t(zh, "KBoot 默认面向 async fn 与 using/dispose() 确定性资源管理（@Get / @Post / @AuthGuard / @Job / @WorkflowDef 默认异步，同步逃生口统一以 *Sync 结尾如 @GetSync），基于 task_scope 结构化并发将 HTTP/TLS 1.3、PG16 RLS、WebSocket、Inertia v2、Saga 工作流与微服务网格统一为单个原生二进制——零反射、零 GC 停顿。", "KBoot is Async-First and using/dispose()-First by default (@Get / @Post / @AuthGuard / @Job / @WorkflowDef target async fn; explicit sync escape hatches use *Sync such as @GetSync), unifying HTTP/TLS 1.3, PG16 RLS, WebSockets, Inertia v2, Saga workflows, and a service mesh over task_scope structured concurrency — zero reflection, zero GC pauses.")}</p>

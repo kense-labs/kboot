@@ -44,6 +44,7 @@ struct AppSettings {
     keepalive_enabled: bool = true,
     keepalive_max_requests: i32 = 0,
     keepalive_timeout_ms: i32 = 5000,
+    gzip_enabled: bool = true,
     trust_proxy: bool = false,
     expose_internal_endpoints: bool = true,
     reuse_port: bool = false,
@@ -90,6 +91,7 @@ fn with_config(app: AppSettings&, cfg: const kboot_config::Config&) {
     if ka_to > 0 && ka_to <= 300000 { app.keepalive_timeout_ms = ka_to as! i32; }
     let ka_max = kboot_config::config_get_int(cfg, "KBOOT_KEEPALIVE_MAX_REQUESTS", app.keepalive_max_requests);
     if ka_max >= 0 && ka_max <= 100000 { app.keepalive_max_requests = ka_max as! i32; }
+    app.gzip_enabled = kboot_config::config_get_bool(cfg, "KBOOT_GZIP_ENABLED", app.gzip_enabled);
 
     app.trust_proxy = kboot_config::config_get_int(cfg, "TRUST_PROXY", if app.trust_proxy { 1 } else { 0 }) != 0;
     app.expose_internal_endpoints = kboot_config::config_get_int(cfg, "EXPOSE_INTERNAL_ENDPOINTS", if app.expose_internal_endpoints { 1 } else { 0 }) != 0;
@@ -647,11 +649,15 @@ async fn handle_builtin_endpoints<Ctx>(app: const AppSettings&, db: kboot_orm::D
 async fn handle_app_request<Ctx>(app: const AppSettings&, db: kboot_orm::Db, ctx: const Ctx&,
                                  rl: kboot_http::ThrottleLimiter, metrics: kboot_http::MetricsHandle,
                                  req: kboot_http::Request&, resp: kboot_http::Response&) {
-    if await handle_builtin_endpoints(app, db, ctx, metrics, req, resp) { return; }
-    let matched = await kboot_http::dispatch_routes_guarded(ctx, rl, metrics, req, resp);
-    if !matched {
-        kboot_http::async_resp_security_headers(resp);
-        let _ = resp.error(kboot_ddd::err_not_found("route", req.path[..req.path_len]));
+    if !(await handle_builtin_endpoints(app, db, ctx, metrics, req, resp)) {
+        let matched = await kboot_http::dispatch_routes_guarded(ctx, rl, metrics, req, resp);
+        if !matched {
+            kboot_http::async_resp_security_headers(resp);
+            let _ = resp.error(kboot_ddd::err_not_found("route", req.path[..req.path_len]));
+        }
+    }
+    if app.gzip_enabled {
+        let _ = kboot_http::resp_compress_gzip(req, resp, 512, 6);
     }
 }
 
@@ -778,12 +784,45 @@ fn serve_concurrent_loop<Ctx>(srv: kboot_http::AsyncServerHandle, app: AppSettin
     return accepted;
 }
 
+// Compile-time discovery for `@OnStart` / `@OnStartSync` in `namespace kboot_lifecycle`.
+// Runs strictly BEFORE opening the HTTP listener; returns false to abort startup cleanly.
+async fn run_startup_hooks<Ctx>(ctx: const Ctx&) -> bool {
+    const for <FnName, Hook, Meta> in decorated<kboot_config::OnStart, namespace kboot_lifecycle> {
+        let _ = FnName; let _ = Meta;
+        if !(await Hook(ctx)) { return false; }
+    }
+    const for <FnName, Hook, Meta> in decorated<kboot_config::OnStartSync, namespace kboot_lifecycle> {
+        let _ = FnName; let _ = Meta;
+        if !Hook(ctx) { return false; }
+    }
+    return true;
+}
+
+// Compile-time discovery for `@OnShutdown` / `@OnShutdownSync` in `namespace kboot_lifecycle`.
+// Runs strictly AFTER `async_server_wait_drained` confirms 0 active connections.
+async fn run_shutdown_hooks<Ctx>(ctx: const Ctx&) {
+    const for <FnName, Hook, Meta> in decorated<kboot_config::OnShutdown, namespace kboot_lifecycle> {
+        let _ = FnName; let _ = Meta;
+        await Hook(ctx);
+    }
+    const for <FnName, Hook, Meta> in decorated<kboot_config::OnShutdownSync, namespace kboot_lifecycle> {
+        let _ = FnName; let _ = Meta;
+        Hook(ctx);
+    }
+}
+
 // Launch a complete Async-First KBoot application in one call!
+// Lifecycle order (verified by specs/tla/GracefulLifecycle.tla):
+//   @OnStart hooks -> open listener -> serve_concurrent_loop -> drain to 0 peers -> @OnShutdown hooks.
 async fn serve_app<Ctx>(app: AppSettings, db: kboot_orm::Db, ctx: Ctx,
                         max_concurrency: i64 = 256) -> i32 {
     install_cancel_handlers();
+    if !(await run_startup_hooks(ctx)) { return 1; }
     using var srv = kboot_http::async_server_open_using(app.host[..], app.port);
-    if !kboot_http::async_server_valid(srv) { return 1; }
+    if !kboot_http::async_server_valid(srv) {
+        await run_shutdown_hooks(ctx);
+        return 1;
+    }
     let actual_port = kboot_http::async_server_port(srv);
     let logger = kboot_config::Logger { component: app.name, min_level: kboot_config::LOG_INFO, json_format: false };
     var msg: u8[>..] = [];
@@ -791,6 +830,7 @@ async fn serve_app<Ctx>(app: AppSettings, db: kboot_orm::Db, ctx: Ctx,
            " (framework=kboot, runtime=async-first, max_concurrency=", max_concurrency, ")");
     logger.info(msg[..], "");
     let _ = serve_concurrent_loop(srv, app, db, ctx, 0, max_concurrency, 50);
+    await run_shutdown_hooks(ctx);
     return 0;
 }
 

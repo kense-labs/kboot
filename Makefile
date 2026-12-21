@@ -5,7 +5,7 @@ TLA_SKILL ?= /Users/roylin/.gemini/config/plugins/dmoka-skills/skills/model-chec
 SUBMODULES := kboot-ddd kboot-config kboot-auth kboot-validation kboot-http kboot-orm kboot-realtime kboot-queue kboot-workflow kboot-inertia kboot-cli kboot-mesh
 PACKAGES := $(SUBMODULES) kboot
 
-.PHONY: lock audit pure-k-check test test-examples test-fuzz test-e2e test-pg-rls test-live-infra build-cli bench verify verify-large coverage test-kpm-race test-dev-server site ci-kact all
+.PHONY: lock audit pure-k-check test test-examples test-fuzz test-soak test-e2e test-pg-rls test-live-infra build-cli bench verify verify-large coverage test-kpm-race test-dev-server site ci-kact all
 
 lock:
 	@set -e; for pkg in $(SUBMODULES); do \
@@ -47,6 +47,10 @@ test-e2e:
 test-fuzz:
 	@echo "=== Running Adversarial Protocol Fuzzing Suite (HTTP/Multipart/JWT/WS/W3C/Redact) ==="
 	@cd tests/e2e && $(K) test test_protocol_fuzz.k --locked
+
+test-soak:
+	@echo "=== Running Sustained Soak, Gzip, In-Flight Drain & Lifecycle Hooks E2E ==="
+	@cd tests/e2e && $(K) test test_soak_and_drain.k --locked
 
 test-pg-rls:
 	@echo "=== Running Live PostgreSQL 16 SCRAM-SHA-256 + FORCE RLS DbPool E2E ==="
@@ -144,11 +148,14 @@ verify:
 	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/AsyncKeepAliveDrain.tla" --config "specs/tla/AsyncKeepAliveDrain.cfg"; \
 	echo "=== Formal Verify (TLA+ / TLC): PgTlsHandshake ==="; \
 	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/PgTlsHandshake.tla" --repo packages/kboot-orm; \
-	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/PgTlsHandshake.tla" --config "specs/tla/PgTlsHandshake.cfg"
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/PgTlsHandshake.tla" --config "specs/tla/PgTlsHandshake.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): GracefulLifecycle ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/GracefulLifecycle.tla" --repo packages/kboot-config; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/GracefulLifecycle.tla" --config "specs/tla/GracefulLifecycle.cfg"
 
 verify-large:
 	@set -e; export PATH="$(JAVA_BIN):$$PATH"; \
-	for spec in JobQueueLease WorkflowSignal OutboxRelay OptimisticLock JobChainHandoff DistributedLock CircuitBreaker IdempotencyInbox WsHubLifecycle TenantPoolIsolation StreamConsumerOffset WorkflowBudgetCancel TlsCertRotation LayeredCacheInvalidation NestedTxSavepoint MigrationLedger UpgradeRollback ServiceCredentialRotation QuotaReservation AsyncTaskCancelDispose AsyncFanoutTimeout AsyncJobLeaseCancel AsyncServerShutdownDrain JwksKeyRotation PgAsyncPool AsyncBulkheadIsolation AsyncKeepAliveDrain PgTlsHandshake; do \
+	for spec in JobQueueLease WorkflowSignal OutboxRelay OptimisticLock JobChainHandoff DistributedLock CircuitBreaker IdempotencyInbox WsHubLifecycle TenantPoolIsolation StreamConsumerOffset WorkflowBudgetCancel TlsCertRotation LayeredCacheInvalidation NestedTxSavepoint MigrationLedger UpgradeRollback ServiceCredentialRotation QuotaReservation AsyncTaskCancelDispose AsyncFanoutTimeout AsyncJobLeaseCancel AsyncServerShutdownDrain JwksKeyRotation PgAsyncPool AsyncBulkheadIsolation AsyncKeepAliveDrain PgTlsHandshake GracefulLifecycle; do \
 		echo "=== Formal Verify Large (TLA+ / TLC): $$spec ==="; \
 		bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/$$spec.tla" --config "specs/tla/$$spec.large.cfg"; \
 	done
