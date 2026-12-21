@@ -30,6 +30,6 @@ KBoot ships **100% Pure-K** implementations (`make pure-k-check` enforces `0` `.
   - PostgreSQL v3 SCRAM-SHA-256 mutual authentication + `FORCE ROW LEVEL SECURITY` session fencing (`specs/tla/TenantPoolIsolation.tla`)
   - PostgreSQL `SSLRequest` + TLS 1.3 fail-closed negotiation under `PG_SSL_REQUIRE` (`specs/tla/PgTlsHandshake.tla`)
 - **Continuous Verification**:
-  - **33 TLA+ / TLC 2.19 formal specs** (`make verify` & `make verify-large`)
+  - **34 TLA+ / TLC 2.19 formal specs** (`make verify` & `make verify-large`)
   - Adversarial protocol fuzzing (`make test-fuzz`) & sustained Keep-Alive/Gzip/in-flight drain soak (`make test-soak`)
   - Automated architecture & naming gate (`./build/kboot audit`) executed locally via KAct CI (`make ci-kact`).

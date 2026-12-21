@@ -4,7 +4,7 @@
 
 ![9 套 TLA+ 形式化验证矩阵](../diagrams/svg/zh/tla-verification-matrix.svg)
 
-## 1. TLA+ / TLC 2.19 形式化检验（`specs/tla/` — 33 套规约）
+## 1. TLA+ / TLC 2.19 形式化检验（`specs/tla/` — 34 套规约）
 
 `specs/tla/` 下每份规约均通过 `anchors.sh` 与核心 K 源码精确行号绑定，经 TLC 2.19 穷举状态空间探索（开启死锁检测与 100% 动作覆盖率，Fail-Closed `VERDICT: PASS`），并通过注入缺陷突变体证明每条安全不变量都能稳定检出真实 Bug。
 
@@ -43,8 +43,9 @@
 | [`TotpReplayGuard.tla`](../../specs/tla/TotpReplayGuard.tla) | `kboot-auth` | RFC 6238 TOTP 多因素认证时间步重放围栏与一次性恢复码 | 同时间窗及偏移窗口内绝不接受重放码（`NoCodeReplay`）、`lastUsedStep` 严格单调递增（`MonotonicLastStep`）、每枚恢复码至多核销一次（`RecoveryCodeSingleUse`） |
 | [`TokenBucketLimiter.tla`](../../specs/tla/TokenBucketLimiter.tla) | `kboot-mesh` | 取消安全原子令牌桶限流器（`TokenBucket`） | 令牌数严格位于 `0..Capacity`（`TokensBounded`）、时钟单调防倒退（`MonotonicClock`）、令牌严格守恒 `totalConsumed + tokens == Capacity + totalRefilled`（`StrictConservation`） |
 | [`AsyncWorkerPoolDrain.tla`](../../specs/tla/AsyncWorkerPoolDrain.tla) | `kboot-queue` | 有界并发 `@Job` Worker 池（`run_worker_pool` / `run_worker_pool_async`）与优雅排空 | 并发上限 `inFlight <= MaxWorkers`（`BoundedConcurrency`）、停机信号后零新认领（`NoClaimAfterStop`）、仅在 `inFlight == 0` 后退出（`DrainBeforeExit`）、完成计数精确守恒 |
+| [`DiGraphResolution.tla`](../../specs/tla/DiGraphResolution.tla) | `kboot-config` | 编译期 `@Injectable` / `@Inject` / `@Provide` / `@Override` 依赖图解析 | 严格拦截循环依赖（`NoCycleAccepted`）、DFS 活动栈有界（`StackBounded`）、`@Override` 测试替身严格优先于生产 Provider（`OverrideTakesPrecedence`）、终态栈必归零（`StackCleanOnDone`） |
 
-一键运行全部 33 套规约（标准配置、大规模状态空间配置，或通过 KAct 本地完整 CI `make ci-kact`）：
+一键运行全部 34 套规约（标准配置、大规模状态空间配置，或通过 KAct 本地完整 CI `make ci-kact`）：
 
 ```bash
 make verify

@@ -1,8 +1,8 @@
 KLOCK	1
 project	payout_saga	.	0.7.0	d42343577ccde3b21dca3a6440ebdebca4b8fdcd6f18aaec022f8afe2b3e2e99
-path	kboot	../../packages/kboot	0.6.0		5ae333ad4b3e9a5e2d996dcabecdcdae851f4c1998b480dbb9127ddbf770e9a5	
+path	kboot	../../packages/kboot	0.6.0		a8e21e951b1e341d6a57214c69aeafafd6be041882a4218ad9611234a2657fcd	
 git	kboot_ddd	https://github.com/kense-labs/kboot-ddd	0.5.0	002573435e9016687f04bf25c868a04f494f7605	8f74273d9db86148d5b320bbd16589bf5ecef761835a2b22abfe578a3613befc	main
-git	kboot_config	https://github.com/kense-labs/kboot-config	0.5.0	c5875e12fb4c46c16859ec5c9d322a8a18cca845	24acaa80c2290793f3a47ac3169ff14088cd4efe599f1c9b2cef3b214e4642e5	main
+git	kboot_config	https://github.com/kense-labs/kboot-config	0.5.0	747d096357b10c71f9c95208d3f875aade875368	1f59bde2e9017aa6e8f80b281ceed26376c491ae957155fd060769240354abd6	main
 git	kboot_auth	https://github.com/kense-labs/kboot-auth	0.5.0	a1618e00069340fb89289fa3eed9f0359c3105c3	e254daaafc437033ae432b502e52882c575d2b49e313374a282ead03ae04cc07	main
 git	kboot_validation	https://github.com/kense-labs/kboot-validation	0.5.0	a6a42c893d3f9c7d524f9f8953b21c50573d2488	353f21b1899e5cbf98d6a48d6fad29ce5592bb2fceaa76641a9197abf21a5192	main
 git	kboot_http	https://github.com/kense-labs/kboot-http	0.5.0	704f77d4ecd2de9aaea7a705c79ce526d8f129e8	62e8e24706787291e8922c2333245a48d9c70c16453278853267fb3ad60d1086	main
@@ -61,4 +61,4 @@ edge	13	2	run	main
 edge	13	3	run	main
 edge	13	7	run	main
 edge	13	14	run	main
-checksum	f38e73ad68617c1c7b25b11bd1d127eb3d5716bd801427b30cdc17844b3e03db
+checksum	352aaeca25fc11de3789dfd2f80830fe2e0df94776b52e2f29c1f4122a9adbd9

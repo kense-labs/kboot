@@ -1,8 +1,8 @@
 KLOCK	1
 project	taskboard_realtime	.	0.7.0	7288fd87c8349962a1beaafe5bc3f30edfeaaf09865c794fd733b761cf6e0977
-path	kboot	../../packages/kboot	0.6.0		5ae333ad4b3e9a5e2d996dcabecdcdae851f4c1998b480dbb9127ddbf770e9a5	
+path	kboot	../../packages/kboot	0.6.0		a8e21e951b1e341d6a57214c69aeafafd6be041882a4218ad9611234a2657fcd	
 git	kboot_ddd	https://github.com/kense-labs/kboot-ddd	0.5.0	002573435e9016687f04bf25c868a04f494f7605	8f74273d9db86148d5b320bbd16589bf5ecef761835a2b22abfe578a3613befc	main
-git	kboot_config	https://github.com/kense-labs/kboot-config	0.5.0	c5875e12fb4c46c16859ec5c9d322a8a18cca845	24acaa80c2290793f3a47ac3169ff14088cd4efe599f1c9b2cef3b214e4642e5	main
+git	kboot_config	https://github.com/kense-labs/kboot-config	0.5.0	747d096357b10c71f9c95208d3f875aade875368	1f59bde2e9017aa6e8f80b281ceed26376c491ae957155fd060769240354abd6	main
 git	kboot_validation	https://github.com/kense-labs/kboot-validation	0.5.0	a6a42c893d3f9c7d524f9f8953b21c50573d2488	353f21b1899e5cbf98d6a48d6fad29ce5592bb2fceaa76641a9197abf21a5192	main
 git	kboot_http	https://github.com/kense-labs/kboot-http	0.5.0	704f77d4ecd2de9aaea7a705c79ce526d8f129e8	62e8e24706787291e8922c2333245a48d9c70c16453278853267fb3ad60d1086	main
 git	kboot_orm	https://github.com/kense-labs/kboot-orm	0.5.0	d77b6bf686954c88c03a6888ca5f7b47341674da	d84e2e92ee414b103b406fd3fe08faa7e85b5e293a73e852f39ac12f57950f4e	main
@@ -59,4 +59,4 @@ edge	13	9	run	main
 edge	13	4	run	main
 edge	13	5	run	main
 edge	13	6	run	main
-checksum	b9a9d484bdc33fe6c1337cccbe75d4c0fb5d1ead75b1e9d41391550f8e7287be
+checksum	c333176bd964b642c6f2609a70b89defe091cb76e09c53808fdf6a3f1fdcade4

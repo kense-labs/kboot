@@ -29,6 +29,8 @@
 | `config_active_profile` / `config_is_profile` | `config_is_profile(cfg, "prod") -> bool` | 读取当前部署 Profile（`KBOOT_PROFILE` -> `APP_ENV` -> `"dev"`） |
 | `w3c_parse_traceparent` / `w3c_format_traceparent` / `w3c_child_context` | W3C Trace Context Level 1（`checkfree fn`） | 严格 55 字节 `00-<32hex>-<16hex>-<2hex>` 解析与子 Span 生成（已自动接入 `kboot-http`） |
 | `FeatureFlagSet`（`flag_set` / `flag_kill` / `flag_is_enabled` / `flag_rollout_bucket` / `flag_load_from_config`） | `flag_is_enabled(flags, "billing.v2", subject_id) -> bool` | 纯 K 确定性灰度发布（FNV-1a 0..99 分桶）、租户白名单、紧急熔断 Kill-Switch 与 `FLAG_*` 环境变量加载 |
+| `@Injectable` / `@Inject` / `@Provide` / `@ProvideSync` / `@Override` + `di_wire` / `di_resolve` | `let svc, ok = await di_wire<kboot_services::OrderService>(cfg);` | 编译期零反射依赖注入引擎：支持嵌套 `@Injectable` 服务自动装配、活动栈循环依赖检测（`DI_ERR_CYCLE`）、`@Override` 测试替身优先与依赖图 JSON 自省（经 `DiGraphResolution.tla` 证明） |
+| `@Timed` / `@TimedSync` & `@AuditLog` / `@AuditLogSync` | 编译期 `wrap { await next() }` 业务 AOP 切面 | 零反射零代理的耗时与审计切面（`aop_timed_count`、`aop_timed_last_ns`、`aop_audit_count`） |
 
 ## 3. 生产级启动配置引导范式
 

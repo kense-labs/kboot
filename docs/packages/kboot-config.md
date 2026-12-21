@@ -23,6 +23,8 @@ Both `Config` and `ConfigReport` are `root struct`s — declare them in `main()`
 | `config_active_profile` / `config_is_profile` | `config_is_profile(cfg, "prod") -> bool` | Resolves active profile (`KBOOT_PROFILE` -> `APP_ENV` -> `"dev"`) |
 | `w3c_parse_traceparent` / `w3c_format_traceparent` / `w3c_child_context` | W3C Trace Context Level 1 (`checkfree fn`) | Strict 55-byte `00-<32hex>-<16hex>-<2hex>` parser & child span propagation (wired automatically into `kboot-http`) |
 | `FeatureFlagSet` (`flag_set` / `flag_kill` / `flag_is_enabled` / `flag_rollout_bucket` / `flag_load_from_config`) | `flag_is_enabled(flags, "billing.v2", subject_id) -> bool` | Pure-K deterministic progressive rollout (FNV-1a 0..99 bucketing), tenant allowlists, emergency kill-switch, and `FLAG_*` env loading |
+| `@Injectable` / `@Inject` / `@Provide` / `@ProvideSync` / `@Override` + `di_wire` / `di_resolve` | `let svc, ok = await di_wire<kboot_services::OrderService>(cfg);` | Compile-time zero-reflection DI graph wiring with active-stack cycle detection (`DI_ERR_CYCLE`), `@Override` mock precedence & JSON introspection (`DiGraphResolution.tla`) |
+| `@Timed` / `@TimedSync` & `@AuditLog` / `@AuditLogSync` | `wrap { await next() }` compile-time AOP aspects | Zero-overhead latency & audit aspects (`aop_timed_count`, `aop_timed_last_ns`, `aop_audit_count`) |
 
 ## 2. Fail-Fast Startup Pattern
 

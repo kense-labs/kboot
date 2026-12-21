@@ -1,0 +1,19 @@
+# model-check-design freeze: spec=DiGraphResolution.tla config=DiGraphResolution.cfg at 2026-12-21T07:45Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 862bab152ac4738afd75100729479103ad4ea932209d9c62b16e7b2429a7c688 TypeOK
+inv d84398bfa48cf3877b946272cb783def2908f550d4540bbce849b2cd04366ade NoCycleAccepted
+inv a26ce941f707bbf8a006fbf3299ea051c8dce3fdd552afccc08421bc06c9aa8c StackBounded
+inv 107708954dc6e48db9b718802292f5cd35a26fc0e278758101fc640d9218587f OverrideTakesPrecedence
+inv 7066e3614cc0b44020ca5d39bb4c3ab522edb6d35e1c3aea9631e2fb707c15f2 StackCleanOnDone
+const Keys {"a", "b"}
+const OverrideKeys {"b"}
+const MaxDepth 2
+action Done
+action FinishAborted
+action FinishOk
+action PushKeyCycleReject
+action PushKeyOk
+action ResolveTopWithOverride
+action ResolveTopWithProd
+action UnwindPop
+deadlock on

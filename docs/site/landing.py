@@ -647,8 +647,8 @@ async fn kboot_routes::create_order(
          _t(zh, "Async-First prelude、HTTP/1.1 Keep-Alive + Gzip、@OnStart/@OnShutdown、@HealthCheck 与 TestApp。", "Async-First prelude, HTTP/1.1 Keep-Alive + Gzip, @OnStart/@OnShutdown, @HealthCheck & TestApp."),
          "serve_app · @OnStart · @HealthCheck"),
         ("kboot-config", "core", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "@ConfigProps 强类型绑定、FeatureFlagSet 灰度开关、W3C traceparent、SpanGuard 与 @OnStart。", "@ConfigProps typed binding, FeatureFlagSet rollouts, W3C traceparent, SpanGuard & @OnStart."),
-         "@ConfigProps · FeatureFlags"),
+         _t(zh, "@Injectable 编译期 DI、@Timed/@AuditLog AOP、@ConfigProps、FeatureFlagSet 与 @OnStart。", "@Injectable compile-time DI, @Timed/@AuditLog AOP, @ConfigProps, FeatureFlags & @OnStart."),
+         "@Injectable · @Timed · @ConfigProps"),
         ("kboot-ddd", "data", _t(zh, "3 篇分组文档", "3 chapters"),
          _t(zh, "12 个领域/CQRS 装饰器、编译期 CQRS 总线（dispatch_command/query）、Money 与 UnitOfWork。", "12 DDD/CQRS decorators, compile-time CQRS bus (dispatch_command/query), Money & UnitOfWork."),
          "@CommandHandler · UoW"),
@@ -787,7 +787,7 @@ async fn kboot_routes::create_order(
       <div class="kb-hero-copy">
         <div class="kb-pill-note">
           <span class="kb-pill-dot" aria-hidden="true"></span>
-          <span>{_t(zh, "100% 纯 K 异步优先全栈框架 · 13 子模块 · checkfree · 33 套 TLA+ · KAct CI", "100% Pure K Async-First · 13 Modules · checkfree · 33 TLA+ Specs · KAct CI")}</span>
+          <span>{_t(zh, "100% 纯 K 异步优先全栈框架 · 13 子模块 · @Injectable DI · 34 套 TLA+ · KAct CI", "100% Pure K Async-First · 13 Modules · @Injectable DI · 34 TLA+ Specs · KAct CI")}</span>
         </div>
         <h1 id="kb-hero-title">{_t(zh, "异步优先、确定性释放的纯 K 全栈框架", "Async-first, deterministic Pure-K full-stack framework")}</h1>
         <p class="kb-hero-lead">{_t(zh, "KBoot 默认面向 async fn 与 using/dispose() 确定性资源管理（@Get / @Post / @AuthGuard / @Job / @WorkflowDef 默认异步，同步逃生口统一以 *Sync 结尾如 @GetSync），基于 task_scope 结构化并发将 HTTP/TLS 1.3、PG16 RLS、WebSocket、Inertia v2、Saga 工作流与微服务网格统一为单个原生二进制——零反射、零 GC 停顿。", "KBoot is Async-First and using/dispose()-First by default (@Get / @Post / @AuthGuard / @Job / @WorkflowDef target async fn; explicit sync escape hatches use *Sync such as @GetSync), unifying HTTP/TLS 1.3, PG16 RLS, WebSockets, Inertia v2, Saga workflows, and a service mesh over task_scope structured concurrency — zero reflection, zero GC pauses.")}</p>

@@ -4,7 +4,7 @@ Concurrency bugs—lost updates, zombie lock holders, duplicate webhook deliveri
 
 ![9-Spec TLA+ Formal Verification Matrix](diagrams/svg/tla-verification-matrix.svg)
 
-## 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 33 Specs)
+## 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 34 Specs)
 
 Every specification in `specs/tla/` is anchored to exact lines of K source (`anchors.sh`), exhaustively checked by TLC 2.19 (with deadlock detection enabled and 100% action coverage), and validated against planted mutants so every invariant is proved capable of catching real bugs.
 
@@ -43,8 +43,9 @@ Every specification in `specs/tla/` is anchored to exact lines of K source (`anc
 | [`TotpReplayGuard.tla`](../specs/tla/TotpReplayGuard.tla) | `kboot-auth` | RFC 6238 TOTP MFA step-window replay fencing & single-use recovery codes | Zero same-window or skew-window code replay (`NoCodeReplay`), strictly monotonic `lastUsedStep` (`MonotonicLastStep`), each recovery code redeemed at most once (`RecoveryCodeSingleUse`) |
 | [`TokenBucketLimiter.tla`](../specs/tla/TokenBucketLimiter.tla) | `kboot-mesh` | Cancel-safe atomic `TokenBucket` rate limiter | `0 <= tokens <= Capacity` (`TokensBounded`), monotonic refill clock (`MonotonicClock`), strict token conservation `totalConsumed + tokens == Capacity + totalRefilled` (`StrictConservation`) |
 | [`AsyncWorkerPoolDrain.tla`](../specs/tla/AsyncWorkerPoolDrain.tla) | `kboot-queue` | Bounded concurrent `@Job` worker pool (`run_worker_pool` / `run_worker_pool_async`) & graceful drain | `inFlight <= MaxWorkers` (`BoundedConcurrency`), zero claims after stop (`NoClaimAfterStop`), exit strictly at `inFlight == 0` (`DrainBeforeExit`), exact completion conservation (`completed + failed + inFlight == claimed`) |
+| [`DiGraphResolution.tla`](../specs/tla/DiGraphResolution.tla) | `kboot-config` | Compile-time `@Injectable` / `@Inject` / `@Provide` / `@Override` DI graph resolution | Zero cyclic dependency accepted (`NoCycleAccepted`), bounded DFS stack (`StackBounded`), `@Override` mocks strictly preempt production providers (`OverrideTakesPrecedence`), clean stack unwind (`StackCleanOnDone`) |
 
-Run all 33 specs (standard or large state-space configs) or run the entire CI locally via KAct (`make ci-kact`):
+Run all 34 specs (standard or large state-space configs) or run the entire CI locally via KAct (`make ci-kact`):
 
 ```bash
 make verify

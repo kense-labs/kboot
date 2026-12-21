@@ -29,6 +29,31 @@ async fn kboot_lifecycle::on_stop_soak(ctx: const SoakCtx&) {
     if ctx.stopped_ptr != 0 { let _ = ffi::atomic_add_i64(ctx.stopped_ptr, 1); }
 }
 
+struct DiE2ECfg {
+    endpoint: u8[..63] = "https://billing.kense.local",
+}
+
+struct DiE2EClient {
+    endpoint: u8[..63] = "",
+    ready: bool = false,
+}
+
+@Provide("billing_client")
+async fn kboot_providers::make_billing_client(cfg: const DiE2ECfg&) -> DiE2EClient {
+    return DiE2EClient { endpoint: cfg.endpoint, ready: true };
+}
+
+@Injectable("singleton")
+struct kboot_services::DiE2EService {
+    @Inject("billing_client") client: DiE2EClient = DiE2EClient { .. },
+}
+
+@Timed("soak.aop_op")
+@AuditLog("soak.aop_op")
+async fn soak_aop_verified_op(v: i64) -> i64 {
+    return v * 2;
+}
+
 @Get("/v1/soak/ping")
 async fn kboot_routes::soak_ping(ctx: const SoakCtx&, req: Request&, resp: Response&) {
     let _ = req;
@@ -249,6 +274,14 @@ async fn run_streaming_and_resilience_e2e() -> bool {
 
     using var tb = kboot_mesh::token_bucket_open(4, 100, 0);
     assert(await kboot_mesh::token_bucket_acquire_async(tb, 4, 50));
+
+    // 8. Bare `@Injectable` + `@Inject` + `@Provide` DI & `@Timed` + `@AuditLog` AOP via `import kboot.prelude;`
+    kboot_config::aop_reset_stats();
+    assert((await soak_aop_verified_op(21)) == 42);
+    assert(kboot_config::aop_timed_count() == 1 && kboot_config::aop_audit_count() == 1);
+    let dcfg = DiE2ECfg { .. };
+    let dsvc, dok = await kboot_config::di_wire<kboot_services::DiE2EService>(dcfg);
+    assert(dok && dsvc.client.ready && dsvc.client.endpoint[..] == "https://billing.kense.local");
     return true;
 }
 

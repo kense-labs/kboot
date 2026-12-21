@@ -56,9 +56,18 @@ type CacheControlSync = kboot_http::CacheControlSync;
 type DeprecatedSync = kboot_http::DeprecatedSync;
 type OpenApiSync = kboot_http::OpenApiSync;
 
-// AOP Tracing, Health Checks & Typed Configuration Decorators (`@Traced`, `@HealthCheck`, `@ConfigProps`)
+// AOP Tracing/Timing/Audit, DI, Health Checks & Typed Configuration Decorators
 type Traced = kboot_config::Traced;
 type TracedSync = kboot_config::TracedSync;
+type Timed = kboot_config::Timed;
+type TimedSync = kboot_config::TimedSync;
+type AuditLog = kboot_config::AuditLog;
+type AuditLogSync = kboot_config::AuditLogSync;
+type Injectable = kboot_config::Injectable;
+type Inject = kboot_config::Inject;
+type Provide = kboot_config::Provide;
+type ProvideSync = kboot_config::ProvideSync;
+type Override = kboot_config::Override;
 type HealthCheck = kboot_config::HealthCheck;
 type HealthCheckSync = kboot_config::HealthCheckSync;
 type OnStart = kboot_config::OnStart;
