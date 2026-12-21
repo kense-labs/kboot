@@ -15,6 +15,8 @@
 | `password_hash_argon2id` / `password_verify_argon2id` | `password_hash_argon2id(pw, out, mem_kib=19456, iters=2, p=1)` | **OWASP 首选推荐**：纯 K RFC 9106 Argon2id PHC（`$argon2id$v=19$m=19456,t=2,p=1$...`）+ 16B CSPRNG 随机盐，抗 GPU/ASIC 暴力破解 |
 | `password_verify_auto` / `password_needs_rehash` | `password_verify_auto(pw, stored) -> bool` | 零停机多格式委派验证（同时兼容 `$argon2*` 与存量 `pbkdf2_sha256$`），配合 `password_needs_rehash` 实现登录期透明升级 |
 | `password_hash` / `password_verify` | `password_hash(password, iterations, out)` | 存量兼容 PBKDF2-HMAC-SHA256，使用 `ct_eq` 常量时间比对派生摘要 |
+| `totp_generate_secret` / `totp_provisioning_uri` / `totp_code` / `totp_verify_fenced` | `totp_verify_fenced(secret, code, unix_sec, last_used_step&, skew=1)` | 纯 K RFC 6238 TOTP 多因素认证，严格单调时间步围栏杜绝同窗口重放（经 `TotpReplayGuard.tla` 验证） |
+| `recovery_codes_generate` / `recovery_code_consume` | `recovery_code_consume(code, hashes, used_mask&) -> bool` | SHA-256 哈希落库的一次性 MFA 恢复码，常量时间核销且不可复用 |
 | `base64url_encode` / `base64url_decode` | `base64url_decode(src, out) -> bool` | 无填充 RFC 4648 URL-safe Base64，严格拒绝非法字符与非规范尾比特 |
 | `hex_encode` / `hex_decode` | `hex_decode(src, out) -> bool` | 严格校验偶数长度与合法十六进制字符 |
 | `mask_secret` | `mask_secret(s, out)` | 保留极短前后缀并遮蔽中间主体，用于管理后台安全回显 |

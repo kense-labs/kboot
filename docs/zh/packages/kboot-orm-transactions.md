@@ -11,6 +11,8 @@
 | `db_begin` / `db_commit` / `db_rollback` | `db_begin(db) -> DomainError` | 手动显式事务控制原语 |
 | `db_savepoint` / `db_release_savepoint` / `db_rollback_to` | `db_savepoint(db, name) -> DomainError` | 嵌套局部回滚点（`name` 经 `is_safe_sql_ident` 校验） |
 | `db_cas_version` | `db_cas_version(db, table, meta&) -> DomainError` | 原子执行 `UPDATE <table> SET version=?, updated_at_ms=? WHERE id=? AND version=?` |
+| `pg_params_push` / `pg_exec_params_async` / `pg_tls_exec_params_async` | `pg_exec_params_async(conn, sql, packed_params, rows&, timeout_ms) -> i64` | 无 SQL 注入风险的 PostgreSQL v3 异步扩展查询协议（`Parse`+`Bind`+`Execute`+`Sync`），支持任意长度参数与 TLS 1.3 加密通道 |
+| `PgAsyncTxGuard`（`pg_async_tx_begin` / `commit` / `rollback` / `pg_async_lease_apply_tx`） | `using var tx = await pg_async_tx_begin(conn);` | 取消安全异步 PG 事务 RAII 守卫：早退/取消自动 `ROLLBACK`，回滚失败自动标脏并从 `PgAsyncPool` 驱逐（经 `PgAsyncTxGuard.tla` 验证） |
 
 ## 2. `db_cas_version` 乐观锁协议（`OptimisticLock.tla`）
 

@@ -21,7 +21,7 @@ Please **do not** open public GitHub issues for suspected security vulnerabiliti
 KBoot ships **100% Pure-K** implementations (`make pure-k-check` enforces `0` `.c`/`.h`/`.cpp` files under `packages/`) with formal and automated verification across security boundaries:
 
 - **Cryptography (`kboot-auth` & K stdlib `crypto`/`tls`)**:
-  - Constant-time comparison (`checkfree fn ct_eq`), OWASP #1 RFC 9106 Argon2id PHC (`password_hash_argon2id` + zero-downtime `password_verify_auto`), SHA-256, HMAC-SHA256, PBKDF2-SHA256
+  - Constant-time comparison (`checkfree fn ct_eq`), OWASP #1 RFC 9106 Argon2id PHC (`password_hash_argon2id` + zero-downtime `password_verify_auto`), RFC 6238 TOTP MFA with monotonic step replay fencing (`specs/tla/TotpReplayGuard.tla`) & SHA-256 single-use recovery codes, SHA-256, HMAC-SHA256, PBKDF2-SHA256
   - Pure-K RFC 1952 HTTP Gzip negotiation & 16 MiB zip-bomb capped decompression (`gzip_decompress_safe`)
   - Asymmetric JWT signing & verification: `ES256` (ECDSA P-256) and `EdDSA` (Ed25519, RFC 8032/8037)
   - Multi-algorithm OIDC JWKS ring with strict per-key `alg` pinning (immune to `alg:none` and algorithm confusion) and sticky revocation tombstones (`specs/tla/JwksKeyRotation.tla`)
@@ -30,6 +30,6 @@ KBoot ships **100% Pure-K** implementations (`make pure-k-check` enforces `0` `.
   - PostgreSQL v3 SCRAM-SHA-256 mutual authentication + `FORCE ROW LEVEL SECURITY` session fencing (`specs/tla/TenantPoolIsolation.tla`)
   - PostgreSQL `SSLRequest` + TLS 1.3 fail-closed negotiation under `PG_SSL_REQUIRE` (`specs/tla/PgTlsHandshake.tla`)
 - **Continuous Verification**:
-  - **29 TLA+ / TLC 2.19 formal specs** (`make verify`)
+  - **31 TLA+ / TLC 2.19 formal specs** (`make verify`)
   - Adversarial protocol fuzzing (`make test-fuzz`) & sustained Keep-Alive/Gzip/in-flight drain soak (`make test-soak`)
   - Automated architecture & naming gate (`./build/kboot audit`) executed locally via KAct CI (`make ci-kact`).

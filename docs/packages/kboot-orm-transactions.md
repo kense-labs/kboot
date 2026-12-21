@@ -11,6 +11,8 @@
 | `db_begin` / `db_commit` / `db_rollback` | Explicit transaction control | Low-level primitives |
 | `db_savepoint` / `db_rollback_to` / `db_release_savepoint` | Nested savepoints | Partial rollback inside an active transaction |
 | `db_cas_version` | `db_cas_version(db, table, meta&) -> DomainError` | Atomic `UPDATE <table> SET version=?, updated_at_ms=? WHERE id=? AND version=?`; returns `409 Concurrency` on mismatch |
+| `pg_params_push` / `pg_exec_params_async` / `pg_tls_exec_params_async` | `pg_exec_params_async(conn, sql, packed_params, rows&, timeout_ms) -> i64` | SQL-injection-proof PostgreSQL v3 Extended Query (`Parse`+`Bind`+`Execute`+`Sync`) for arbitrary-length params over async TCP or TLS 1.3 |
+| `PgAsyncTxGuard` (`pg_async_tx_begin` / `commit` / `rollback` / `pg_async_lease_apply_tx`) | `using var tx = await pg_async_tx_begin(conn);` | Cancel-safe async PG transaction RAII guard: auto-rollbacks on drop/cancel and evicts dirty pooled sockets (`PgAsyncTxGuard.tla`) |
 
 **CAS Contract**: Table must have `(id, version, updated_at_ms)`, call `meta.touch()` before `db_cas_version`, and inside explicit transactions call `meta.mark_persisted()` only after commit succeeds.
 

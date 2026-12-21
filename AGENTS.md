@@ -22,7 +22,7 @@ Follow these non-negotiable invariants when extending KBoot or building KBoot ap
      - `@WorkflowDef`, `@Traced`, `@HealthCheck`, `@Job`, `@BoundedContext`, `@Table`, `@Column`, `@Service`: lowercase (`"payout.disburse"`, `"billing.compute_tax"`, `"upstream"`, `"default"`, `"orders"`, `"payout-saga"`).
    - **Aggregate Metadata**: `@Aggregate("<PascalCaseType>", "<snake_case_context>")` (e.g., `@Aggregate("Order", "billing")`).
    - **Wire & Env Boundaries**: JSON `@JsonName("customerEmail")` uses `camelCase` while K fields stay `snake_case`; `@ConfigProps("DB")` / `@ConfigKey("CUSTOM_DB_NAME")` use `SCREAMING_SNAKE_CASE`; HTTP routes use lowercase plural `kebab-case` (`/v1/orders/{id}`).
-6. **Formal Verification Anchor Hygiene**: If you modify concurrency-sensitive lines in `kboot-auth`, `kboot-config`, `kboot-http`, `kboot-orm`, `kboot-realtime`, `kboot-queue`, `kboot-workflow`, or `kboot-mesh`, re-run `make verify` to confirm all **29 TLA+ specs** (`anchors.sh` + TLC 2.19) pass fail-closed.
+6. **Formal Verification Anchor Hygiene**: If you modify concurrency-sensitive lines in `kboot-auth`, `kboot-config`, `kboot-http`, `kboot-orm`, `kboot-realtime`, `kboot-queue`, `kboot-workflow`, or `kboot-mesh`, re-run `make verify` to confirm all **31 TLA+ specs** (`anchors.sh` + TLC 2.19) pass fail-closed.
 7. **Full Verification Gate (Local KAct CI)**: Before committing changes, run the full local CI pipeline from the `kboot/` root:
    ```bash
    make ci-kact

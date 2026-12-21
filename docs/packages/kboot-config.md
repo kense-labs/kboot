@@ -22,6 +22,7 @@ Both `Config` and `ConfigReport` are `root struct`s — declare them in `main()`
 | `@ConfigProps` / `@ConfigKey` / `@ConfigRequired` + `cfg.bind_props` | `config_bind_props<T>(cfg, report&, out&) -> bool` | Zero-reflection compile-time typed config struct binding (Spring `@ConfigurationProperties` equivalent) |
 | `config_active_profile` / `config_is_profile` | `config_is_profile(cfg, "prod") -> bool` | Resolves active profile (`KBOOT_PROFILE` -> `APP_ENV` -> `"dev"`) |
 | `w3c_parse_traceparent` / `w3c_format_traceparent` / `w3c_child_context` | W3C Trace Context Level 1 (`checkfree fn`) | Strict 55-byte `00-<32hex>-<16hex>-<2hex>` parser & child span propagation (wired automatically into `kboot-http`) |
+| `FeatureFlagSet` (`flag_set` / `flag_kill` / `flag_is_enabled` / `flag_rollout_bucket` / `flag_load_from_config`) | `flag_is_enabled(flags, "billing.v2", subject_id) -> bool` | Pure-K deterministic progressive rollout (FNV-1a 0..99 bucketing), tenant allowlists, emergency kill-switch, and `FLAG_*` env loading |
 
 ## 2. Fail-Fast Startup Pattern
 

@@ -33,11 +33,11 @@ jobs:
           make test-fuzz
 
   formal-verify:
-    name: 29 TLA+ / TLC 2.19 Formal Verification Specs
+    name: 31 TLA+ / TLC 2.19 Formal Verification Specs
     needs: hygiene-and-audit
     runs-on: self-hosted
     steps:
-      - name: Verify all 29 TLA+ specs (anchors + frozen digests + deadlock check)
+      - name: Verify all 31 TLA+ specs (anchors + frozen digests + deadlock check)
         run: |
           export PATH="$HOME/.local/bin:/opt/homebrew/opt/openjdk@21/bin:$PATH"
           make verify

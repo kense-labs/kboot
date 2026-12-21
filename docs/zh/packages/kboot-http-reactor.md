@@ -21,6 +21,7 @@
 | **事件轮询** | `reactor_wait_raw` / `reactor_stop_accept` / `reactor_close` | `reactor_wait_raw(rh, timeout_ms, out_fds&, max_out) -> i32` | 等待就绪连接；优雅停机先 `reactor_stop_accept` 再排干连接 |
 | **单连接服务** | `serve_one<Handler>` / `serve_connection<Handler>` | `serve_one(peer, scfg) { req, resp => ... }` | 测试或轻量 TCP 连接直连处理（`packages/kboot/tests/test_kboot.k` 常用） |
 | **流式 SSE** | `sse_begin` / `sse_send` / `sse_keepalive` | `sse_send(sock, event_name, data) -> bool` | 启用 `text/event-stream` 长连接并防换行注入推送事件 |
+| **异步 SSE 与 Chunked RAII** | `sse_begin_async` / `sse_send_async` & `chunked_begin_async` / `chunked_write_async` / `chunked_end_async` | `using var ch = await chunked_begin_async(sock);` | 非阻塞 `AsyncSseStream`（多行防注入帧）与 `AsyncChunkedStream`（`using` 离开作用域自动发送 `0\r\n\r\n` 终结块） |
 | **异步 Keep-Alive** | `read_request_async_ka` / `write_response_async_ka` | `read_request_async_ka(sock, timeout_ms, carry&, req&, keep_alive_out&) -> i32` | 非阻塞 HTTP/1.1 长连接复用、流水线残余缓冲、`HEAD` 空体与优雅停机 `Connection: close`（经 `AsyncKeepAliveDrain.tla` 验证） |
 | **RFC 1952 HTTP Gzip** | `req_accepts_gzip` / `resp_compress_gzip` / `gzip_decompress_safe` | `resp_compress_gzip(req, resp&, min_bytes=512, level=6) -> bool` | 纯 K RFC 1952 响应压缩，支持 `Accept-Encoding` 协商与 `gzip;q=0` 禁用、自动附加 `Content-Encoding: gzip` 与 `Vary: Accept-Encoding`、负压缩保护以及 16 MiB 防压缩炸弹解压（通过 `KBOOT_GZIP_ENABLED` 控制） |
 | **内置 HTTP 客户端** | `client_request` / `client_call_async` | `client_call_async(call: AsyncHttpCall) -> AsyncResponse` | 100% 纯 K 同步/无借用异步 HTTP/1.1 客户端（支持 `tasks::join2`/`tasks::timeout` 与 Chunked 解码） |

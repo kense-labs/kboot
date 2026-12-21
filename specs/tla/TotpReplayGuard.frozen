@@ -1,0 +1,16 @@
+# model-check-design freeze: spec=TotpReplayGuard.tla config=TotpReplayGuard.cfg at 2026-12-21T06:44Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 8ccb3fba912f56f4ff030f24037505fed605c5dee99d3f4157545ba3685625dc TypeOK
+inv 6ae7fa0152410452d1e524cc3c4d9c8838c3e4300cb6aa0f9f8a9d445bb90d34 NoCodeReplay
+inv db6956ea5de99d7e76f439139f3f9aca88025a6dc2f924f30a86d7b0908bf7fe MonotonicLastStep
+inv 729312231519d16521377fe7f3dc9e7eb9f75e899e30c4f2989efae50c7df04d RecoveryCodeSingleUse
+const MaxStep 3
+const Skew 1
+const NumRecoveryCodes 2
+action AdvanceClock
+action ConsumeRecoveryCode
+action Done
+action RejectUsedRecoveryCode
+action VerifyTotpAccept
+action VerifyTotpRejectReplay
+deadlock on

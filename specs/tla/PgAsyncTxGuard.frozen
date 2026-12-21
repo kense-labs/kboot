@@ -1,0 +1,20 @@
+# model-check-design freeze: spec=PgAsyncTxGuard.tla config=PgAsyncTxGuard.cfg at 2026-12-21T06:44Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv dfd6d37b3567f14d25de961fdaf9d0ee771a3c4618217446dbbd6f1db5cf46d7 TypeOK
+inv eff02f1ea8c788c9e51b74c8ad7db564c2397b3c7b614ac34e9831acdf7e4d6c NoDoubleFinalize
+inv 68ef335f691c80f39cff8286f3053270625077ef26157f672ce22559506180ca NoCommitAfterRollback
+inv 82cae4e3d1ac1c89f8d870117a9acf23aafe3b4a972a5c0846dbf03b8209bfc9 CleanConnectionOnRelease
+inv 133b4ab9f695b1689059d4c79b74641464d258da70fb08bc59e49cb7b99506f4 EvictOnDirtyRollback
+const MaxCycles 2
+action AcquireLease
+action BeginTx
+action CommitFailRollbackDirty
+action CommitFailRollbackOk
+action CommitOk
+action DisposeRollbackDirty
+action Done
+action ExplicitRollbackOrDisposeOk
+action ReconnectAfterEvict
+action ReleaseCleanToPool
+action ReleaseEvictDirty
+deadlock on

@@ -14,6 +14,8 @@
 | `password_hash_argon2id` / `password_verify_argon2id` | `password_hash_argon2id(pw, out&, mem_kib=19456, iters=2, p=1)` | **OWASP #1 Recommended**: Pure-K RFC 9106 Argon2id PHC (`$argon2id$v=19$m=19456,t=2,p=1$...`) with 16B CSPRNG salt |
 | `password_verify_auto` / `password_needs_rehash` | `password_verify_auto(pw, stored) -> bool` | Zero-downtime delegating verifier (supports `$argon2*` + legacy `pbkdf2_sha256$`) & transparent login rehash check |
 | `password_hash` / `password_verify` | `password_hash(pw, iters, out&)` | Legacy PBKDF2-HMAC-SHA256 verified with `ct_eq` |
+| `totp_generate_secret` / `totp_provisioning_uri` / `totp_code` / `totp_verify_fenced` | `totp_verify_fenced(secret, code, unix_sec, last_used_step&, skew=1)` | Pure-K RFC 6238 TOTP MFA with strict monotonic step-window replay fencing (`TotpReplayGuard.tla`) |
+| `recovery_codes_generate` / `recovery_code_consume` | `recovery_code_consume(code, hashes, used_mask&) -> bool` | SHA-256 hashed single-use MFA recovery codes verified in constant time |
 | `base64url_encode` / `base64url_decode` | `base64url_decode(src, out&) -> bool` | Strict RFC 4648 URL-safe Base64 without padding |
 | `hex_encode` / `hex_decode` / `mask_secret` | Utility codecs & masking | Strict hex decoding and safe UI display masking |
 
