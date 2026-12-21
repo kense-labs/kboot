@@ -64,7 +64,8 @@ struct kboot_models::Order {
     amount_cents: i64 = 0,
 }
 
-struct CreateOrderInput {
+@Command("CreateOrder")
+struct CreateOrderCmd {
     @Required @Email @JsonName("customerEmail")
     customer_email: u8[..127] = "",
 
@@ -74,24 +75,30 @@ struct CreateOrderInput {
 
 struct AppCtx { db: Db }
 
+// 应用层 — CQRS 写模型处理器（独占 `using var tx` 事务与持久化边界）
+@CommandHandler("CreateOrder")
+async fn kboot_commands::execute(ctx: const AppCtx&, cmd: CreateOrderCmd) -> kboot_models::Order, DomainError {
+    let oid = kboot_ddd::entity_id_new("ord");
+    let order = kboot_models::Order {
+        id: oid.raw,
+        customer_email: cmd.customer_email,
+        amount_cents: cmd.amount_cents,
+    };
+    using var tx = kboot_orm::tx_guard_begin(ctx.db);
+    let err = tx.db.insert(order);
+    if !err.is_ok() { return order, err; } // `using` 自动回滚！
+    return order, kboot_orm::tx_guard_commit(tx);
+}
+
+// 接口层 — 薄异步 HTTP 控制器（严禁直连数据库！）
 @Post("/v1/orders")
 @Throttle(60, 60000)
 @OpenApi("Create an order", "Orders")
 async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    var input = CreateOrderInput { .. };
-    if !kboot_http::bind_and_validate(req, resp, input) { return; }
-
-    let oid = kboot_ddd::entity_id_new("ord");
-    let order = kboot_models::Order {
-        id: oid.raw,
-        customer_email: input.customer_email,
-        amount_cents: input.amount_cents,
-    };
-    using var tx = kboot_orm::tx_guard_begin(ctx.db);
-    let err = tx.db.insert(order);
-    if !err.is_ok() { let _ = resp.error(err); return; } // `using` 自动回滚！
-    let cerr = kboot_orm::tx_guard_commit(tx);
-    if !cerr.is_ok() { let _ = resp.error(cerr); return; }
+    var cmd = CreateOrderCmd { .. };
+    if !kboot_http::bind_and_validate(req, resp, cmd) { return; }
+    let order, err = await kboot_ddd::dispatch_command<kboot_models::Order>(ctx, cmd);
+    if !err.is_ok() { let _ = resp.error(err); return; }
     let _ = resp.json_struct(201, order);
 }
 ```

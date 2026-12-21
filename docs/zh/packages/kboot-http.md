@@ -37,7 +37,7 @@
 2. **Pass 1（参数化路由）**：提取 `{id}` 等路径参数并自动做百分号解码（`clip_maybe_decode`）。
 3. **路径穿越防护**：所有请求在匹配前经过 `normalize_request_path` 拒绝非法 `..` 越界访问；所有响应头经 `strip_ctl_header_chars` 彻底阻断 CRLF 响应拆分攻击。
 
-## 4. 代码配方：条件 ETag 缓存与结构化绑定
+## 4. 代码配方：薄控制器通过 CQRS 读总线查询 + 条件缓存头
 
 ```k
 @Get("/v1/orders/{id}")
@@ -45,10 +45,9 @@
 @CacheControl("private, max-age=10")
 @OpenApi("Fetch single order", "Orders")
 async fn kboot_routes::get_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    var row: u8[>..] = [];
-    let found, err = kboot_orm::find_by_id_json<kboot_models::Order>(ctx.db, req.param("id"), row);
+    let q = GetOrderQuery { id: kboot_ddd::clip(req.param("id"), 63) };
+    let row, err = await kboot_ddd::dispatch_query<u8[>..]>(ctx, q);
     if !err.is_ok() { let _ = resp.error(err); return; }
-    if !found { let _ = resp.error(kboot_ddd::err_not_found("order", req.param("id"))); return; }
     let _ = resp.json(200, row[..]);
 }
 ```

@@ -21,10 +21,9 @@ let partial_only = req.header("X-Inertia-Partial-Data");
 let partial_comp = req.header("X-Inertia-Partial-Component");
 let is_partial = partial_comp == "Boards/Show" && partial_only.len > 0;
 
-// 仅在全量加载或前端明确点名 "tasks" 时才查数据库
+// 仅在全量加载或前端明确点名 "tasks" 时才通过 CQRS 读总线拉取任务投影
 if !is_partial || kboot_inertia::in_partial_list(partial_only, "tasks") {
-    var tasks_json: u8[>..] = [];
-    let _, _ = kboot_orm::paginate_model_json<kboot_models::Task>(ctx.db, "id", false, 1, 50, tasks_json);
+    let tasks_json, _ = await kboot_ddd::dispatch_query<u8[>..]>(ctx, ListTasksQuery { page: 1 });
     let _ = page.prop_raw("tasks", tasks_json[..]);
 }
 ```

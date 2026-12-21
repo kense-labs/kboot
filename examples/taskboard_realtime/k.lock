@@ -1,7 +1,7 @@
 KLOCK	1
 project	taskboard_realtime	.	0.7.0	7288fd87c8349962a1beaafe5bc3f30edfeaaf09865c794fd733b761cf6e0977
-path	kboot	../../packages/kboot	0.6.0		6c5e24155819e590e39e29a342f171a9a236a5b6ca9d284888dc1971ab971c38	
-git	kboot_ddd	https://github.com/kense-labs/kboot-ddd	0.5.0	b1b50ef92a05d0c3702945b229e84e00229702ce	41ef912613abd9d3c892e352e48cf0e0fab65398c3fb1cdb5106e6e99270c72a	main
+path	kboot	../../packages/kboot	0.6.0		d4e38dec5d8d194feb7fbc1981bd9610404082d95bd3950ae7770d90edd8dba0	
+git	kboot_ddd	https://github.com/kense-labs/kboot-ddd	0.5.0	c36e00b0850a8b1838bb708b435f8830bf6bda30	8188cff977c43889e59b8825a0ea2bcc1daf8b2ec8f6d147c00822ce779f2c81	main
 git	kboot_config	https://github.com/kense-labs/kboot-config	0.5.0	a8db7ea0728dd053792e408b3f59c4c78b93aca7	ea67855a400a8b8bd2a81386e177073e144cbf9833be355a960062661a428c45	main
 git	kboot_validation	https://github.com/kense-labs/kboot-validation	0.5.0	edd6181b19af2529d268aaef09f366808bd5ea40	8e7c39028277a3ad82b6014733e1477f8279e172d1f7a292c7f51b902487d61e	main
 git	kboot_http	https://github.com/kense-labs/kboot-http	0.5.0	2fd3cd9e53b2ce7621e5a3eea72bcec4ac05552c	8da77ac6791fe5cc850160e732a81000d91ebdc9742e3d38d5c4b9accb98bacf	main
@@ -11,7 +11,7 @@ git	kboot_realtime	https://github.com/kense-labs/kboot-realtime	0.5.0	871aa3f511
 git	kboot_auth	https://github.com/kense-labs/kboot-auth	0.5.0	11191c7d156b3b063a9b1dd0163608f69ef816eb	eb2e86e7a5c9fa8844dbd2f5b3599ab0edda363a6af8a7e44a742b71a361c908	main
 git	kboot_queue	https://github.com/kense-labs/kboot-queue	0.5.0	e3954bc4e57f1dbef14a8a7dfea737bb345a8441	24cd3b043660e3e274a1ba8d2187c04c0fe84038f7edd3bf17729cf8a1577543	main
 git	kboot_workflow	https://github.com/kense-labs/kboot-workflow	0.5.0	48ad0f441bdc35422c9390b236a85fffa0925d38	ab9b399a45b03fbb5ede874fe4d34d13a98255ed53b3c3af9272390ad4064ea4	main
-git	kboot_cli	https://github.com/kense-labs/kboot-cli	0.6.0	64e58d69e1bb4011ea4a96a7a136f06d3ba27385	9f331da3ae4adc1532bf524bf64890efc24156eed8ac5bdc0b79563636a7f082	main
+git	kboot_cli	https://github.com/kense-labs/kboot-cli	0.6.0	453ac4d6706096b0d31a0bb641cef03bada5424a	4e479a66474ef6b611ead354c7400622e879a1b997086c2db28be4380f93df33	main
 git	kboot_mesh	https://github.com/kense-labs/kboot-mesh	0.6.0	0875b3ed6e02b6d5d5d6a1881d27c959b9b9e9e1	61b82055bab68b313cfdbdb8174b5245b67d8c428693734041e9cc822a46e266	main
 git	kcli	https://github.com/kense-labs/kcli	1.0.0	d6cab72b2f38af7b4a11cbb1b8cb967410cd448a	6d8274daedd2c704ef150d3edc21f5a4644271b2977234ba2f9d76846491c79b	main
 edge	0	1	run	
@@ -59,4 +59,4 @@ edge	13	9	run	main
 edge	13	4	run	main
 edge	13	5	run	main
 edge	13	6	run	main
-checksum	61412df6da5d034a27c0ae7a3118754135b49067fc23d780c8e127f8e5d1b8c4
+checksum	34d309f15fce05434e3fba26ebc2ab677cff959be5c56dd60542c47ab7b412fe

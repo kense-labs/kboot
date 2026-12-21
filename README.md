@@ -58,7 +58,8 @@ struct kboot_models::Order {
     status: u8[..31] = "created",
 }
 
-struct CreateOrderInput {
+@Command("CreateOrder")
+struct CreateOrderCmd {
     @Required @Email @JsonName("customerEmail")
     customer_email: u8[..127] = "",
 
@@ -66,40 +67,59 @@ struct CreateOrderInput {
     amount_cents: i64 = 0,
 }
 
+@Query("GetOrder")
+struct GetOrderQuery {
+    id: u8[..63] = "",
+}
+
+// Application Layer — CQRS Write Side (owns `using var tx` & persistence)
+@CommandHandler("CreateOrder")
+async fn kboot_commands::execute(ctx: const AppCtx&, cmd: CreateOrderCmd) -> kboot_models::Order, DomainError {
+    let oid = kboot_ddd::entity_id_new("ord");
+    let order = kboot_models::Order {
+        id: oid.raw,
+        customer_email: cmd.customer_email,
+        amount_cents: cmd.amount_cents,
+        status: "created",
+    };
+    using var tx = kboot_orm::tx_guard_begin(ctx.db);
+    let err = tx.db.insert(order);
+    if !err.is_ok() { return order, err; } // `using` auto-rolls back!
+    var jid: u8[>..] = [];
+    let _, qerr = kboot_queue::enqueue_unique(tx.db, "default", "send_receipt", "{}", order.id[..], 0, 3, "", jid);
+    if !qerr.is_ok() { return order, qerr; }
+    return order, kboot_orm::tx_guard_commit(tx);
+}
+
+// Application Layer — CQRS Read Side
+@QueryHandler("GetOrder")
+async fn kboot_queries::ask(ctx: const AppCtx&, q: GetOrderQuery) -> u8[>..], DomainError {
+    var row: u8[>..] = [];
+    let found, err = kboot_orm::find_by_id_json<kboot_models::Order>(ctx.db, q.id[..], row);
+    if !err.is_ok() { return [], err; }
+    if !found { return [], kboot_ddd::err_not_found("order", q.id[..]); }
+    return row, kboot_ddd::ok_err();
+}
+
+// Interface Layer — Thin Async-First HTTP Controllers (zero DB/ORM calls!)
 @Post("/v1/orders")
 @Throttle(60, 60000)
 @OpenApi("Create order", "Orders")
 async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    var input = CreateOrderInput { .. };
-    if !kboot_http::bind_and_validate(req, resp, input) { return; }
-
-    let oid = kboot_ddd::entity_id_new("ord");
-    let order = kboot_models::Order {
-        id: oid.raw,
-        customer_email: input.customer_email,
-        amount_cents: input.amount_cents,
-        status: "created",
-    };
-    {
-        using var tx = kboot_orm::tx_guard_begin(ctx.db);
-        let err = tx.db.insert(order);
-        if kboot_ddd::is_err(err) { let _ = resp.error(err); return; } // `using` auto-rolls back!
-        var jid: u8[>..] = [];
-        let _, qerr = kboot_queue::enqueue_unique(tx.db, "default", "send_receipt", "{}", order.id[..], 0, 3, "", jid);
-        if kboot_ddd::is_err(qerr) { let _ = resp.error(qerr); return; }
-        let cerr = kboot_orm::tx_guard_commit(tx);
-        if kboot_ddd::is_err(cerr) { let _ = resp.error(cerr); return; }
-    }
+    var cmd = CreateOrderCmd { .. };
+    if !kboot_http::bind_and_validate(req, resp, cmd) { return; }
+    let order, err = await kboot_ddd::dispatch_command<kboot_models::Order>(ctx, cmd);
+    if !err.is_ok() { let _ = resp.error(err); return; }
     let _ = resp.json_struct(201, order);
 }
 
-@Get("/v1/orders/{id}/status")
-async fn kboot_routes::order_status(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    let _ = ctx; let _ = req;
-    using var pg = await kboot_orm::pg_connect_scram_only_async("127.0.0.1", 5432, "app", "secret", "billing", 5000);
-    var rows: u8[>..] = [];
-    let _ = await kboot_orm::pg_exec_simple_async(pg, "SELECT 1 AS ok", rows, 5000);
-    let _ = resp.json(200, rows[..]);
+@Get("/v1/orders/{id}")
+@OpenApi("Get order by ID", "Orders")
+async fn kboot_routes::get_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    let q = GetOrderQuery { id: kboot_ddd::clip(req.param("id"), 63) };
+    let row, err = await kboot_ddd::dispatch_query<u8[>..]>(ctx, q);
+    if !err.is_ok() { let _ = resp.error(err); return; }
+    let _ = resp.json(200, row[..]);
 }
 
 @Job("default", 3)

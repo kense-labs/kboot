@@ -87,44 +87,48 @@ fn can_refund_order(status: const u8[:], amount_cents: i64, days_since_paid: i64
 
 > **关键不变量**：在显式 `db.transaction()` 中，**绝对不要**在 `db_commit` 之前提前推进 `loaded_version`！如果事务回滚，内存中 `loaded_version` 仍保持旧值，重放或重试不会破坏乐观锁（此不变量已由 `specs/tla/OptimisticLock.tla` 穷举证明）。
 
-## 3.6 `EventCollector` + `UnitOfWork` + `@EventListener` 完整闭环
+## 3.6 编译期 CQRS 总线 + `EventCollector` + `UnitOfWork` + 异步 `@EventListener` 闭环
 
-领域事件先写入 `EventCollector`，再通过 `uow_stage_events` 移交工作单元；事务提交后再由 `uow_dispatch_listeners` 通知内存监听器，而持久化副本则随同业务写入一起进入 `_kboot_outbox`：
+写模型命令在应用层 `@CommandHandler`（`namespace kboot_commands`）内独占 `using var tx` 与 `UnitOfWork` 事务边界；HTTP 控制器严禁直连数据库，只负责校验并调用 `await kboot_ddd::dispatch_command`：
 
 ```k
 @EventListener("order.paid")
-fn kboot_listeners::on_order_paid(
-    ctx: AppCtx&,
-    rec: const kboot_ddd::DomainEventRecord&,
+async fn kboot_listeners::on_order_paid(
+    ctx: const AppCtx&,
+    rec: kboot_ddd::DomainEventRecord,
     payload_json: const u8[:]
 ) {
-    let _ = rec;
+    let _ = ctx; let _ = rec;
     // 事务已成功提交后才执行副作用（如刷新读缓存、推送 WebSocket）
     let _ = kboot_realtime::ws_hub_broadcast_text(g_ws_hub, "orders:live", payload_json);
 }
 
-fn mark_order_paid(db: const Db&, ctx: AppCtx&, meta: AggregateMeta&, corr: const CorrelationContext&) -> DomainError {
+@Command("MarkOrderPaid")
+struct MarkOrderPaidCmd { order_id: u8[..63] = "" }
+
+@CommandHandler("MarkOrderPaid")
+async fn kboot_commands::execute(ctx: const AppCtx&, cmd: MarkOrderPaidCmd) -> bool, DomainError {
+    var meta = kboot_ddd::aggregate_reconstitute(cmd.order_id[..], 1, 0, 0, 0);
+    let corr = kboot_ddd::correlation_new("human", "op@kense.ai", "billing");
     var events = EventCollector { .. };
     var uow = UnitOfWork { .. };
     let _ = meta.touch();
     let _ = events.record("order.paid", "Order", meta, corr, "{\"status\":\"paid\"}");
     let e_stage = uow.begin().and_then() { uow.stage_events(events) };
-    if !e_stage.is_ok() { return e_stage; }
+    if !e_stage.is_ok() { return false, e_stage; }
 
-    let tx_err = db.transaction() {
-        kboot_orm::db_cas_version(db, "orders", meta).and_then() {
-            let _, e_out = kboot_orm::flush_uow_outbox(db, uow);
-            e_out
-        }
+    using var tx = kboot_orm::tx_guard_begin(ctx.db);
+    let tx_err = kboot_orm::db_cas_version(tx.db, "orders", meta).and_then() {
+        let _, e_out = kboot_orm::flush_uow_outbox(tx.db, uow);
+        e_out
     };
-    if !tx_err.is_ok() {
-        let _ = uow.rollback();
-        return tx_err;
-    }
+    if !tx_err.is_ok() { let _ = uow.rollback(); return false, tx_err; }
+    let cerr = kboot_orm::tx_guard_commit(tx);
+    if !cerr.is_ok() { let _ = uow.rollback(); return false, cerr; }
     let _ = meta.mark_persisted();
     let _ = uow.commit();
-    let _ = uow.dispatch_listeners(ctx);
-    return kboot_ddd::ok_err();
+    let _ = kboot_ddd::uow_dispatch_listeners(uow, ctx);
+    return true, kboot_ddd::ok_err();
 }
 ```
 

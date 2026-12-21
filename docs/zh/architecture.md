@@ -35,9 +35,11 @@ KBoot 围绕**四项不可妥协的工程不变量**从零构建，在一个高�
 | 命名空间 | 装饰器 | 编译期 / 启动期展开效果 |
 |---|---|---|
 | `kboot_models` | `@Table`、`@Column`、`@PrimaryKey`、`@Indexed`、`@Aggregate` | `bootstrap_app(db)` 自动生成 `CREATE TABLE` 与 `CREATE INDEX`；支持类型化 `insert_model`、`find_by_id`、`update_model`、`paginate_model_json`、`delete_by_id` |
-| `kboot_routes` | `@Get`、`@Post`、`@Put`、`@Patch`、`@Delete`、`@Route`、`@UseMiddleware`、`@RequireAuth`、`@RequireRole`、`@Throttle`、`@CacheControl`、`@Deprecated`、`@OpenApi` | 3 遍特异性排序分发（静态路由 > `{param}` > 通配），自动生成 `405` + `Allow`、实时 `/openapi.json`（OpenAPI 3.1.0）与 `/_routes` |
-| `kboot_middleware` | `@Middleware("name")` | 通过 `@UseMiddleware("name")` 声明式挂载的命名请求拦截器 |
-| `kboot_listeners` | `@EventListener("order.created")`、`@EventListener("*")` | `UnitOfWork` 提交后的编译期领域事件扇出（`uow_dispatch_listeners`） |
+| `kboot_routes` | `@Get`、`@Post`、`@Put`、`@Patch`、`@Delete`、`@Route`、`@UseMiddleware`、`@RequireAuth`、`@RequireRole`、`@Throttle`、`@CacheControl`、`@Deprecated`、`@OpenApi`（含 `*Sync`） | 3 遍特异性排序分发（静态路由 > `{param}` > 通配），自动生成 `405` + `Allow`、实时 `/openapi.json`（OpenAPI 3.1.0）与 `/_routes`；薄控制器仅校验并派发 CQRS，严禁直连 DB |
+| `kboot_commands` | `@Command`、`@CommandHandler`、`@CommandHandlerSync` | 编译期 CQRS 写总线（`await kboot_ddd::dispatch_command<Out>(ctx, cmd)`），独占 `using var tx` 事务、CAS 乐观锁与 `UnitOfWork` Outbox 落库 |
+| `kboot_queries` | `@Query`、`@QueryHandler`、`@QueryHandlerSync` | 编译期 CQRS 读总线（`await kboot_ddd::dispatch_query<Out>(ctx, q)`），承载读模型投影、分页与旁路缓存查询 |
+| `kboot_middleware` | `@AuthGuard`、`@Middleware("name")`、`@MiddlewareSync("name")` | 异步优先认证守卫与通过 `@UseMiddleware("name")` 声明式挂载的命名请求拦截器 |
+| `kboot_listeners` | `@EventListener("order.created")`、`@EventListener("*")`、`@EventListenerSync` | `UnitOfWork` 提交后的编译期异步/同步领域事件扇出（`uow_dispatch_listeners`） |
 | `kboot_jobs` | `@Job(queue, retries)`、`@Scheduled(cron, name)` | 自动发现租约队列 Worker（`run_worker_once`）与按分钟去重的 5 字段 Cron 定时任务（`tick_scheduled_jobs`） |
 | `kboot_workflows` | `@WorkflowDef(name, version)` | 自动发现并调度持久化检查点工作流（`dispatch_workflow`） |
 | **AOP 切面** | `@Traced("label")`、`@TracedSync("label")` | 零开销 `wrap { next() }` / `wrap { await next() }` 链路追踪包装 |

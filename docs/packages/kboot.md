@@ -11,22 +11,24 @@
 | :--- | :--- |
 | **HTTP & Governance** | `@Get` `@Post` `@Put` `@Patch` `@Delete` `@Route` `@Middleware` `@UseMiddleware` `@RequireAuth` `@RequireRole` `@Throttle` `@CacheControl` `@Deprecated` `@OpenApi` |
 | **AOP Tracing** | `@Traced` `@TracedSync` |
-| **ORM & DDD** | `@Table` `@Column` `@PrimaryKey` `@Indexed` `@BoundedContext` `@Aggregate` `@Entity` `@ValueObject` `@DomainEventMeta` `@EventListener` `@CommandHandler` `@QueryHandler` `@Policy` `@Invariant` |
+| **ORM & DDD / CQRS** | `@Table` `@Column` `@PrimaryKey` `@Indexed` `@BoundedContext` `@Aggregate` `@Entity` `@ValueObject` `@DomainEventMeta` `@Command` `@Query` `@CommandHandler` `@CommandHandlerSync` `@QueryHandler` `@QueryHandlerSync` `@EventListener` `@EventListenerSync` `@Policy` `@Invariant` |
 | **Validation & JSON** | `@Required` `@MinLen` `@MaxLen` `@Range` `@Email` `@Slug` `@Uuid` `@AlphaNum` `@OneOf` `@PublicUrl` `@Sensitive` `@JsonName` `@JsonIgnore` |
 | **Async & Mesh** | `@Job` `@Scheduled` `@WorkflowDef` `@Service` `@RpcEndpoint` |
 | **Core Types** | `Request` `Response` `RateLimiter` `Db` `DistributedLock` `WsHub` `PresenceRegistry` `WakeHub` `CircuitBreaker` `ServiceInstance` `DomainError` `UnitOfWork` `EventCollector` `AggregateMeta` `EntityId` `Money` `CorrelationContext` `ValidationBag` `QueryBuilder` `ClaimedJob` `WorkflowHandle` `InertiaPage` `Config` `ConfigReport` `Metrics` `Logger` `JwtKeyRing` `Principal` `ResourceAcl` `GrantEntry` |
 
 > **Naming Note**: `Patch` in `kboot.prelude` aliases `kboot_http::Patch` (`@Patch`). Always spell the three-state update enum as `kboot_validation::Patch<T>`.
 
-## 2. The 5 Compile-Time Convention Namespaces
+## 2. The 7 Compile-Time Convention Namespaces
 
 | Namespace | Decorators | Consumer | Compile-Time Output |
 | :--- | :--- | :--- | :--- |
 | `kboot_models::*` | `@Table`, `@PrimaryKey`, `@Column`, `@Indexed` | `kboot_orm::auto_migrate_models` | `CREATE TABLE` & `CREATE INDEX` DDL |
-| `kboot_routes::*` | `@Get`, `@Post`, `@RequireRole`, `@Throttle`, `@OpenApi` | `kboot_http::dispatch_routes_guarded` | Prefix8 dispatch & `/openapi.json` |
-| `kboot_listeners::*` | `@EventListener("event.name")` | `uow.dispatch_listeners(ctx)` | Static post-commit event fanout |
-| `kboot_jobs::*` | `@Job("queue", retries)`, `@Scheduled("cron", "name")` | `kboot_queue::run_worker_once`, `tick_scheduled_jobs` | Persistent worker & Cron dispatch |
-| `kboot_workflows::*` | `@WorkflowDef("name", version)` | `kboot_workflow::dispatch_workflow` | Deterministic crash-replay workflows |
+| `kboot_routes::*` | `@Get`, `@Post`, `@RequireRole`, `@Throttle`, `@OpenApi` (+ `*Sync`) | `kboot_http::dispatch_routes_guarded` | Prefix8 dispatch & `/openapi.json` (thin CQRS controllers!) |
+| `kboot_commands::*` | `@CommandHandler("Name")` (+ `@CommandHandlerSync`) | `kboot_ddd::dispatch_command<Out>` | Compile-time CQRS write handlers owning `using var tx` & Outbox |
+| `kboot_queries::*` | `@QueryHandler("Name")` (+ `@QueryHandlerSync`) | `kboot_ddd::dispatch_query<Out>` | Compile-time CQRS read projections & pagination |
+| `kboot_listeners::*` | `@EventListener("event.name")` (+ `@EventListenerSync`) | `kboot_ddd::uow_dispatch_listeners` | Static post-commit async/sync event fanout |
+| `kboot_jobs::*` | `@Job("queue", retries)`, `@Scheduled("cron", "name")` (+ `*Sync`) | `kboot_queue::run_worker_once`, `tick_scheduled_jobs` | Persistent worker & Cron dispatch |
+| `kboot_workflows::*` | `@WorkflowDef("name", version)` (+ `@WorkflowDefSync`) | `kboot_workflow::dispatch_workflow` | Deterministic crash-replay workflows |
 
 ## 3. `AppSettings` Fluent Builder Reference
 

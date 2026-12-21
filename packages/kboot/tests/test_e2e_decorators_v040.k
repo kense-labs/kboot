@@ -105,13 +105,13 @@ async fn async_quote(base: i64) -> i64 {
 // 5. Declarative DDD Event Listeners (`namespace kboot_listeners`)
 // ---------------------------------------------------------------------------
 
-@kboot_ddd::EventListener("order.created")
+@kboot_ddd::EventListenerSync("order.created")
 fn kboot_listeners::on_order_created(ctx: TestAppCtx&, rec: const kboot_ddd::DomainEventRecord&, payload_json: const u8[:]) {
     let _ = rec; let _ = payload_json;
     ctx.events_exact += 1;
 }
 
-@kboot_ddd::EventListener("*")
+@kboot_ddd::EventListenerSync("*")
 fn kboot_listeners::on_any_event(ctx: TestAppCtx&, rec: const kboot_ddd::DomainEventRecord&, payload_json: const u8[:]) {
     let _ = rec; let _ = payload_json;
     ctx.events_wild += 1;
@@ -223,7 +223,7 @@ fn kboot_routes::create_order(ctx: TestAppCtx&, req: kboot_http::RequestSync&, r
     let _ = kboot_ddd::collector_record(events, "order.created", "Order", meta, corr, "{}");
     let _ = kboot_ddd::uow_stage_events(uow, events);
     let _ = kboot_ddd::uow_commit(uow);
-    let _ = kboot_ddd::uow_dispatch_listeners(uow, ctx);
+    let _ = kboot_ddd::uow_dispatch_listeners_sync(uow, ctx);
 
     let out = OrderResponseDto {
         id: row.id,

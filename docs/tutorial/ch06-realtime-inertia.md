@@ -34,14 +34,25 @@ fn handle_ws_upgrade(sock: i64, req: const Request&, resp: Response&, user_id: c
 ## 6.3 Inertia.js v2 Full-Stack SPA & Partial Reloads
 
 ```k
-@Get("/boards/{slug}")
-async fn kboot_routes::show_board(ctx: const BoardCtx&, req: Request&, resp: Response&) {
+@Query("ShowBoard")
+struct ShowBoardQuery { slug: u8[..63] = "" }
+
+@QueryHandler("ShowBoard")
+async fn kboot_queries::ask(ctx: const BoardCtx&, q: ShowBoardQuery) -> u8[>..], DomainError {
+    let _ = q;
     var tasks_json: u8[>..] = [];
     let _, err = kboot_orm::paginate_model_json<kboot_models::Task>(ctx.db, "id", false, 1, 50, tasks_json);
+    return tasks_json, err;
+}
+
+@Get("/boards/{slug}")
+async fn kboot_routes::show_board(ctx: const BoardCtx&, req: Request&, resp: Response&) {
+    let q = ShowBoardQuery { slug: kboot_ddd::clip(req.param("slug"), 63) };
+    let tasks_json, err = await kboot_ddd::dispatch_query<u8[>..]>(ctx, q);
     if !err.is_ok() { let _ = resp.error(err); return; }
 
     var page = InertiaPage { .. };
-    let _ = page.init("Boards/Show", req.path[..], "assets-v2.4")
+    let _ = page.init("Boards/Show", req.path_str(), "assets-v2.4")
         .with_title("Sprint Board")
         .prop_str("boardSlug", req.param("slug"))
         .prop_raw("tasks", tasks_json[..]);

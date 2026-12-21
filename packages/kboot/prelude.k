@@ -66,15 +66,20 @@ type Column = kboot_orm::Column;
 type PrimaryKey = kboot_orm::PrimaryKey;
 type Indexed = kboot_orm::Indexed;
 
-// DDD Decorators
+// DDD & CQRS Decorators (Async-First defaults + `*Sync` escape hatches)
 type BoundedContext = kboot_ddd::BoundedContext;
 type Aggregate = kboot_ddd::Aggregate;
 type Entity = kboot_ddd::Entity;
 type ValueObject = kboot_ddd::ValueObject;
 type DomainEventMeta = kboot_ddd::DomainEventMeta;
-type EventListener = kboot_ddd::EventListener;
+type Command = kboot_ddd::Command;
+type Query = kboot_ddd::Query;
 type CommandHandler = kboot_ddd::CommandHandler;
+type CommandHandlerSync = kboot_ddd::CommandHandlerSync;
 type QueryHandler = kboot_ddd::QueryHandler;
+type QueryHandlerSync = kboot_ddd::QueryHandlerSync;
+type EventListener = kboot_ddd::EventListener;
+type EventListenerSync = kboot_ddd::EventListenerSync;
 type Policy = kboot_ddd::Policy;
 type Invariant = kboot_ddd::Invariant;
 

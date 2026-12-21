@@ -35,9 +35,11 @@ Importing `kboot.prelude` gives unqualified access to decorators across **5 comp
 | Namespace | Decorators | Static Expansion Effect |
 |---|---|---|
 | `kboot_models` | `@Table`, `@Column`, `@PrimaryKey`, `@Indexed`, `@Aggregate` | `bootstrap_app(db)` emits `CREATE TABLE` & `CREATE INDEX` DDL; enables typed `insert_model`, `find_by_id`, `update_model`, `paginate_model_json`, `delete_by_id` |
-| `kboot_routes` | `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Route`, `@UseMiddleware`, `@RequireAuth`, `@RequireRole`, `@Throttle`, `@CacheControl`, `@Deprecated`, `@OpenApi` | 3-pass specificity-ordered dispatch (static beats `{param}` beats wildcard), automatic `405` + `Allow`, live `/openapi.json` (OpenAPI 3.1.0) & `/_routes` |
-| `kboot_middleware` | `@Middleware("name")` | Named interceptors wired by `@UseMiddleware("name")` before route execution |
-| `kboot_listeners` | `@EventListener("order.created")`, `@EventListener("*")` | Compile-time post-commit `UnitOfWork` domain event fan-out via `uow_dispatch_listeners` |
+| `kboot_routes` | `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Route`, `@UseMiddleware`, `@RequireAuth`, `@RequireRole`, `@Throttle`, `@CacheControl`, `@Deprecated`, `@OpenApi` (+ `*Sync`) | 3-pass specificity-ordered dispatch (static beats `{param}` beats wildcard), automatic `405` + `Allow`, live `/openapi.json` (OpenAPI 3.1.0) & `/_routes`; thin controllers dispatch to CQRS bus (zero DB access!) |
+| `kboot_commands` | `@Command`, `@CommandHandler`, `@CommandHandlerSync` | Compile-time CQRS write side (`await kboot_ddd::dispatch_command<Out>(ctx, cmd)`) owning `using var tx`, CAS locking, and `UnitOfWork` Outbox flush |
+| `kboot_queries` | `@Query`, `@QueryHandler`, `@QueryHandlerSync` | Compile-time CQRS read side (`await kboot_ddd::dispatch_query<Out>(ctx, q)`) owning read projections, pagination, and cache-aside queries |
+| `kboot_middleware` | `@AuthGuard`, `@Middleware("name")`, `@MiddlewareSync("name")` | Async-First auth guards and named interceptors wired by `@UseMiddleware("name")` before route execution |
+| `kboot_listeners` | `@EventListener("order.created")`, `@EventListener("*")`, `@EventListenerSync` | Compile-time post-commit `UnitOfWork` domain event fan-out via `uow_dispatch_listeners` |
 | `kboot_jobs` | `@Job(queue, retries)`, `@Scheduled(cron, name)` | Auto-discovered lease-fenced queue workers (`run_worker_once`) and minute-deduplicated 5-field Cron tasks (`tick_scheduled_jobs`) |
 | `kboot_workflows` | `@WorkflowDef(name, version)` | Auto-discovered durable checkpointed workflow runners (`dispatch_workflow`) |
 | **AOP Wrappers** | `@Traced("label")`, `@TracedSync("label")` | Zero-overhead `wrap { next() }` / `wrap { await next() }` instrumentation |

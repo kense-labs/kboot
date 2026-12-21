@@ -1,9 +1,9 @@
-# `kboot-ddd`: 10 Domain Decorators, Bounded Contexts & Aggregate State Machine
+# `kboot-ddd`: 12 Domain/CQRS Decorators, Compile-Time CQRS Bus & Aggregate State Machine
 
-> **Package**: `packages/kboot-ddd/kboot_ddd.k` (920 LOC, 100% Pure K, zero HTTP/SQL dependencies)  
-> **Role**: Infrastructure-free DDD modeling kernel providing 10 compile-time decorators, `AggregateMeta` dual-version concurrency tracking, composable `SpecResult` policies, and `ddd_manifest_json`.
+> **Package**: `packages/kboot-ddd/kboot_ddd.k` (100% Pure K, zero HTTP/SQL dependencies)  
+> **Role**: Infrastructure-free DDD + CQRS modeling kernel providing 12 compile-time decorators (`@Command`, `@Query`, `@CommandHandler`, `@QueryHandler`, `@EventListener` + `*Sync` escape hatches), zero-reflection Async-First CQRS Bus (`dispatch_command` / `dispatch_query`), `AggregateMeta` dual-version concurrency tracking, composable `SpecResult` policies, and `ddd_manifest_json` / `cqrs_manifest_json`.
 
-## 1. The 10 Compile-Time DDD Decorators
+## 1. The 12 Compile-Time DDD & CQRS Decorators
 
 | Decorator | Target | Signature | Purpose |
 | :--- | :--- | :--- | :--- |
@@ -12,10 +12,39 @@
 | `@Entity` | `struct` | `@Entity("OrderLine")` | Mark internal entity |
 | `@ValueObject` | `struct` | `@ValueObject("Address")` | Mark immutable value object |
 | `@DomainEventMeta` | `struct` | `@DomainEventMeta("order.paid", 1)` | Declare event schema & version |
-| `@CommandHandler` | `fn` | `@CommandHandler("CreateOrder")` | Tag write-side command handler |
-| `@QueryHandler` | `fn` | `@QueryHandler("GetOrder")` | Tag read-side query handler |
-| `@EventListener` | `fn` | `@EventListener("order.paid")` | Register static listener in `kboot_listeners::*` |
+| `@Command` | `struct` | `@Command("CreateOrder")` | Declare write-side CQRS command DTO |
+| `@Query` | `struct` | `@Query("GetOrder")` | Declare read-side CQRS query DTO |
+| `@CommandHandler` / `@CommandHandlerSync` | `async fn` / `fn` | `@CommandHandler("CreateOrder")` | Async-First write handler in `kboot_commands::execute` (`*Sync` -> `execute_sync`) |
+| `@QueryHandler` / `@QueryHandlerSync` | `async fn` / `fn` | `@QueryHandler("GetOrder")` | Async-First read handler in `kboot_queries::ask` (`*Sync` -> `ask_sync`) |
+| `@EventListener` / `@EventListenerSync` | `async fn` / `fn` | `@EventListener("order.paid")` | Register static listener in `kboot_listeners::*` |
 | `@Policy` / `@Invariant` | `fn` | `@Policy("order", "refund")` | Tag domain rules & invariant guards |
+
+## 1.1 Compile-Time Async-First CQRS Bus (Zero DB in HTTP Controllers)
+
+HTTP controllers (`kboot_routes::*`) MUST stay thin — validate input, dispatch typed commands/queries through the compile-time CQRS bus, and map `DomainError` to HTTP status codes:
+
+```k
+// Application Write Side (`namespace kboot_commands`)
+@CommandHandler("CreateOrder")
+async fn kboot_commands::execute(ctx: const AppCtx&, cmd: CreateOrderCmd) -> OrderView, DomainError {
+    using var tx = kboot_orm::tx_guard_begin(ctx.db);
+    // ... persist aggregate, flush_uow_outbox, commit ...
+}
+
+// Interface Layer (`namespace kboot_routes`) — ZERO DB/ORM calls!
+@Post("/v1/orders")
+async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    var cmd = CreateOrderCmd { .. };
+    if !kboot_http::bind_and_validate(req, resp, cmd) { return; }
+    let view, err = await kboot_ddd::dispatch_command<OrderView>(ctx, cmd);
+    if !err.is_ok() { let _ = resp.error(err); return; }
+    let _ = resp.json_struct(201, view);
+}
+```
+
+- `await kboot_ddd::dispatch_command<Out>(ctx, cmd)` / `await kboot_ddd::dispatch_query<Out>(ctx, q)` monomorphize directly to `kboot_commands::execute` / `kboot_queries::ask` at compile time (zero runtime lookup).
+- Synchronous escape hatches: `dispatch_command_sync<Out>(ctx, cmd)` / `dispatch_query_sync<Out>(ctx, q)`.
+- `kboot_ddd::cqrs_manifest_json(out)` exports all `@Command`, `@Query`, `@CommandHandler`, and `@QueryHandler` contracts as JSON for architecture governance.
 
 ## 2. `AggregateMeta` Dual-Version Lifecycle
 

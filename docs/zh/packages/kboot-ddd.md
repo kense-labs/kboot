@@ -1,11 +1,11 @@
-# `kboot-ddd`：10 个领域装饰器、限界上下文与聚合根状态机
+# `kboot-ddd`：12 个领域与 CQRS 装饰器、编译期 CQRS 总线与聚合根状态机
 
-> **所属子包**：`packages/kboot-ddd/kboot_ddd.k`（920 行，100% Pure K，仅依赖 `std` + `json`）  
-> **核心职责**：为整个 KBoot 框架提供与 HTTP/SQL 完全解耦的领域建模内核——10 个编译期 DDD 装饰器、`AggregateMeta` 双版本乐观锁状态机、`SpecResult` 规约组合与 `ddd_manifest_json` 领域清单导出。
+> **所属子包**：`packages/kboot-ddd/kboot_ddd.k`（100% Pure K，仅依赖 `std` + `json`）  
+> **核心职责**：为整个 KBoot 框架提供与 HTTP/SQL 完全解耦的领域建模与 CQRS 内核——12 个编译期 DDD/CQRS 装饰器（`@Command`/`@Query`/`@CommandHandler`/`@QueryHandler`/`@EventListener` 及 `*Sync` 逃生口）、零反射异步优先 CQRS 总线（`dispatch_command`/`dispatch_query`）、`AggregateMeta` 双版本乐观锁状态机、`SpecResult` 规约组合以及 `ddd_manifest_json` / `cqrs_manifest_json` 导出。
 
-## 1. 10 个编译期 DDD 装饰器
+## 1. 12 个编译期 DDD 与 CQRS 装饰器
 
-所有装饰器均通过 `import kboot.prelude;` 无前缀可用，并在编译期写入元数据表供 `kboot_ddd::ddd_manifest_json(out)` 与 `@EventListener` 派发引擎消费：
+所有装饰器均通过 `import kboot.prelude;` 无前缀可用，并在编译期写入元数据表供 `ddd_manifest_json`、`cqrs_manifest_json` 与 `@EventListener` 派发引擎消费：
 
 | 装饰器 | 作用目标 | 签名 | 工程语义 |
 | :--- | :--- | :--- | :--- |
@@ -14,11 +14,40 @@
 | `@Entity` | `struct` | `@Entity("OrderLine")` | 声明聚合内部具有唯一标识的实体 |
 | `@ValueObject` | `struct` | `@ValueObject("ShippingAddress")` | 声明不可变值对象 |
 | `@DomainEventMeta` | `struct` | `@DomainEventMeta("order.paid", 1)` | 声明领域事件契约名与 Schema 版本 |
-| `@CommandHandler` | `fn` | `@CommandHandler("CreateOrder")` | 标注写模型命令处理器 |
-| `@QueryHandler` | `fn` | `@QueryHandler("GetOrderView")` | 标注读模型查询处理器 |
-| `@EventListener` | `fn` | `@EventListener("order.paid")` | 在 `kboot_listeners::*` 中注册编译期事件订阅者 |
+| `@Command` | `struct` | `@Command("CreateOrder")` | 声明 CQRS 写模型命令 DTO |
+| `@Query` | `struct` | `@Query("GetOrderView")` | 声明 CQRS 读模型查询 DTO |
+| `@CommandHandler` / `@CommandHandlerSync` | `async fn` / `fn` | `@CommandHandler("CreateOrder")` | 异步优先写模型处理器（`kboot_commands::execute`；同步用 `execute_sync`） |
+| `@QueryHandler` / `@QueryHandlerSync` | `async fn` / `fn` | `@QueryHandler("GetOrderView")` | 异步优先读模型处理器（`kboot_queries::ask`；同步用 `ask_sync`） |
+| `@EventListener` / `@EventListenerSync` | `async fn` / `fn` | `@EventListener("order.paid")` | 在 `kboot_listeners::*` 中注册异步/同步编译期事件订阅者 |
 | `@Policy` | `fn` | `@Policy("order", "refund")` | 标注业务准入策略函数 |
 | `@Invariant` | `fn` | `@Invariant("amount_positive")` | 标注聚合不变量守卫函数 |
+
+## 1.1 编译期异步优先 CQRS 总线（控制器零 DB 耦合）
+
+KBoot 强制接口层（`kboot_routes::*`）保持极薄——控制器严禁直接调用 `ctx.db` 或 `kboot_orm`，只负责参数校验、通过编译期总线派发命令/查询，以及将 `DomainError` 映射为精确 HTTP 状态码：
+
+```k
+// 应用层写模型（namespace kboot_commands）—— 独占 `using var tx` 与持久化边界
+@CommandHandler("CreateOrder")
+async fn kboot_commands::execute(ctx: const AppCtx&, cmd: CreateOrderCmd) -> OrderView, DomainError {
+    using var tx = kboot_orm::tx_guard_begin(ctx.db);
+    // ... 写入聚合、flush_uow_outbox 并提交事务 ...
+}
+
+// 接口层薄控制器（namespace kboot_routes）—— 零 DB/ORM 调用！
+@Post("/v1/orders")
+async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    var cmd = CreateOrderCmd { .. };
+    if !kboot_http::bind_and_validate(req, resp, cmd) { return; }
+    let view, err = await kboot_ddd::dispatch_command<OrderView>(ctx, cmd);
+    if !err.is_ok() { let _ = resp.error(err); return; }
+    let _ = resp.json_struct(201, view);
+}
+```
+
+- `await kboot_ddd::dispatch_command<Out>(ctx, cmd)` 与 `await kboot_ddd::dispatch_query<Out>(ctx, q)` 在编译期经由 K 原生静态重载直接单态化派发，零运行时查表。
+- 同步逃生口统一使用 `dispatch_command_sync<Out>(ctx, cmd)` / `dispatch_query_sync<Out>(ctx, q)`。
+- `kboot_ddd::cqrs_manifest_json(out)` 导出全部 `@Command` / `@Query` / `@CommandHandler` / `@QueryHandler` 契约清单，便于 CI 架构审计。
 
 ## 2. `AggregateMeta` 结构体与双版本生命周期
 

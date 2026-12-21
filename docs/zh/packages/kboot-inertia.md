@@ -32,8 +32,7 @@
 @Get("/console/tenants")
 @RequireAuth
 async fn kboot_routes::console_tenants(ctx: const ConsoleCtx&, req: Request&, resp: Response&) {
-    var rows: u8[>..] = [];
-    let _, err = kboot_orm::paginate_model_json<kboot_models::Tenant>(ctx.db, "slug", false, 1, 20, rows);
+    let rows, err = await kboot_ddd::dispatch_query<u8[>..]>(ctx, ConsoleTenantsQuery { page: 1 });
     if !err.is_ok() { let _ = resp.error(err); return; }
 
     var page = InertiaPage { .. };

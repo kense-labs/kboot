@@ -12,24 +12,26 @@
 | **HTTP 路由与治理** | `@Get` `@Post` `@Put` `@Patch` `@Delete` `@Route` `@Middleware` `@UseMiddleware` `@RequireAuth` `@RequireRole` `@Throttle` `@CacheControl` `@Deprecated` `@OpenApi` |
 | **AOP 追踪** | `@Traced` `@TracedSync` |
 | **ORM 建模** | `@Table` `@Column` `@PrimaryKey` `@Indexed` |
-| **DDD 领域建模** | `@BoundedContext` `@Aggregate` `@Entity` `@ValueObject` `@DomainEventMeta` `@EventListener` `@CommandHandler` `@QueryHandler` `@Policy` `@Invariant` |
+| **DDD 与 CQRS 建模** | `@BoundedContext` `@Aggregate` `@Entity` `@ValueObject` `@DomainEventMeta` `@Command` `@Query` `@CommandHandler` `@CommandHandlerSync` `@QueryHandler` `@QueryHandlerSync` `@EventListener` `@EventListenerSync` `@Policy` `@Invariant` |
 | **DTO 校验与 JSON** | `@Required` `@MinLen` `@MaxLen` `@Range` `@Email` `@Slug` `@Uuid` `@AlphaNum` `@OneOf` `@PublicUrl` `@Sensitive` `@JsonName` `@JsonIgnore` |
 | **异步与网格** | `@Job` `@Scheduled` `@WorkflowDef` `@Service` `@RpcEndpoint` |
 | **核心框架类型** | `Request` `Response` `RateLimiter` `Db` `DistributedLock` `WsHub` `PresenceRegistry` `WakeHub` `CircuitBreaker` `ServiceInstance` `DomainError` `UnitOfWork` `EventCollector` `AggregateMeta` `EntityId` `Money` `CorrelationContext` `ValidationBag` `QueryBuilder` `ClaimedJob` `WorkflowHandle` `InertiaPage` `Config` `ConfigReport` `Metrics` `Logger` `JwtKeyRing` `Principal` `ResourceAcl` `GrantEntry` |
 
 > **命名注意**：`Patch` 在 prelude 中指向 `@Patch`（HTTP 路由装饰器 `kboot_http::Patch`）；使用三态局部更新枚举时请始终显式写作 `kboot_validation::Patch<T>`。
 
-## 2. 五大编译期约定命名空间
+## 2. 七大编译期约定命名空间（含 CQRS 读写分离）
 
-KBoot 无需任何手写 `router.register(...)`、`orm.register(...)` 或 DI 容器配置，编译器通过 `const for` 在编译期静态发现以下 5 个命名空间内的所有带装饰器项：
+KBoot 无需任何手写 `router.register(...)`、`orm.register(...)` 或 DI 容器配置，编译器通过 `const for` 与静态重载在编译期发现以下约定命名空间内的全部组件：
 
 | 约定命名空间 | 标注装饰器 | 消费入口 | 编译期行为 |
 | :--- | :--- | :--- | :--- |
 | `kboot_models::*` | `@Table` / `@PrimaryKey` / `@Column` / `@Indexed` | `kboot::bootstrap_app(db)` -> `kboot_orm::auto_migrate_models` | 展开 `CREATE TABLE IF NOT EXISTS` 与 `CREATE INDEX` DDL |
-| `kboot_routes::*` | `@Get` / `@Post` / `@RequireRole` / `@Throttle` / `@OpenApi` | `kboot::handle_app_request` -> `kboot_http::dispatch_routes_guarded` | 生成两阶段特异性路由匹配与 `/openapi.json` / `/routes` |
-| `kboot_listeners::*` | `@EventListener("event.name")` | `uow.dispatch_listeners(ctx)` | 按事件名静态分派给匹配监听器 |
-| `kboot_jobs::*` | `@Job("queue", max_retries)` / `@Scheduled("cron", "name")` | `kboot_queue::run_worker_once` / `tick_scheduled_jobs` | 按函数叶名派发持久化任务与 Cron 定时任务 |
-| `kboot_workflows::*` | `@WorkflowDef("name", version)` | `kboot_workflow::dispatch_workflow` | 按工作流名定位重放函数，支持崩溃后确定性恢复 |
+| `kboot_routes::*` | `@Get` / `@Post` / `@RequireRole` / `@Throttle` / `@OpenApi`（含 `*Sync`） | `kboot::handle_app_request` -> `kboot_http::dispatch_routes_guarded` | 生成两阶段特异性路由匹配与 `/openapi.json`（薄控制器严禁直连 DB） |
+| `kboot_commands::*` | `@CommandHandler("Name")` / `@CommandHandlerSync` | `await kboot_ddd::dispatch_command<Out>(ctx, cmd)` | 编译期静态分派 CQRS 写模型处理器（独占 `using var tx` 与 Outbox） |
+| `kboot_queries::*` | `@QueryHandler("Name")` / `@QueryHandlerSync` | `await kboot_ddd::dispatch_query<Out>(ctx, q)` | 编译期静态分派 CQRS 读模型投影与分页查询 |
+| `kboot_listeners::*` | `@EventListener("event.name")` / `@EventListenerSync` | `kboot_ddd::uow_dispatch_listeners(uow, ctx)` | 按事件名静态分派给异步/同步监听器 |
+| `kboot_jobs::*` | `@Job("queue", max_retries)` / `@Scheduled("cron", "name")`（含 `*Sync`） | `kboot_queue::run_worker_once` / `tick_scheduled_jobs` | 按函数叶名派发持久化任务与 Cron 定时任务 |
+| `kboot_workflows::*` | `@WorkflowDef("name", version)` / `@WorkflowDefSync` | `kboot_workflow::dispatch_workflow` | 按工作流名定位重放函数，支持崩溃后确定性恢复 |
 
 ## 3. `AppSettings` 完整配置 API 参考
 
@@ -68,13 +70,23 @@ struct kboot_models::Item {
 
 struct AppCtx { db: Db }
 
+@Query("ListItems")
+struct ListItemsQuery { page: i64 = 1 }
+
+@QueryHandler("ListItems")
+async fn kboot_queries::ask(ctx: const AppCtx&, q: ListItemsQuery) -> u8[>..], DomainError {
+    var out: u8[>..] = [];
+    let _, err = kboot_orm::paginate_model_json<kboot_models::Item>(ctx.db, "id", false, q.page, 20, out);
+    return out, err;
+}
+
 @Get("/v1/items")
 @OpenApi("List items", "Items")
 async fn kboot_routes::list_items(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    var out: u8[>..] = [];
-    let _, err = kboot_orm::paginate_model_json<kboot_models::Item>(ctx.db, "id", false, req.query_int("page", 1), 20, out);
+    let q = ListItemsQuery { page: req.query_int("page", 1) };
+    let body, err = await kboot_ddd::dispatch_query<u8[>..]>(ctx, q);
     if !err.is_ok() { let _ = resp.error(err); return; }
-    let _ = resp.json(200, out[..]);
+    let _ = resp.json(200, body[..]);
 }
 
 fn main() {

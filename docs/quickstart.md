@@ -64,7 +64,8 @@ struct kboot_models::Order {
     amount_cents: i64 = 0,
 }
 
-struct CreateOrderInput {
+@Command("CreateOrder")
+struct CreateOrderCmd {
     @Required @Email @JsonName("customerEmail")
     customer_email: u8[..127] = "",
 
@@ -74,24 +75,30 @@ struct CreateOrderInput {
 
 struct AppCtx { db: Db }
 
+// Application Layer — CQRS Write Handler (owns `using var tx` & persistence)
+@CommandHandler("CreateOrder")
+async fn kboot_commands::execute(ctx: const AppCtx&, cmd: CreateOrderCmd) -> kboot_models::Order, DomainError {
+    let oid = kboot_ddd::entity_id_new("ord");
+    let order = kboot_models::Order {
+        id: oid.raw,
+        customer_email: cmd.customer_email,
+        amount_cents: cmd.amount_cents,
+    };
+    using var tx = kboot_orm::tx_guard_begin(ctx.db);
+    let err = tx.db.insert(order);
+    if !err.is_ok() { return order, err; } // `using` auto-rolls back!
+    return order, kboot_orm::tx_guard_commit(tx);
+}
+
+// Interface Layer — Thin Async-First HTTP Controller (zero DB calls!)
 @Post("/v1/orders")
 @Throttle(60, 60000)
 @OpenApi("Create an order", "Orders")
 async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    var input = CreateOrderInput { .. };
-    if !kboot_http::bind_and_validate(req, resp, input) { return; }
-
-    let oid = kboot_ddd::entity_id_new("ord");
-    let order = kboot_models::Order {
-        id: oid.raw,
-        customer_email: input.customer_email,
-        amount_cents: input.amount_cents,
-    };
-    using var tx = kboot_orm::tx_guard_begin(ctx.db);
-    let err = tx.db.insert(order);
-    if !err.is_ok() { let _ = resp.error(err); return; } // `using` auto-rolls back!
-    let cerr = kboot_orm::tx_guard_commit(tx);
-    if !cerr.is_ok() { let _ = resp.error(cerr); return; }
+    var cmd = CreateOrderCmd { .. };
+    if !kboot_http::bind_and_validate(req, resp, cmd) { return; }
+    let order, err = await kboot_ddd::dispatch_command<kboot_models::Order>(ctx, cmd);
+    if !err.is_ok() { let _ = resp.error(err); return; }
     let _ = resp.json_struct(201, order);
 }
 ```

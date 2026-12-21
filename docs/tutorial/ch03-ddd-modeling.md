@@ -53,36 +53,45 @@ let err = validate_order(order)
 4. Before updating, call `meta.touch()` (`version = 2 > loaded_version = 1`).
 5. Persist with `kboot_orm::db_cas_version(db, "orders", meta)`. Inside an explicit transaction, call `meta.mark_persisted()` **only after commit succeeds** (verified by `specs/tla/OptimisticLock.tla`).
 
-## 3.4 `EventCollector` + `UnitOfWork` + `@EventListener`
+## 3.4 Async-First Compile-Time CQRS Bus + `EventCollector` + `UnitOfWork` + `@EventListener`
+
+Write mutations live inside `@CommandHandler` (`namespace kboot_commands`) while HTTP controllers stay thin and only dispatch `@Command` / `@Query` messages:
 
 ```k
 @EventListener("order.paid")
-fn kboot_listeners::on_order_paid(
-    ctx: AppCtx&, rec: const kboot_ddd::DomainEventRecord&, payload_json: const u8[:]
+async fn kboot_listeners::on_order_paid(
+    ctx: const AppCtx&, rec: kboot_ddd::DomainEventRecord, payload_json: const u8[:]
 ) {
-    let _ = rec;
+    let _ = ctx; let _ = rec;
     let _ = kboot_realtime::ws_hub_broadcast_text(g_ws_hub, "orders:live", payload_json);
 }
 
-fn mark_order_paid(db: const Db&, ctx: AppCtx&, meta: AggregateMeta&, corr: const CorrelationContext&) -> DomainError {
+@Command("MarkOrderPaid")
+struct MarkOrderPaidCmd { order_id: u8[..63] = "" }
+
+@CommandHandler("MarkOrderPaid")
+async fn kboot_commands::execute(ctx: const AppCtx&, cmd: MarkOrderPaidCmd) -> bool, DomainError {
+    var meta = kboot_ddd::aggregate_reconstitute(cmd.order_id[..], 1, 0, 0, 0);
+    let corr = kboot_ddd::correlation_new("human", "op@kense.ai", "billing");
     var events = EventCollector { .. };
     var uow = UnitOfWork { .. };
     let _ = meta.touch();
     let _ = events.record("order.paid", "Order", meta, corr, "{\"status\":\"paid\"}");
     let e_stage = uow.begin().and_then() { uow.stage_events(events) };
-    if !e_stage.is_ok() { return e_stage; }
+    if !e_stage.is_ok() { return false, e_stage; }
 
-    let tx_err = db.transaction() {
-        kboot_orm::db_cas_version(db, "orders", meta).and_then() {
-            let _, e_out = kboot_orm::flush_uow_outbox(db, uow);
-            e_out
-        }
+    using var tx = kboot_orm::tx_guard_begin(ctx.db);
+    let tx_err = kboot_orm::db_cas_version(tx.db, "orders", meta).and_then() {
+        let _, e_out = kboot_orm::flush_uow_outbox(tx.db, uow);
+        e_out
     };
-    if !tx_err.is_ok() { let _ = uow.rollback(); return tx_err; }
+    if !tx_err.is_ok() { let _ = uow.rollback(); return false, tx_err; }
+    let cerr = kboot_orm::tx_guard_commit(tx);
+    if !cerr.is_ok() { let _ = uow.rollback(); return false, cerr; }
     let _ = meta.mark_persisted();
     let _ = uow.commit();
-    let _ = uow.dispatch_listeners(ctx);
-    return kboot_ddd::ok_err();
+    let _ = kboot_ddd::uow_dispatch_listeners(uow, ctx);
+    return true, kboot_ddd::ok_err();
 }
 ```
 

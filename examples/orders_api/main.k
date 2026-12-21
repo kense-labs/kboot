@@ -29,12 +29,24 @@ struct kboot_models::Order {
     status: u8[..31] = "created",
 }
 
-struct CreateOrderInput {
+@Command("CreateOrder")
+struct CreateOrderCmd {
     @Required @Email @JsonName("customerEmail")
     customer_email: u8[..127] = "",
 
     @Range(1, 100000000) @JsonName("amountCents")
     amount_cents: i64 = 0,
+}
+
+@Query("ListOrders")
+struct ListOrdersQuery {
+    page: i64 = 1,
+    per_page: i64 = 20,
+}
+
+@Query("GetOrder")
+struct GetOrderQuery {
+    id: u8[..63] = "",
 }
 
 struct OrderView {
@@ -51,32 +63,29 @@ struct AppCtx {
     jwt_secret: u8[..127] = "dev-orders-secret",
 }
 
-@Get("/v1/orders")
-@RequireAuth
-@CacheControl("private, max-age=5")
-@OpenApi("List paginated orders", "Orders")
-async fn kboot_routes::list_orders(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    let raw_page = req.query_int("page", 1);
-    let page = if raw_page > 0 { raw_page } else { 1 };
-    let raw_per = req.query_int("per_page", 20);
-    let per_page = if raw_per <= 0 { 20 } else if raw_per > 100 { 100 } else { raw_per };
+// ---------------------------------------------------------------------------
+// Application Layer — CQRS Read Side (`namespace kboot_queries`)
+// ---------------------------------------------------------------------------
+
+@QueryHandler("ListOrders")
+async fn kboot_queries::ask(ctx: const AppCtx&, q: ListOrdersQuery) -> u8[>..], DomainError {
     var page_json: u8[>..] = [];
-    let _, err = kboot_orm::paginate_model_json<kboot_models::Order>(ctx.db, "id", false, page, per_page, page_json);
-    if !err.is_ok() { let _ = resp.error(err); return; }
-    let _ = resp.json(200, page_json[..]);
+    let _, err = kboot_orm::paginate_model_json<kboot_models::Order>(ctx.db, "id", false, q.page, q.per_page, page_json);
+    return page_json, err;
 }
 
-@Get("/v1/orders/{id}")
-@RequireAuth
-@OpenApi("Get order by ID", "Orders")
-async fn kboot_routes::get_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    let id = req.param("id");
+@QueryHandler("GetOrder")
+async fn kboot_queries::ask(ctx: const AppCtx&, q: GetOrderQuery) -> u8[>..], DomainError {
     var row: u8[>..] = [];
-    let found, err = kboot_orm::find_by_id_json<kboot_models::Order>(ctx.db, id, row);
-    if !err.is_ok() { let _ = resp.error(err); return; }
-    if !found { let _ = resp.error(kboot_ddd::err_not_found("order", id)); return; }
-    let _ = resp.json(200, row[..]);
+    let found, err = kboot_orm::find_by_id_json<kboot_models::Order>(ctx.db, q.id[..], row);
+    if !err.is_ok() { return row, err; }
+    if !found { return row, kboot_ddd::err_not_found("order", q.id[..]); }
+    return row, kboot_ddd::ok_err();
 }
+
+// ---------------------------------------------------------------------------
+// Application Layer — CQRS Write Side (`namespace kboot_commands`)
+// ---------------------------------------------------------------------------
 
 fn enqueue_receipt_job(db: const Db&, order: const kboot_models::Order&) -> DomainError {
     var job_pay: u8[>..] = [];
@@ -87,33 +96,64 @@ fn enqueue_receipt_job(db: const Db&, order: const kboot_models::Order&) -> Doma
     return qerr;
 }
 
+@CommandHandler("CreateOrder")
+async fn kboot_commands::execute(ctx: const AppCtx&, cmd: CreateOrderCmd) -> OrderView, DomainError {
+    let oid = kboot_ddd::entity_id_new("ord");
+    let order = kboot_models::Order {
+        id: oid.raw,
+        customer_email: kboot_ddd::clip(trim(cmd.customer_email[..]), 127),
+        amount_cents: cmd.amount_cents,
+        status: "created",
+    };
+    using var tx = kboot_orm::tx_guard_begin(ctx.db);
+    if !tx.active { return OrderView { .. }, kboot_ddd::err_infra("tx_begin", "failed starting transaction"); }
+    let tx_err = tx.db.insert(order).and_then() { enqueue_receipt_job(tx.db, order) };
+    if !tx_err.is_ok() { return OrderView { .. }, tx_err; } // `using` auto-rolls back!
+    let cerr = kboot_orm::tx_guard_commit(tx);
+    if !cerr.is_ok() { return OrderView { .. }, cerr; }
+    return OrderView {
+        id: order.id, customer_email: order.customer_email,
+        amount_cents: order.amount_cents, status: order.status,
+    }, kboot_ddd::ok_err();
+}
+
+// ---------------------------------------------------------------------------
+// Interface Layer — Thin HTTP Controllers (Zero DB/ORM access!)
+// ---------------------------------------------------------------------------
+
+@Get("/v1/orders")
+@RequireAuth
+@CacheControl("private, max-age=5")
+@OpenApi("List paginated orders", "Orders")
+async fn kboot_routes::list_orders(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    let raw_page = req.query_int("page", 1);
+    let page = if raw_page > 0 { raw_page } else { 1 };
+    let raw_per = req.query_int("per_page", 20);
+    let per_page = if raw_per <= 0 { 20 } else if raw_per > 100 { 100 } else { raw_per };
+    let page_json, err = await kboot_ddd::dispatch_query<u8[>..]>(ctx, ListOrdersQuery { page: page, per_page: per_page });
+    if !err.is_ok() { let _ = resp.error(err); return; }
+    let _ = resp.json(200, page_json[..]);
+}
+
+@Get("/v1/orders/{id}")
+@RequireAuth
+@OpenApi("Get order by ID", "Orders")
+async fn kboot_routes::get_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    let row, err = await kboot_ddd::dispatch_query<u8[>..]>(ctx, GetOrderQuery { id: kboot_ddd::clip(req.param("id"), 63) });
+    if !err.is_ok() { let _ = resp.error(err); return; }
+    let _ = resp.json(200, row[..]);
+}
+
 @Post("/v1/orders")
 @RequireRole("operator")
 @Throttle(60, 60000)
 @OpenApi("Create order", "Orders")
 async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    var input = CreateOrderInput { .. };
-    if !kboot_http::bind_and_validate(req, resp, input) { return; }
-
-    let oid = kboot_ddd::entity_id_new("ord");
-    let order = kboot_models::Order {
-        id: oid.raw,
-        customer_email: kboot_ddd::clip(trim(input.customer_email[..]), 127),
-        amount_cents: input.amount_cents,
-        status: "created",
-    };
-    {
-        using var tx = kboot_orm::tx_guard_begin(ctx.db);
-        if !tx.active { let _ = resp.error(kboot_ddd::err_infra("tx_begin", "failed starting transaction")); return; }
-        let tx_err = tx.db.insert(order).and_then() { enqueue_receipt_job(tx.db, order) };
-        if !tx_err.is_ok() { let _ = resp.error(tx_err); return; } // `using` auto-rolls back!
-        let cerr = kboot_orm::tx_guard_commit(tx);
-        if !cerr.is_ok() { let _ = resp.error(cerr); return; }
-    }
-    let _ = resp.json_struct(201, OrderView {
-        id: order.id, customer_email: order.customer_email,
-        amount_cents: order.amount_cents, status: order.status,
-    });
+    var cmd = CreateOrderCmd { .. };
+    if !kboot_http::bind_and_validate(req, resp, cmd) { return; }
+    let view, err = await kboot_ddd::dispatch_command<OrderView>(ctx, cmd);
+    if !err.is_ok() { let _ = resp.error(err); return; }
+    let _ = resp.json_struct(201, view);
 }
 
 @Job("default", 3)

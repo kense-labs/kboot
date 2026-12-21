@@ -132,11 +132,20 @@ struct AppCtx {
     db: Db,
 }
 
+@Query("CountNotes")
+struct CountNotesQuery {}
+
+@QueryHandler("CountNotes")
+async fn kboot_queries::ask(ctx: const AppCtx&, q: CountNotesQuery) -> i64, DomainError {
+    let _ = q;
+    return kboot_orm::count_models<kboot_models::Note>(ctx.db);
+}
+
 @Get("/v1/ping")
 @OpenApi("Health ping with database note count", "System")
 async fn kboot_routes::ping(ctx: const AppCtx&, req: Request&, resp: Response&) {
     let _ = req;
-    let total, err = kboot_orm::count_models<kboot_models::Note>(ctx.db);
+    let total, err = await kboot_ddd::dispatch_query<i64>(ctx, CountNotesQuery {});
     if !err.is_ok() { let _ = resp.error(err); return; }
     var out: u8[>..] = [];
     format(out, "{\"pong\":true,\"notes\":", total, "}");

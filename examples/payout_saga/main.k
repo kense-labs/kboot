@@ -30,16 +30,25 @@ struct PayoutCtx {
     compensated_count: i64 = 0,
 }
 
-struct StartPayoutInput {
+@Command("StartPayout")
+struct StartPayoutCmd {
     @Required
     merchant_id: u8[..63] = "",
     @Range(100, 100000000)
     amount_cents: i64 = 0,
     @OneOf("USD,EUR,CNY")
     currency: u8[..7] = "USD",
+    idem_key: u8[..127] = "",
+    raw_body: u8[..511] = "",
 }
 
-struct ApproveSignalInput {
+struct PayoutDispatchResult {
+    status_code: i32 = 202,
+    body_json: u8[..511] = "{}",
+}
+
+@Command("DeliverDecision")
+struct DeliverDecisionCmd {
     @Required
     workflow_id: u8[..63] = "",
     @Required
@@ -104,80 +113,94 @@ async fn kboot_jobs::reconcile_payouts(db: Db, ctx: const PayoutCtx&, now_ms: i6
     let _ = kboot::maintenance_tick(db, "payouts", now_ms);
 }
 
-@Post("/v1/payouts")
-@RequireAuth
-@OpenApi("Start idempotent durable payout Saga workflow", "Payouts")
-async fn kboot_routes::start_payout(ctx: const PayoutCtx&, req: Request&, resp: Response&) {
-    var input = StartPayoutInput { .. };
-    if !kboot_http::bind_and_validate(req, resp, input) { return; }
-
-    // Checked Money arithmetic ensures valid currency & overflow safety
-    let money, ok_m = kboot_ddd::money_new(input.amount_cents, input.currency[..]);
-    if !ok_m { let _ = resp.error(kboot_ddd::err_validation("currency", "invalid currency")); return; }
+// Application Layer — CQRS Write Side (`namespace kboot_commands`)
+@CommandHandler("StartPayout")
+async fn kboot_commands::execute(ctx: const PayoutCtx&, cmd: StartPayoutCmd) -> PayoutDispatchResult, DomainError {
+    let money, ok_m = kboot_ddd::money_new(cmd.amount_cents, cmd.currency[..]);
+    if !ok_m { return PayoutDispatchResult { .. }, kboot_ddd::err_validation("currency", "invalid currency"); }
     let _ = money;
 
-    var raw_body: u8[>..] = [];
-    let _ = kboot_http::req_body_copy(req, raw_body);
-
-    // Cross-process Idempotency-Key check
-    let idem_key = req.header("Idempotency-Key");
     var cached_status: i32 = 0;
     var cached_body: u8[>..] = [];
     var lease_epoch: i64 = 0;
-    if idem_key.len > 0 {
+    if cmd.idem_key.len > 0 {
         var req_hash: u8[>..] = [];
-        kboot_auth::sha256_hex(raw_body[..], req_hash);
+        kboot_auth::sha256_hex(cmd.raw_body[..], req_hash);
         let st, err = kboot_mesh::idempotency_begin_fenced(
-            ctx.db, idem_key, req_hash[..], kboot_ddd::now_ms(), 30000,
+            ctx.db, cmd.idem_key[..], req_hash[..], kboot_ddd::now_ms(), 30000,
             lease_epoch, cached_status, cached_body
         );
-        if !err.is_ok() { let _ = resp.error(err); return; }
-        if st == kboot_mesh::IDEM_REPLAY { let _ = resp.json(cached_status, cached_body[..]); return; }
-        if st == kboot_mesh::IDEM_CONFLICT { let _ = resp.error(kboot_ddd::err_validation("Idempotency-Key", "payload hash mismatch")); return; }
-        if st == kboot_mesh::IDEM_IN_PROGRESS { let _ = resp.error(kboot_ddd::err_conflict("in_progress", "request already executing")); return; }
+        if !err.is_ok() { return PayoutDispatchResult { .. }, err; }
+        if st == kboot_mesh::IDEM_REPLAY {
+            return PayoutDispatchResult { status_code: cached_status, body_json: kboot_ddd::clip(cached_body[..], 511) }, kboot_ddd::ok_err();
+        }
+        if st == kboot_mesh::IDEM_CONFLICT { return PayoutDispatchResult { .. }, kboot_ddd::err_validation("Idempotency-Key", "payload hash mismatch"); }
+        if st == kboot_mesh::IDEM_IN_PROGRESS { return PayoutDispatchResult { .. }, kboot_ddd::err_conflict("in_progress", "request already executing"); }
     }
 
     var wf_id: u8[>..] = [];
-    let werr = kboot_workflow::wf_start(ctx.db, "merchant_payout", input.merchant_id[..], raw_body[..], wf_id);
-    if !werr.is_ok() { let _ = resp.error(werr); return; }
+    let werr = kboot_workflow::wf_start(ctx.db, "merchant_payout", cmd.merchant_id[..], cmd.raw_body[..], wf_id);
+    if !werr.is_ok() { return PayoutDispatchResult { .. }, werr; }
     let _ = await kboot_workflow::dispatch_workflow(ctx.db, ctx, wf_id[..]);
 
-    // Enqueue parent -> child job chain for receipt + signed webhook
     var parent_id: u8[>..] = [];
-    let _, _ = kboot_queue::enqueue_unique(ctx.db, "payouts", "emit_receipt", raw_body[..], wf_id[..], 0, 3, "", parent_id);
+    let _, _ = kboot_queue::enqueue_unique(ctx.db, "payouts", "emit_receipt", cmd.raw_body[..], wf_id[..], 0, 3, "", parent_id);
     var child_id: u8[>..] = [];
-    let _ = kboot_queue::enqueue_chain_next(ctx.db, parent_id[..], "payouts", "notify_webhook", raw_body[..], 3, child_id);
+    let _ = kboot_queue::enqueue_chain_next(ctx.db, parent_id[..], "payouts", "notify_webhook", cmd.raw_body[..], 3, child_id);
 
     var out: u8[>..] = [];
     format(out, "{\"workflow_id\":"); json::format_string(out, wf_id[..]);
     format(out, ",\"status\":\"waiting_signal\"}");
-    if idem_key.len > 0 {
-        let _, _ = kboot_mesh::idempotency_complete_fenced(ctx.db, idem_key, lease_epoch, 202, out[..], kboot_ddd::now_ms());
+    if cmd.idem_key.len > 0 {
+        let _, _ = kboot_mesh::idempotency_complete_fenced(ctx.db, cmd.idem_key[..], lease_epoch, 202, out[..], kboot_ddd::now_ms());
     }
-    let _ = resp.json(202, out[..]);
+    return PayoutDispatchResult { status_code: 202, body_json: kboot_ddd::clip(out[..], 511) }, kboot_ddd::ok_err();
+}
+
+@CommandHandler("DeliverDecision")
+async fn kboot_commands::execute(ctx: const PayoutCtx&, cmd: DeliverDecisionCmd) -> u8[>..], DomainError {
+    var sig_json: u8[>..] = [];
+    format(sig_json, "{\"approver\":"); json::format_string(sig_json, cmd.approver[..]);
+    format(sig_json, ",\"approved\":", if cmd.approved { "true" } else { "false" }, "}");
+
+    let derr = kboot_workflow::wf_deliver_signal(ctx.db, cmd.workflow_id[..], "compliance.decision", sig_json[..]);
+    if !derr.is_ok() { return [], derr; }
+    let _ = await kboot_workflow::dispatch_workflow(ctx.db, ctx, cmd.workflow_id[..]);
+
+    var st: u8[>..] = [];
+    let _ = kboot_workflow::wf_status(ctx.db, cmd.workflow_id[..], st);
+    var out: u8[>..] = [];
+    format(out, "{\"workflow_id\":"); json::format_string(out, cmd.workflow_id[..]);
+    format(out, ",\"status\":"); json::format_string(out, st[..]);
+    out.push('}');
+    return out, kboot_ddd::ok_err();
+}
+
+// Interface Layer — Thin HTTP Controllers (Zero DB/ORM access!)
+@Post("/v1/payouts")
+@RequireAuth
+@OpenApi("Start idempotent durable payout Saga workflow", "Payouts")
+async fn kboot_routes::start_payout(ctx: const PayoutCtx&, req: Request&, resp: Response&) {
+    var cmd = StartPayoutCmd { .. };
+    if !kboot_http::bind_and_validate(req, resp, cmd) { return; }
+    cmd.idem_key = kboot_ddd::clip(req.header("Idempotency-Key"), 127);
+    var raw_body: u8[>..] = [];
+    let _ = kboot_http::req_body_copy(req, raw_body);
+    cmd.raw_body = kboot_ddd::clip(raw_body[..], 511);
+
+    let res, err = await kboot_ddd::dispatch_command<PayoutDispatchResult>(ctx, cmd);
+    if !err.is_ok() { let _ = resp.error(err); return; }
+    let _ = resp.json(res.status_code, res.body_json[..]);
 }
 
 @Post("/v1/payouts/decision")
 @RequireAuth
 @OpenApi("Deliver compliance approval or rejection signal", "Payouts")
 async fn kboot_routes::deliver_decision(ctx: const PayoutCtx&, req: Request&, resp: Response&) {
-    var input = ApproveSignalInput { .. };
-    if !kboot_http::bind_and_validate(req, resp, input) { return; }
-
-    var sig_json: u8[>..] = [];
-    format(sig_json, "{\"approver\":"); json::format_string(sig_json, input.approver[..]);
-    format(sig_json, ",\"approved\":", if input.approved { "true" } else { "false" }, "}");
-
-    let derr = kboot_workflow::wf_deliver_signal(ctx.db, input.workflow_id[..], "compliance.decision", sig_json[..]);
-    if !derr.is_ok() { let _ = resp.error(derr); return; }
-    let _ = await kboot_workflow::dispatch_workflow(ctx.db, ctx, input.workflow_id[..]);
-
-    var st: u8[>..] = [];
-    let _ = kboot_workflow::wf_status(ctx.db, input.workflow_id[..], st);
-    var out: u8[>..] = [];
-    format(out, "{\"workflow_id\":"); json::format_string(out, input.workflow_id[..]);
-    format(out, ",\"status\":"); json::format_string(out, st[..]);
-    out.push('}');
+    var cmd = DeliverDecisionCmd { .. };
+    if !kboot_http::bind_and_validate(req, resp, cmd) { return; }
+    let out, err = await kboot_ddd::dispatch_command<u8[>..]>(ctx, cmd);
+    if !err.is_ok() { let _ = resp.error(err); return; }
     let _ = resp.json(200, out[..]);
 }
 

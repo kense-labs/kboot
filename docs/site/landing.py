@@ -227,29 +227,30 @@ struct kboot_models::Order {
         (
             "route",
             "02",
-            _t(zh, "叠加异步优先声明式路由、角色守卫与 128B LUT 校验", "Add Async-First Route, Role Guard & 128B LUT Validation"),
-            _t(zh, "默认即异步（@Get / @Post / @AuthGuard 均面向 async fn，同步逃生口统一使用 @GetSync / @PostSync）。编译期展开静态路由分发器、限流器与 /openapi.json。", "Async-First by default (@Get / @Post / @AuthGuard target async fn; explicit sync escape hatches use @GetSync / @PostSync). K compiles a static router, rate limiter, and /openapi.json."),
+            _t(zh, "声明薄异步控制器、角色守卫、128B LUT 校验与 CQRS 命令派发", "Add Thin Async-First Controller, Role Guard & CQRS Dispatch"),
+            _t(zh, "默认即异步（@Get / @Post / @AuthGuard 均面向 async fn，同步逃生口统一使用 @GetSync / @PostSync）。接口层严禁直连数据库——控制器只做校验并通过编译期总线 dispatch_command 派发命令。", "Async-First by default (@Get / @Post / @AuthGuard target async fn; explicit sync escape hatches use @GetSync / @PostSync). Controllers never touch ctx.db — they validate input and dispatch typed @Command structs via dispatch_command."),
             [
                 _t(zh, "128 字节查找表校验，一次性收集全部字段返回 422 JSON", "128B LUT validation collects every field error into 422 JSON"),
-                _t(zh, "默认 async fn 无缝接入 await 与 task_scope 并发服务器", "Default async fn handlers compose directly with await & task_scope"),
+                _t(zh, "接口层零 DB 耦合：编译期静态重载派发到 @CommandHandler", "Zero DB in controllers: compile-time overload dispatch to @CommandHandler"),
             ],
             "examples/orders_api/main.k",
-            "kboot-http · Async-First",
+            "kboot-http · CQRS Interface",
             "k",
             f"{pkg_base}kboot-http.html",
             f"{tut_base}ch02-http-validation.html",
-            _t(zh, "第 2 步 · 异步优先静态路由、@AuthGuard 守卫与 OpenAPI 3.1.0", "Step 2 · Async-First static routes, @AuthGuard & OpenAPI 3.1.0"),
-            _t(zh, "task_scope 并发 -> @AuthGuard -> @Throttle -> 422 校验 -> 0 反射", "task_scope -> @AuthGuard -> @Throttle -> 422 validation -> 0 reflection"),
-            [8, 9, 10, 11, 12, 13, 14, 15, 16, 17],
-            [8, 9, 10, 11, 12, 15, 16],
+            _t(zh, "第 2 步 · 异步薄控制器、@Throttle 限流与编译期 CQRS 派发", "Step 2 · Thin async controller, @Throttle & compile-time CQRS dispatch"),
+            _t(zh, "task_scope -> @AuthGuard -> @Throttle -> 422 -> dispatch_command（0 反射）", "task_scope -> @AuthGuard -> @Throttle -> 422 -> dispatch_command (0 reflection)"),
+            [3, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+            [3, 9, 10, 11, 12, 13, 17, 18],
             {
-                10: (_t(zh, "@Throttle(60, 60000)", "@Throttle(60, 60000)"), _t(zh, "编译期绑定无锁原子滑动窗口限流器，超限自动返回 429 + Retry-After", "Compile-time lock-free sliding-window limiter returning 429 + Retry-After")),
-                12: (_t(zh, "async fn 默认路由", "Async-First Route"), _t(zh, "@Post 默认绑定 async fn（同步逃生口用 @PostSync）；需要 I/O 时直接 await，无需样板 yield", "@Post targets async fn by default (use @PostSync for sync); await I/O directly with zero boilerplate")),
-                16: (_t(zh, "bind_and_validate", "bind_and_validate"), _t(zh, "单遍 JSON 解析 + @Required/@Email/@Range 校验，失败自动输出 422", "Single-pass JSON decode + decorator validation returning structured 422")),
+                11: (_t(zh, "@Throttle(60, 60000)", "@Throttle(60, 60000)"), _t(zh, "编译期绑定无锁原子滑动窗口限流器，超限自动返回 429 + Retry-After", "Compile-time lock-free sliding-window limiter returning 429 + Retry-After")),
+                13: (_t(zh, "async fn 默认路由", "Async-First Route"), _t(zh, "@Post 默认绑定 async fn（同步逃生口用 @PostSync）；需要 I/O 时直接 await，无需样板 yield", "@Post targets async fn by default (use @PostSync for sync); await I/O directly with zero boilerplate")),
+                18: (_t(zh, "dispatch_command<OrderView>", "dispatch_command<OrderView>"), _t(zh, "编译期零反射 CQRS 写总线：控制器严禁直连 DB，只校验并派发给 @CommandHandler", "Compile-time zero-reflection CQRS write bus: controllers never touch DB, delegating cleanly to @CommandHandler")),
             },
             """import kboot.prelude;
 
-struct CreateOrderInput {
+@Command("CreateOrder")
+struct CreateOrderCmd {
     @Required @Email @JsonName("customerEmail") email: u8[..127] = "",
     @Range(1, 100000000) @JsonName("amountCents") amount_cents: i64 = 0,
 }
@@ -261,41 +262,42 @@ struct CreateOrderInput {
 async fn kboot_routes::create_order(
     ctx: const AppCtx&, req: Request&, resp: Response&
 ) {
-    var input = CreateOrderInput { .. };
-    if !kboot_http::bind_and_validate(req, resp, input) { return; }
-    let _ = resp.json(201, "{\\"status\\":\\"created\\"}");
+    var cmd = CreateOrderCmd { .. };
+    if !kboot_http::bind_and_validate(req, resp, cmd) { return; }
+    let view, err = await kboot_ddd::dispatch_command<OrderView>(ctx, cmd);
+    if !err.is_ok() { let _ = resp.error(err); return; }
+    let _ = resp.json_struct(201, view);
 }""",
         ),
         (
             "tx_outbox",
             "03",
-            _t(zh, "注入 using var 确定性事务、CAS 乐观锁与事务外箱", "Inject using var RAII Transaction, CAS Lock & Transactional Outbox"),
-            _t(zh, "同一个 async fn create_order 处理器继续演进：用 using var tx = tx_guard_begin(ctx.db) 自动管理回滚，同事务完成 CAS 更新与 Outbox 外箱落库，早退或异步取消零泄漏。", "Evolve the same async handler: manage rollback deterministically with using var tx = tx_guard_begin(ctx.db) so early returns or async task cancellation never leak locks or phantom events."),
+            _t(zh, "在应用层 @CommandHandler 独占 using var 事务、CAS 与外箱", "Own using var RAII Transaction, CAS & Outbox in @CommandHandler"),
+            _t(zh, "事务与持久化边界严格归属应用层 @CommandHandler（namespace kboot_commands）：用 using var tx 自动管理回滚，同事务完成 CAS 更新与 Outbox 外箱落库，提交后派发异步 @EventListener。", "Transactions and persistence belong exclusively to the Application Layer @CommandHandler (namespace kboot_commands): using var tx guards rollback on early return or cancel, sharing one ACID commit across CAS and Outbox before firing @EventListener."),
             [
                 _t(zh, "using var tx 在早退或 async 取消时自动 ROLLBACK，零连接/事务泄漏", "using var tx auto-rolls back on early return or async cancel"),
                 _t(zh, "经 OptimisticLock.tla、OutboxRelay.tla 与 AsyncTaskCancelDispose.tla 证明", "Verified by OptimisticLock.tla, OutboxRelay.tla & AsyncTaskCancelDispose.tla"),
             ],
             "examples/orders_api/main.k",
-            "kboot-ddd · kboot-orm · using RAII",
+            "kboot-ddd · kboot-orm · CQRS Write",
             "k",
             f"{pkg_base}kboot-orm-transactions.html",
             f"{tut_base}ch04-orm-transactions.html",
-            _t(zh, "第 3 步 · using var tx 确定性事务 + CAS + Outbox 原子提交", "Step 3 · using var tx RAII transaction + CAS + Outbox commit"),
+            _t(zh, "第 3 步 · 应用层 @CommandHandler 独占 using var tx + CAS + Outbox", "Step 3 · Application @CommandHandler owns using var tx + CAS + Outbox"),
             _t(zh, "TLC 2.19 验证 -> NoLostUpdate · NoPhantomOutbox · CancelSafeDispose", "TLC 2.19 verified -> NoLostUpdate · NoPhantomOutbox · CancelSafeDispose"),
-            [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
-            [11, 12, 13, 14, 15, 16, 17, 18, 19],
+            [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
+            [3, 4, 10, 11, 12, 15, 18],
             {
-                12: (_t(zh, "using var tx", "using var tx"), _t(zh, "作用域退出或 async 取消自动触发 dispose() 回滚未提交事务", "Automatically rolls back uncommitted transactions via dispose() on exit or cancel")),
-                15: (_t(zh, "flush_uow_outbox", "flush_uow_outbox"), _t(zh, "与 db_cas_version 共享同一事务，回滚时自动撤销全部事件", "Shares the ACID transaction with CAS; rollback drops every staged event")),
+                3: (_t(zh, "@CommandHandler", "@CommandHandler"), _t(zh, "应用层写模型处理器独占事务与持久化，与 HTTP 路由完全解耦并可独立单测", "Application write handler owns transactions & persistence, decoupled from HTTP for direct unit testing")),
+                10: (_t(zh, "using var tx", "using var tx"), _t(zh, "作用域退出或 async 取消自动触发 dispose() 回滚未提交事务", "Automatically rolls back uncommitted transactions via dispose() on exit or cancel")),
+                12: (_t(zh, "flush_uow_outbox", "flush_uow_outbox"), _t(zh, "与 db_cas_version 共享同一事务，回滚时自动撤销全部事件", "Shares the ACID transaction with CAS; rollback drops every staged event")),
             },
             """import kboot.prelude;
 
-@Post("/v1/orders")
-@RequireRole("operator")
-@Throttle(60, 60000)
-async fn kboot_routes::create_order(
-    ctx: const AppCtx&, req: Request&, resp: Response&
-) {
+@CommandHandler("CreateOrder")
+async fn kboot_commands::execute(
+    ctx: const AppCtx&, cmd: CreateOrderCmd
+) -> OrderView, DomainError {
     var events = EventCollector { .. };
     var uow = UnitOfWork { .. };
     let _ = uow.begin().and_then() { uow.stage_events(events) };
@@ -303,11 +305,12 @@ async fn kboot_routes::create_order(
     let tx_err = kboot_orm::db_cas_version(tx.db, "orders", meta).and_then() {
         let _, e2 = kboot_orm::flush_uow_outbox(tx.db, uow); e2
     };
-    if !tx_err.is_ok() { let _ = uow.rollback(); let _ = resp.error(tx_err); return; }
+    if !tx_err.is_ok() { let _ = uow.rollback(); return OrderView { .. }, tx_err; }
     let cerr = kboot_orm::tx_guard_commit(tx);
-    if !cerr.is_ok() { let _ = uow.rollback(); let _ = resp.error(cerr); return; }
+    if !cerr.is_ok() { let _ = uow.rollback(); return OrderView { .. }, cerr; }
     let _ = uow.commit();
-    let _ = resp.json(201, "{\\"status\\":\\"created\\"}");
+    let _ = kboot_ddd::uow_dispatch_listeners(uow, ctx);
+    return to_order_view(cmd), kboot_ddd::ok_err();
 }""",
         ),
         (
@@ -371,11 +374,12 @@ async fn kboot_workflows::disburse_payout(
             f"{tut_base}ch06-realtime-inertia.html",
             _t(zh, "第 5 步 · RFC 6455 房间推送 + 异步 Inertia v2 局部刷新", "Step 5 · RFC 6455 room broadcast + async Inertia v2 partial JSON"),
             _t(zh, "TLC 2.19 验证 -> WsHubLifecycle · 防 CSWSH · Inertia Partial-Data", "TLC 2.19 verified -> WsHubLifecycle · CSWSH guard · Inertia Partial-Data"),
-            [5, 6, 7, 8, 13, 14, 15, 16, 17, 18],
-            [5, 6, 7, 14, 16, 17, 18],
+            [5, 6, 7, 8, 13, 14, 15, 16, 18, 19, 20, 21],
+            [5, 6, 7, 15, 16, 19, 20, 21],
             {
                 6: (_t(zh, "subscribe_gen", "subscribe_gen"), _t(zh, "颁发单调 conn_gen 代际围栏，防止 OS 复用 fd 误杀新连接", "Issues monotonic conn_gen fence preventing stale fd teardown")),
-                18: (_t(zh, "page.render_to", "page.render_to"), _t(zh, "直接渲染至异步 Response：首屏输出水合 HTML，站内跳转仅返回增量 props JSON", "Renders directly into async Response: hydrated HTML on first hit, filtered JSON on SPA nav")),
+                16: (_t(zh, "dispatch_query<BoardSnapshot>", "dispatch_query<BoardSnapshot>"), _t(zh, "通过 CQRS 读总线拉取看板投影快照，控制器零 SQL 耦合", "Fetches board projection via CQRS read bus — zero SQL in controller")),
+                21: (_t(zh, "page.render_to", "page.render_to"), _t(zh, "直接渲染至异步 Response：首屏输出水合 HTML，站内跳转仅返回增量 props JSON", "Renders directly into async Response: hydrated HTML on first hit, filtered JSON on SPA nav")),
             },
             """import kboot.prelude;
 
@@ -391,9 +395,12 @@ fn on_ws_connect(hub: WsHub&, reg: PresenceRegistry&,
 
 @Get("/boards/{slug}")
 async fn kboot_routes::show_board(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    let q = ShowBoardQuery { slug: kboot_ddd::clip(req.param("slug"), 63) };
+    let snap, err = await kboot_ddd::dispatch_query<BoardSnapshot>(ctx, q);
+    if !err.is_ok() { let _ = resp.error(err); return; }
     var page = InertiaPage { .. };
     let _ = page.init("Boards/Show", req.path_str(), "v2.4")
-        .prop_raw("tasks", load_tasks_json(ctx.db));
+        .prop_raw("members", snap.members_json[..]);
     page.render_to(req, resp);
 }""",
         ),
@@ -587,17 +594,23 @@ def render_landing(root, zh):
     ver_href = f"{root}docs/zh/verification.html" if zh else f"{root}docs/verification.html"
     arch_href = f"{root}docs/zh/architecture.html" if zh else f"{root}docs/architecture.html"
 
-    # --- Hero code snippet (<= 62 chars/line so ZERO horizontal scroll on desktop) ---
+    # --- Hero code snippet (<= 62 chars/line, strict CQRS: thin controller -> @CommandHandler) ---
     hero_code = """import kboot.prelude;
 
-@Aggregate("Order", "billing")
-@Table("orders")
-struct kboot_models::Order {
-    @PrimaryKey id: u8[..63] = "",
-    @Required @MinLen(3) customer: u8[..63] = "",
-    amount_cents: i64 = 0,
-    version: i64 = 1,
-    updated_at_ms: i64 = 0,
+@Command("CreateOrder")
+struct CreateOrderCmd {
+    @Required @Email email: u8[..127] = "",
+    @Range(1, 100000000) amount_cents: i64 = 0,
+}
+
+@CommandHandler("CreateOrder")
+async fn kboot_commands::execute(
+    ctx: const AppCtx&, cmd: CreateOrderCmd
+) -> OrderView, DomainError {
+    using var tx = kboot_orm::tx_guard_begin(ctx.db);
+    let err = persist_and_outbox(tx.db, cmd);
+    if !err.is_ok() { return OrderView { .. }, err; }
+    return to_view(cmd), kboot_orm::tx_guard_commit(tx);
 }
 
 @Post("/v1/orders")
@@ -606,17 +619,14 @@ struct kboot_models::Order {
 async fn kboot_routes::create_order(
     ctx: const AppCtx&, req: Request&, resp: Response&
 ) {
-    var input = CreateOrderInput { .. };
-    if !kboot_http::bind_and_validate(req, resp, input) {
+    var cmd = CreateOrderCmd { .. };
+    if !kboot_http::bind_and_validate(req, resp, cmd) {
         return;
     }
-    using var tx = kboot_orm::tx_guard_begin(ctx.db);
-    let tx_err = tx.db.insert(order).and_then() {
-        enqueue_receipt(tx.db, order)
-    };
-    if !tx_err.is_ok() { let _ = resp.error(tx_err); return; }
-    let _ = kboot_orm::tx_guard_commit(tx);
-    let _ = resp.json(201, "{\\"status\\":\\"created\\"}");
+    let view, err =
+        await kboot_ddd::dispatch_command<OrderView>(ctx, cmd);
+    if !err.is_ok() { let _ = resp.error(err); return; }
+    let _ = resp.json_struct(201, view);
 }"""
 
     scrolly_html = render_scrolly_walkthrough(root, zh, embedded=False)
@@ -626,14 +636,14 @@ async fn kboot_routes::create_order(
     # --- All 13 Modular Subpackages (linking to grouped chapters) ---
     packages = [
         ("kboot", "core", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "Async-First prelude、task_scope 并发服务器、5 大约定命名空间、bootstrap_app 与优雅排空。", "Async-First prelude, task_scope concurrent server, 5 namespaces, bootstrap_app & drain."),
+         _t(zh, "Async-First prelude、task_scope 并发服务器、7 大约定命名空间（含 CQRS）、bootstrap_app 与排空。", "Async-First prelude, task_scope concurrent server, 7 namespaces (incl. CQRS), bootstrap_app & drain."),
          "serve_app · @AuthGuard"),
         ("kboot-config", "core", _t(zh, "3 篇分组文档", "3 chapters"),
          _t(zh, "开放寻址配置表、.env、启动审计、脱敏日志、OTLP 批量追踪与异步 @Traced / @TracedSync。", "Open-addressed Config, .env, redacted Logger, OTLP batching & async @Traced / @TracedSync."),
          "Config · @Traced · OTLP"),
         ("kboot-ddd", "data", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "10 个领域装饰器、EntityId、防跨币种 Money、DomainError 映射与 UnitOfWork。", "10 DDD decorators, EntityId, currency-safe Money, DomainError & UnitOfWork."),
-         "@Aggregate · Money · UoW"),
+         _t(zh, "12 个领域/CQRS 装饰器、编译期 CQRS 总线（dispatch_command/query）、Money 与 UnitOfWork。", "12 DDD/CQRS decorators, compile-time CQRS bus (dispatch_command/query), Money & UnitOfWork."),
+         "@CommandHandler · UoW"),
         ("kboot-orm", "data", _t(zh, "4 篇分组文档", "4 chapters"),
          _t(zh, "using var db/tx/st RAII、SQLite LRU、异步 PG 16 SCRAM + RLS、CAS 锁、Outbox 与分布锁。", "using var db/tx/st RAII, SQLite LRU, async PG 16 SCRAM + RLS, CAS, Outbox & locks."),
          "using var tx · PG16 RLS"),

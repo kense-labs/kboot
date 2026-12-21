@@ -40,13 +40,13 @@ var g_wake_hub = kboot_realtime::WakeHub { .. };
 
 struct BoardCtx {
     db: Db,
-    events_seen: i64 = 0,
+    events_ptr: u64 = 0,
 }
 
 @EventListener("task.created")
-fn kboot_listeners::on_task_created(ctx: BoardCtx&, rec: const kboot_ddd::DomainEventRecord&, payload_json: const u8[:]) {
+async fn kboot_listeners::on_task_created(ctx: const BoardCtx&, rec: kboot_ddd::DomainEventRecord, payload_json: const u8[:]) {
     let _ = rec;
-    ctx.events_seen += 1;
+    if ctx.events_ptr != 0 { let _ = ffi::atomic_add_i64(ctx.events_ptr, 1); }
     let _ = kboot_realtime::hub_publish_ui_wake(g_wake_hub, "board", "tasks");
     let _ = kboot_realtime::ws_hub_broadcast_text(g_ws_hub, "board:live", payload_json);
 }
@@ -56,7 +56,11 @@ fn main() {
     assert(db.handle != 0);
     assert(kboot::bootstrap_app(db).is_ok());
 
-    var ctx = BoardCtx { db: db, .. };
+    let ev_ptr = ffi::alloc(8);
+    assert(ev_ptr != 0);
+    defer ffi::free(ev_ptr);
+    ffi::atomic_store_i64(ev_ptr, 0);
+    let ctx = BoardCtx { db: db, events_ptr: ev_ptr };
 
     // 1. Validation & @Sensitive redaction
     var bad = CreateTaskInput { board_slug: "Not A Slug!", title: "hi", status: "invalid", internal_note: "secret-pin" };
@@ -100,7 +104,7 @@ fn main() {
     };
     assert(tx_err.is_ok());
     assert(kboot_ddd::uow_commit(uow).is_ok());
-    assert(kboot_ddd::uow_dispatch_listeners(uow, ctx) == 1 && ctx.events_seen == 1);
+    assert(kboot_ddd::uow_dispatch_listeners(uow, ctx) == 1 && ffi::atomic_load_i64(ev_ptr) == 1);
     assert(kboot_orm::outbox_count_status(db, "pending") == 1);
 
     var ws_buf: u8[>..] = [];
