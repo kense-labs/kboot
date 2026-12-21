@@ -29,12 +29,12 @@ The K compiler separates responsibilities across six clean bounded contexts shar
 
 ```mermaid
 flowchart LR
-    S1["1. Parse\nlexer.k / parser.k\nAppend-only Ast"] --> S2["2. Resolve\nresolve.k\nAliases & Namespaces"]
-    S2 --> S3["3. Typecheck\ntc_*.k\nCall-Graph FnSpec\nRoots & Lifetimes"]
-    S3 --> S4["4. Optimize\nopt.k\nHot/Cold Inline · TRE\nLoop Shaping"]
-    S4 --> S5["5. BCE + Prover\nbce.k / verify_native.k\nDiff-Constraints · 64-Var"]
-    S5 --> S6["6. Codegen\ncg_*.k\nData Stacks · Dst\nMergeSpecs"]
-    S6 --> S7["7. Backend\nC11 AOT (-O3 --lto)\nARM64 / WASI / TCC JIT"]
+    S1["1. Parse<br/>lexer.k / parser.k<br/>Append-only Ast"] --> S2["2. Resolve<br/>resolve.k<br/>Aliases & Namespaces"]
+    S2 --> S3["3. Typecheck<br/>tc_*.k<br/>Call-Graph FnSpec<br/>Roots & Lifetimes"]
+    S3 --> S4["4. Optimize<br/>opt.k<br/>Hot/Cold Inline · TRE<br/>Loop Shaping"]
+    S4 --> S5["5. BCE + Prover<br/>bce.k / verify_native.k<br/>Diff-Constraints · 64-Var"]
+    S5 --> S6["6. Codegen<br/>cg_*.k<br/>Data Stacks · Dst<br/>MergeSpecs"]
+    S6 --> S7["7. Backend<br/>C11 AOT (-O3 --lto)<br/>ARM64 / WASI / TCC JIT"]
 ```
 
 Two front-end engineering decisions matter directly to KBoot codebases:

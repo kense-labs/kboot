@@ -23,9 +23,22 @@ function Link(el)
   return el
 end
 
+local function html_escape(s)
+  return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+end
+
 -- Normalize fenced code block languages so Pandoc uses our KDE syntax definitions
--- (`klang.xml` instead of built-in array-language `k`, plus `kcl.xml` and `tla.xml`).
+-- (`klang.xml` instead of built-in array-language `k`, plus `kcl.xml` and `tla.xml`),
+-- and emit clean Mermaid diagram containers for ```mermaid blocks.
 function CodeBlock(el)
+  for _, cls in ipairs(el.classes) do
+    if cls == "mermaid" then
+      return pandoc.RawBlock(
+        "html",
+        '<div class="kui-mermaid-wrap"><div class="mermaid">' .. html_escape(el.text) .. '</div></div>'
+      )
+    end
+  end
   local map = {
     k = "klang",
     K = "klang",

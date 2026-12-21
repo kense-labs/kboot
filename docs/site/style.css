@@ -6321,3 +6321,36 @@ html[data-theme="dark"] .kb-rust-fill {
     transform: none;
   }
 }
+
+/* ---------- Mermaid Diagrams (KUI-styled, light/dark reactive) ---------- */
+.kui-mermaid-wrap {
+  margin: 1.4rem 0;
+  padding: 1.25rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--surface-soft, var(--surface));
+  overflow-x: auto;
+  text-align: center;
+}
+
+.kui-mermaid-wrap .mermaid {
+  display: inline-block;
+  min-width: 100%;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  white-space: pre;
+  text-align: left;
+}
+
+.kui-mermaid-wrap .mermaid.is-rendered {
+  white-space: normal;
+  text-align: center;
+}
+
+.kui-mermaid-wrap .mermaid.is-rendered svg {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+}

@@ -29,12 +29,12 @@ K 编译器按 DDD 限界上下文严格切分职责，CLI 与语言服务器（
 
 ```mermaid
 flowchart LR
-    S1["1. Parse\nlexer.k / parser.k\nAppend-only Ast"] --> S2["2. Resolve\nresolve.k\n别名与命名空间消解"]
-    S2 --> S3["3. Typecheck\ntc_*.k\n调用图特化 FnSpec\n引用根 & 生命周期"]
-    S3 --> S4["4. Optimize\nopt.k\n热/冷内联 · TRE\n循环形态塑造"]
-    S4 --> S5["5. BCE + Prover\nbce.k / verify_native.k\n差分约束 · 64变量证明"]
-    S5 --> S6["6. Codegen\ncg_*.k\n数据栈 · 原地构造\nMergeSpecs 去重"]
-    S6 --> S7["7. Backend\nC11 AOT (-O3 --lto)\nARM64 / WASI / TCC JIT"]
+    S1["1. Parse<br/>lexer.k / parser.k<br/>Append-only Ast"] --> S2["2. Resolve<br/>resolve.k<br/>别名与命名空间消解"]
+    S2 --> S3["3. Typecheck<br/>tc_*.k<br/>调用图特化 FnSpec<br/>引用根 & 生命周期"]
+    S3 --> S4["4. Optimize<br/>opt.k<br/>热/冷内联 · TRE<br/>循环形态塑造"]
+    S4 --> S5["5. BCE + Prover<br/>bce.k / verify_native.k<br/>差分约束 · 64变量证明"]
+    S5 --> S6["6. Codegen<br/>cg_*.k<br/>数据栈 · 原地构造<br/>MergeSpecs 去重"]
+    S6 --> S7["7. Backend<br/>C11 AOT (-O3 --lto)<br/>ARM64 / WASI / TCC JIT"]
 ```
 
 前端解析阶段的两个关键工程设计：

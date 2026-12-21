@@ -2928,7 +2928,8 @@
     if (!body) return;
     var activeLang = getActiveLang();
     body.querySelectorAll("div.sourceCode, pre").forEach(function (block) {
-      if (block.closest("[data-kb-scrolly], .kb-code-window")) return;
+      if (block.closest("[data-kb-scrolly], .kb-code-window, .kui-mermaid-wrap")) return;
+      if (block.classList.contains("mermaid")) return;
       if (block.tagName === "PRE" && block.parentElement && block.parentElement.classList.contains("sourceCode")) return;
       if (block.parentElement && block.parentElement.classList.contains("kui-code-wrap")) return;
 
@@ -3650,12 +3651,103 @@
     });
   }
 
+  function initMermaid() {
+    var nodes = Array.prototype.slice.call(document.querySelectorAll(".doc-body .mermaid"));
+    if (!nodes.length) return;
+    nodes.forEach(function (el) {
+      if (!el.getAttribute("data-mermaid-src")) {
+        el.setAttribute("data-mermaid-src", (el.textContent || "").trim());
+      }
+    });
+
+    var renderSeq = 0;
+    function getMermaidConfig() {
+      var dark = document.documentElement.getAttribute("data-theme") === "dark";
+      return {
+        startOnLoad: false,
+        securityLevel: "loose",
+        theme: "base",
+        flowchart: { htmlLabels: true, curve: "basis", useMaxWidth: true, nodeSpacing: 36, rankSpacing: 46 },
+        themeVariables: dark ? {
+          darkMode: true,
+          background: "#111216",
+          primaryColor: "#1b1d24",
+          primaryTextColor: "#f4f5f8",
+          primaryBorderColor: "#3a3f4e",
+          lineColor: "#8b92a6",
+          secondaryColor: "#16181f",
+          tertiaryColor: "#1f222b",
+          edgeLabelBackground: "#16181f",
+          fontFamily: "var(--font)"
+        } : {
+          darkMode: false,
+          background: "#ffffff",
+          primaryColor: "#fafafa",
+          primaryTextColor: "#18181b",
+          primaryBorderColor: "#d4d4d8",
+          lineColor: "#52525b",
+          secondaryColor: "#f4f4f5",
+          tertiaryColor: "#ffffff",
+          edgeLabelBackground: "#ffffff",
+          fontFamily: "var(--font)"
+        }
+      };
+    }
+
+    function renderAll() {
+      if (!window.mermaid) return;
+      try {
+        window.mermaid.initialize(getMermaidConfig());
+      } catch (e) {
+        return;
+      }
+      nodes.forEach(function (el, idx) {
+        var src = el.getAttribute("data-mermaid-src") || "";
+        if (!src) return;
+        renderSeq += 1;
+        var uid = "kboot-mmd-" + renderSeq + "-" + idx;
+        try {
+          var p = window.mermaid.render(uid, src);
+          Promise.resolve(p).then(function (res) {
+            if (res && res.svg) {
+              el.innerHTML = res.svg;
+              el.classList.add("is-rendered");
+            }
+          }).catch(function () {});
+        } catch (e) {}
+      });
+    }
+
+    function loadScript(urls, i) {
+      if (window.mermaid) {
+        renderAll();
+        return;
+      }
+      if (i >= urls.length) return;
+      var s = document.createElement("script");
+      s.src = urls[i];
+      s.async = true;
+      s.onload = function () { renderAll(); };
+      s.onerror = function () { loadScript(urls, i + 1); };
+      document.head.appendChild(s);
+    }
+
+    loadScript([
+      "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js",
+      "https://unpkg.com/mermaid@11/dist/mermaid.min.js"
+    ], 0);
+
+    var mo = new MutationObserver(function () { renderAll(); });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+
   function init() {
     initTheme();
     initAccent();
     initKenseMegaNav();
     initMobileNav();
     enhanceCodeBlocks();
+    initMermaid();
     enhanceTables();
     initAtlasAndLightbox();
     initHeroReelAndCmds();
