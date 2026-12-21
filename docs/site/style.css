@@ -6354,3 +6354,64 @@ html[data-theme="dark"] .kb-rust-fill {
   max-width: 100%;
   height: auto;
 }
+
+/* ---------- Inline K Highlighting & Go-to-Definition Symbol Links ---------- */
+.doc-body code.k-inline {
+  font-family: var(--mono);
+}
+
+a.k-sym-link {
+  color: inherit !important;
+  text-decoration: none !important;
+  border-bottom: 1px dotted color-mix(in srgb, currentColor 42%, transparent);
+  border-radius: 2px;
+  transition: background 0.14s var(--ease-standard), border-color 0.14s var(--ease-standard), color 0.14s var(--ease-standard);
+}
+
+a.k-sym-link:hover,
+a.k-sym-link:focus-visible {
+  border-bottom: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  text-decoration: none !important;
+  outline: none;
+}
+
+a.k-sym-link.k-file-link {
+  color: var(--accent) !important;
+  border-bottom-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* ---------- Highlighted Source Pages: Line Gutter & #L<line> Target Glow ---------- */
+pre.numberSource code > span {
+  display: inline-block;
+  width: 100%;
+  scroll-margin-top: calc(var(--topbar-h) + 3.5rem);
+}
+
+pre.numberSource code > span > a:first-child {
+  display: inline-block;
+  min-width: 3.4em;
+  margin-right: 0.9em;
+  padding-right: 0.6em;
+  text-align: right;
+  color: var(--muted);
+  border-right: 1px solid var(--border-subtle);
+  user-select: none;
+  text-decoration: none;
+  opacity: 0.72;
+}
+
+pre.numberSource code > span > a:first-child:hover {
+  color: var(--ink);
+  opacity: 1;
+}
+
+pre.numberSource code > span:target {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+  border-radius: 3px;
+}
+
+html[data-theme="dark"] pre.numberSource code > span:target {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}

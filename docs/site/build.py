@@ -25,6 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(SITE))
 if SITE not in sys.path:
     sys.path.insert(0, SITE)
 
+from code_links import build_symbol_index, enhance_html_code_and_links
 from kui_shell import render_actions, render_topnav_island
 from landing import (
     render_guide_bot,
@@ -82,9 +83,10 @@ for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "kboot-via-k", "*.m
     PAGES.append(("docs/zh/kboot-via-k/" + name, "docs/zh/kboot-via-k/" + name[:-3] + ".html"))
 PAGES.append(("docs/site/README.md", "docs/site/index.html"))
 
-# Highlighted source pages for example mini-projects, kpm cluster & TLA+ specs
+# Highlighted source pages for core packages, example mini-projects, kpm cluster & TLA+ specs
 SOURCES = []
 for pat in (
+    "packages/*/*.k",
     "examples/*/*.k",
     "examples/*/k.kcl",
     "examples/*/tests/*.k",
@@ -449,7 +451,12 @@ def build_sidebar_groups():
     for gkey, gen, gzh, gurls, gopen in kvk_groups:
         add_group(gkey, gen, gzh, gurls, gopen)
 
-    # Highlighted source files (examples + TLA+)
+    # Highlighted source files (framework packages + examples + TLA+)
+    pkg_sources = [s for s in SOURCES if s.startswith("packages/")]
+    if pkg_sources:
+        items = [(s + ".html", s + ".html", os.path.basename(s), os.path.basename(s), False) for s in pkg_sources]
+        groups.append(("pkg-src", "Framework Sources", "框架核心源码", items, False))
+
     ex_sources = [s for s in SOURCES if s.startswith("examples/") or s.startswith("tests/")]
     if ex_sources:
         items = [(s + ".html", s + ".html", s, s, False) for s in ex_sources]
@@ -534,7 +541,7 @@ def render_pager(root, out_url, groups):
     order = []
     seen = set()
     for key, _, _, items, _ in groups:
-        if key in ("example-src", "tla-src"):
+        if key in ("pkg-src", "example-src", "tla-src"):
             continue
         for en_u, zh_u, en_t, zh_t, _ in items:
             u = zh_u if zh_mode else en_u
@@ -631,7 +638,7 @@ def generate_dark_svgs(out_dir):
             tree.write(os.path.join(dst_dir, os.path.basename(src_path)), encoding="utf-8", xml_declaration=True)
 
 
-def apply_kui_chrome(out_path, root, out_url, src_rel, groups):
+def apply_kui_chrome(out_path, root, out_url, src_rel, groups, sym_index=None, is_source_page=False):
     raw = open(out_path, encoding="utf-8").read()
     is_home = out_url in ("index.html", "README.zh-CN.html")
     zh_mode = is_zh_page(out_url)
@@ -702,6 +709,8 @@ def apply_kui_chrome(out_path, root, out_url, src_rel, groups):
     raw = raw.replace("<!--KUI_BODY_CLASS-->", " home-readme-body" if is_home else "")
     raw = raw.replace("<!--KUI_PAGER-->", "" if is_home else render_pager(root, out_url, groups))
     raw = raw.replace("<!--KUI_FOOTER-->", render_landing_footer(root, zh_mode, src_rel) if is_home else doc_footer)
+    if sym_index is not None:
+        raw = enhance_html_code_and_links(raw, root, out_url, zh_mode, sym_index, is_source_page=is_source_page)
     with open(out_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(raw)
 
@@ -745,7 +754,7 @@ def locale_vars(root, out_rel):
     return vars_list
 
 
-def build_page(src_rel, out_rel, out_dir, pandoc_exe, groups):
+def build_page(src_rel, out_rel, out_dir, pandoc_exe, groups, sym_index=None):
     src = os.path.join(ROOT, src_rel)
     out = os.path.join(out_dir, out_rel)
     os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -762,10 +771,10 @@ def build_page(src_rel, out_rel, out_dir, pandoc_exe, groups):
         "--variable", "source=" + src_rel,
     ] + locale_vars(root, out_rel)
     pandoc(args, pandoc_exe, src=src, out=out)
-    apply_kui_chrome(out, root, out_rel, src_rel, groups)
+    apply_kui_chrome(out, root, out_rel, src_rel, groups, sym_index=sym_index, is_source_page=False)
 
 
-def build_source_page(src_rel, out_dir, pandoc_exe, groups):
+def build_source_page(src_rel, out_dir, pandoc_exe, groups, sym_index=None):
     src = os.path.join(ROOT, src_rel)
     out_rel = src_rel + ".html"
     out = os.path.join(out_dir, out_rel)
@@ -794,9 +803,15 @@ def build_source_page(src_rel, out_dir, pandoc_exe, groups):
         "--variable", "source=" + src_rel,
     ] + locale_vars(root, out_rel)
     html_text = pandoc(args, pandoc_exe, stdin_text=md)
+    html_text = re.sub(r'(<pre\s+class="sourceCode\b)', r'\1 numberSource', html_text, count=1)
+    html_text = re.sub(
+        r'<span id="cb1-(\d+)"><a href="#cb1-\1" aria-hidden="true" tabindex="-1"></a>',
+        r'<span id="L\1"><a class="k-ln" href="#L\1" tabindex="-1">\1</a>',
+        html_text,
+    )
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write(html_text)
-    apply_kui_chrome(out, root, out_rel, src_rel, groups)
+    apply_kui_chrome(out, root, out_rel, src_rel, groups, sym_index=sym_index, is_source_page=True)
 
 
 class LinkScanner(HTMLParser):
@@ -879,13 +894,14 @@ def main():
     ])
 
     groups = build_sidebar_groups()
+    sym_index = build_symbol_index(ROOT, SOURCES)
     built_pages = 0
     for src_rel, out_rel in PAGES:
         if os.path.exists(os.path.join(ROOT, src_rel)):
-            build_page(src_rel, out_rel, out_dir, a.pandoc, groups)
+            build_page(src_rel, out_rel, out_dir, a.pandoc, groups, sym_index=sym_index)
             built_pages += 1
     for src_rel in SOURCES:
-        build_source_page(src_rel, out_dir, a.pandoc, groups)
+        build_source_page(src_rel, out_dir, a.pandoc, groups, sym_index=sym_index)
     for rel in COPIES:
         dst = os.path.join(out_dir, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)

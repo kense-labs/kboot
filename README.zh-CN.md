@@ -301,7 +301,7 @@ make site
 
 ## 更多文档
 
-- **在线文档站点**：[https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/)（233 页中英文文档，`.github/workflows/pages.yml` 自动部署）
+- **在线文档站点**：[https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/)（248 页中英文文档，`.github/workflows/pages.yml` 自动部署）
 - [`docs/zh/index.md`](docs/zh/index.md) — 文档总览（由浅入深：快速上手 → K 标准库参考 → 9 章教材 → 原生数学形式化验证 → 13 子组件 → TLA+ 与基准 → 底层进阶）
 - [`docs/zh/stdlib/core-strings-collections.md`](docs/zh/stdlib/core-strings-collections.md) — **K 标准库参考**（`std`、`dictionary`、`os`、`time`、`json`、`base64`、`regex`、`tasks`、`net`、`crypto`、`tls`、`ffi`）
 - [`docs/zh/formal-verification/safety-ladder-contracts.md`](docs/zh/formal-verification/safety-ladder-contracts.md) — **原生数学形式化验证**（4 章独立专题：`k verify` / `k claims`、8 级安全阶梯、`nowrap`/`requires`/`ensures`/`struct invariant`、零可信基 Houdini、有界浮点、三阶段门禁、离线验签与 KBoot 38 个 `checkfree fn` 内核）
