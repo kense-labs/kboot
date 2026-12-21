@@ -6,14 +6,17 @@ Every document in this hub is written in plain Markdown that reads cleanly on Gi
 
 ## Choose Your Learning Path
 
-| Goal | Start Here | What You Will Build / Learn |
+Start from the top and progress deeper as needed — beginner guides and the K Standard Library reference come first, while hardware-level internals (`《KBoot via K》`) sit at the end.
+
+| Level / Goal | Start Here | What You Will Build / Learn |
 |---|---|---|
-| **Run your first service in 10 minutes** | [10-Minute Quick Start](quickstart.md) | Install `k`, check `kboot doctor`, scaffold a service, declare `@Table`/`@Post`, run `kboot dev` with hot reload |
-| **Understand internals from silicon up** | [《KBoot via K》 Deep-Dive Monograph (5 Parts · 20 Chapters)](kboot-via-k/index.md) | *CLR via C#*-grade hardware-first monograph: 237 KB L2 footprint, 64B cache lines & false sharing, x86-64 TSO vs ARM64 atomics, 1M RPS pipelining, 1-line SHA-256, NVMe WAL, PG v3 1-RTT wire & 34 TLA+ forensics |
-| **Master full-stack KBoot end-to-end** | [Complete KBoot Textbook (9 Chapters)](tutorial.md) | Progressive textbook from `import kboot.prelude;` and DDD modeling to ORM, Queues, Workflows, WebSockets, Inertia v2, and Microservices Mesh |
-| **Inspect real runnable mini-projects** | [4 Runnable Mini-Projects](examples.md) | `orders_api`, `taskboard_realtime`, `payout_saga`, and the 5-process `kpm_cluster` with full syntax-highlighted K source |
-| **Look up a specific subpackage** | [All 13 Subpackages](#all-13-subpackages) | Decorators, structs, function signatures, and safety invariants for `kboot` + all 12 modular crates |
-| **Audit concurrency proofs & speed** | [Formal Verification (TLA+)](verification.md) · [Pure-K Benchmarks](benchmarks.md) | 34 TLC 2.19 formal specs, 6 multi-process race storms, and 16 Pure-K microbenchmarks |
+| **1. Beginner · Run in 10 min** | [10-Minute Quick Start](quickstart.md) | Install `k`, check `kboot doctor`, scaffold a service, declare `@Table`/`@Post`, run `kboot dev` with hot reload |
+| **2. Foundation · K Stdlib** | [K Standard Library Reference](stdlib/core-strings-collections.md) · [OS/JSON](stdlib/os-time-json-encoding.md) · [Async/Net/FFI](stdlib/async-net-crypto-ffi.md) | Core K language collections (`u8[..N]` / `u8[>..]` / `dictionary`), `std`/`os`/`time`/`json`/`base64`/`regex`, `tasks`/`net`/`crypto`/`tls`/`ffi`, and when to use stdlib vs KBoot |
+| **3. Practical · Full-Stack** | [Complete KBoot Textbook (9 Chapters)](tutorial.md) | Progressive textbook from `import kboot.prelude;` and DDD modeling to ORM, Queues, Workflows, WebSockets, Inertia v2, and Microservices Mesh |
+| **4. Hands-On · Examples** | [5 Runnable Mini-Projects](examples.md) | `orders_api`, `taskboard_realtime`, `payout_saga`, `saas_console`, and the 5-process `kpm_cluster` with full syntax-highlighted K source |
+| **5. Reference · APIs** | [All 13 Subpackages](#all-13-subpackages) | Decorators, structs, function signatures, and safety invariants for `kboot` + all 12 modular crates |
+| **6. Verification & Speed** | [Formal Verification (TLA+)](verification.md) · [Pure-K Benchmarks](benchmarks.md) | 34 TLC 2.19 formal specs, 6 multi-process race storms, and 16 Pure-K microbenchmarks |
+| **7. Advanced · Silicon Internals** | [《KBoot via K》 Deep-Dive Monograph (5 Parts · 20 Chapters)](kboot-via-k/index.md) | *CLR via C#*-grade hardware-first monograph: 237 KB L2 footprint, 64B cache lines & false sharing, x86-64 TSO vs ARM64 atomics, 1M RPS pipelining, 1-line SHA-256, NVMe WAL, PG v3 1-RTT wire & 34 TLA+ forensics |
 
 ## Architecture & Visual Blueprints
 

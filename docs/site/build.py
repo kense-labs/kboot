@@ -47,6 +47,9 @@ for src in sorted(glob.glob(os.path.join(ROOT, "docs", "*.md"))):
     name = os.path.basename(src)
     if name != "index.md":
         PAGES.append(("docs/" + name, "docs/" + name[:-3] + ".html"))
+for src in sorted(glob.glob(os.path.join(ROOT, "docs", "stdlib", "*.md"))):
+    name = os.path.basename(src)
+    PAGES.append(("docs/stdlib/" + name, "docs/stdlib/" + name[:-3] + ".html"))
 for src in sorted(glob.glob(os.path.join(ROOT, "docs", "packages", "*.md"))):
     name = os.path.basename(src)
     PAGES.append(("docs/packages/" + name, "docs/packages/" + name[:-3] + ".html"))
@@ -59,6 +62,9 @@ for src in sorted(glob.glob(os.path.join(ROOT, "docs", "kboot-via-k", "*.md"))):
 for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "*.md"))):
     name = os.path.basename(src)
     PAGES.append(("docs/zh/" + name, "docs/zh/" + name[:-3] + ".html"))
+for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "stdlib", "*.md"))):
+    name = os.path.basename(src)
+    PAGES.append(("docs/zh/stdlib/" + name, "docs/zh/stdlib/" + name[:-3] + ".html"))
 for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "packages", "*.md"))):
     name = os.path.basename(src)
     PAGES.append(("docs/zh/packages/" + name, "docs/zh/packages/" + name[:-3] + ".html"))
@@ -104,6 +110,10 @@ for src in sorted(glob.glob(os.path.join(ROOT, "docs", "*.md"))):
     stem = os.path.basename(src)[:-3]
     if stem != "index" and os.path.exists(os.path.join(ROOT, "docs", "zh", stem + ".md")):
         EN_TO_ZH[f"docs/{stem}.html"] = f"docs/zh/{stem}.html"
+for src in sorted(glob.glob(os.path.join(ROOT, "docs", "stdlib", "*.md"))):
+    stem = os.path.basename(src)[:-3]
+    if os.path.exists(os.path.join(ROOT, "docs", "zh", "stdlib", stem + ".md")):
+        EN_TO_ZH[f"docs/stdlib/{stem}.html"] = f"docs/zh/stdlib/{stem}.html"
 for src in sorted(glob.glob(os.path.join(ROOT, "docs", "packages", "*.md"))):
     stem = os.path.basename(src)[:-3]
     if os.path.exists(os.path.join(ROOT, "docs", "zh", "packages", stem + ".md")):
@@ -127,6 +137,9 @@ TOPNAV_ITEMS = [
     ("Docs", "文档", "docs/index.html", "docs/zh/index.html",
      {"docs/index.html", "docs/zh/index.html", "docs/architecture.html", "docs/zh/architecture.html",
       "docs/roadmap.html", "docs/zh/roadmap.html",
+      "docs/stdlib/core-strings-collections.html", "docs/zh/stdlib/core-strings-collections.html",
+      "docs/stdlib/os-time-json-encoding.html", "docs/zh/stdlib/os-time-json-encoding.html",
+      "docs/stdlib/async-net-crypto-ffi.html", "docs/zh/stdlib/async-net-crypto-ffi.html",
       "ARCHITECTURE.html", "AGENTS.html", "docs/site/index.html", "docs/zh/site.html"}),
     ("Tutorial", "教材", "docs/tutorial.html", "docs/zh/tutorial.html",
      {"docs/tutorial.html", "docs/zh/tutorial.html", "docs/quickstart.html", "docs/zh/quickstart.html"}),
@@ -165,6 +178,9 @@ def label_pair(en_url, page_titles):
         "docs/roadmap.html": ("Kense OS Roadmap", "Kense OS 演进路线图"),
         "docs/diagrams.html": ("Architecture Diagrams", "7 张架构图解"),
         "docs/quickstart.html": ("10-Min Quick Start", "10 分钟快速上手"),
+        "docs/stdlib/core-strings-collections.html": ("Core, Strings & Collections", "核心、字符串与集合"),
+        "docs/stdlib/os-time-json-encoding.html": ("OS, Time, JSON & Encoding", "OS、时间、JSON 与编解码"),
+        "docs/stdlib/async-net-crypto-ffi.html": ("Async, Net, Crypto & FFI", "异步、网络、密码学与 FFI"),
         "docs/kboot-via-k/index.html": ("Preface · 20-Ch Map", "序言 · 硬件阶梯与目录"),
         "docs/kboot-via-k/ch01-aot-binary-icache-execution.html": ("01 · AOT 237KB & iCache", "01 · AOT 237KB 与 iCache"),
         "docs/kboot-via-k/ch02-memory-hierarchy-cache-lines.html": ("02 · 64B Cache & False Sharing", "02 · 64B 缓存行与伪共享"),
@@ -267,6 +283,11 @@ def build_sidebar_groups():
         "docs/diagrams.html",
         "docs/site/index.html",
     ]
+    stdlib_order = [
+        "docs/stdlib/core-strings-collections.html",
+        "docs/stdlib/os-time-json-encoding.html",
+        "docs/stdlib/async-net-crypto-ffi.html",
+    ]
     kvk_groups = [
         ("kvk-p1", "KBoot via K · I. Hardware", "KBoot via K · 一 硬件与 DI", [
             "docs/kboot-via-k/index.html",
@@ -274,7 +295,7 @@ def build_sidebar_groups():
             "docs/kboot-via-k/ch02-memory-hierarchy-cache-lines.html",
             "docs/kboot-via-k/ch03-atomics-memory-ordering-slabs.html",
             "docs/kboot-via-k/ch04-comptime-metaprogramming-aop-di.html",
-        ], True),
+        ], False),
         ("kvk-p2", "KBoot via K · II. Reactor", "KBoot via K · 二 协程与网络", [
             "docs/kboot-via-k/ch05-coroutines-task-scope-unwind.html",
             "docs/kboot-via-k/ch06-kqueue-epoll-keepalive-pipelining.html",
@@ -318,7 +339,7 @@ def build_sidebar_groups():
             "docs/packages/kboot.html",
             "docs/packages/kboot-lifecycle.html",
             "docs/packages/kboot-production.html",
-        ], True),
+        ], False),
         ("mod-config", "kboot-config · Config & Logs", "kboot-config · 配置与可观测", [
             "docs/packages/kboot-config.html",
             "docs/packages/kboot-config-observability.html",
@@ -400,12 +421,13 @@ def build_sidebar_groups():
             groups.append((key, en_label, zh_label, items, default_open))
 
     add_group("overview", "Overview & Getting Started", "概览与快速上手", overview_order, True)
-    for gkey, gen, gzh, gurls, gopen in kvk_groups:
-        add_group(gkey, gen, gzh, gurls, gopen)
-    add_group("textbook", "Textbook & Mini-Projects", "教材与实战项目", textbook_order, False)
+    add_group("stdlib", "K Standard Library", "K 标准库参考", stdlib_order, True)
+    add_group("textbook", "Textbook & Mini-Projects", "教材与实战项目", textbook_order, True)
     for gkey, gen, gzh, gurls, gopen in module_groups:
         add_group(gkey, gen, gzh, gurls, gopen)
     add_group("quality", "Verification & Benchmarks", "形式化验证与基准", quality_order, False)
+    for gkey, gen, gzh, gurls, gopen in kvk_groups:
+        add_group(gkey, gen, gzh, gurls, gopen)
 
     # Highlighted source files (examples + TLA+)
     ex_sources = [s for s in SOURCES if s.startswith("examples/") or s.startswith("tests/")]

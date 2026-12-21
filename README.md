@@ -329,9 +329,10 @@ All 16 core subsystem microbenchmarks below run **100% Pure-K** code compiled wi
 
 ## Documentation
 
-- **Live Documentation Site**: [https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/) (217 bilingual pages, auto-deployed via `.github/workflows/pages.yml`)
-- [`docs/kboot-via-k/index.md`](docs/kboot-via-k/index.md) — **《KBoot via K》** (5-Part / 20-Chapter Hardware-First Internals Monograph: 237 KB iCache Footprint, 64B Cache Lines & False Sharing, TSO/ARM64 Atomics, 1M RPS Pipelining, 1-Line SHA-256, NVMe WAL, PG v3 1-RTT Wire & 34 TLA+ Forensics)
-- [`docs/index.md`](docs/index.md) — Documentation Hub, 9-Chapter Textbook, All 13 Subpackages, Architecture Diagrams, 34 TLA+ Proofs & 4 Mini-Projects
+- **Live Documentation Site**: [https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/) (223 bilingual pages, auto-deployed via `.github/workflows/pages.yml`)
+- [`docs/index.md`](docs/index.md) — Documentation Hub (progressive order: Quick Start → K Standard Library → 9-Chapter Textbook → All 13 Subpackages → TLA+ & Benchmarks → Advanced Internals)
+- [`docs/stdlib/core-strings-collections.md`](docs/stdlib/core-strings-collections.md) — **K Standard Library Reference** (`std`, `dictionary`, `os`, `time`, `json`, `base64`, `regex`, `tasks`, `net`, `crypto`, `tls`, `ffi`)
+- [`docs/kboot-via-k/index.md`](docs/kboot-via-k/index.md) — **《KBoot via K》** (Advanced 5-Part / 20-Chapter Hardware-First Internals Monograph)
 - [`README.zh-CN.md`](README.zh-CN.md) — 简体中文完整文档
 - [`docs/roadmap.md`](docs/roadmap.md) — KBoot × Kense OS Roadmap & Delivery Matrix
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — Strategic DDD layering, compile-time guarantees, and runtime concurrency model

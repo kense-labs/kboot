@@ -301,9 +301,10 @@ make site
 
 ## 更多文档
 
-- **在线文档站点**：[https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/)（217 页中英文文档，`.github/workflows/pages.yml` 自动部署）
-- [`docs/zh/kboot-via-k/index.md`](docs/zh/kboot-via-k/index.md) — **《KBoot via K》深度专栏**（5 卷 20 章硬件视角内核专著：237 KB L2 驻留、64B 缓存行与伪共享、TSO/ARM64 原子序、百万 RPS 流水线、单缓存行 SHA-256、NVMe WAL、PG v3 单 RTT 线协议与 34 套 TLA+ 反例取证）
-- [`docs/zh/index.md`](docs/zh/index.md) — 文档总览、9 章完整教材、全部 13 个子组件手册、架构图解、34 套 TLA+ 证明与 4 个实战小项目
+- **在线文档站点**：[https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/)（223 页中英文文档，`.github/workflows/pages.yml` 自动部署）
+- [`docs/zh/index.md`](docs/zh/index.md) — 文档总览（由浅入深：快速上手 → K 标准库参考 → 9 章教材 → 13 子组件 → TLA+ 与基准 → 底层进阶）
+- [`docs/zh/stdlib/core-strings-collections.md`](docs/zh/stdlib/core-strings-collections.md) — **K 标准库参考**（`std`、`dictionary`、`os`、`time`、`json`、`base64`、`regex`、`tasks`、`net`、`crypto`、`tls`、`ffi`）
+- [`docs/zh/kboot-via-k/index.md`](docs/zh/kboot-via-k/index.md) — **《KBoot via K》深度专栏**（进阶：5 卷 20 章硬件视角内核专著）
 - [`README.md`](README.md) — Full English Documentation
 - [`docs/zh/roadmap.md`](docs/zh/roadmap.md) — KBoot × Kense OS 架构演进与落地路线图
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — DDD 分层架构、编译期保证与并发运行时模型

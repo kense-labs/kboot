@@ -21,6 +21,9 @@ def collect_pages():
         name = os.path.basename(src)
         if name != "index.md":
             pages.append(("docs/" + name, "docs/" + name[:-3] + ".html"))
+    for src in sorted(glob.glob(os.path.join(ROOT, "docs", "stdlib", "*.md"))):
+        name = os.path.basename(src)
+        pages.append(("docs/stdlib/" + name, "docs/stdlib/" + name[:-3] + ".html"))
     for src in sorted(glob.glob(os.path.join(ROOT, "docs", "packages", "*.md"))):
         name = os.path.basename(src)
         pages.append(("docs/packages/" + name, "docs/packages/" + name[:-3] + ".html"))
@@ -33,6 +36,9 @@ def collect_pages():
     for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "*.md"))):
         name = os.path.basename(src)
         pages.append(("docs/zh/" + name, "docs/zh/" + name[:-3] + ".html"))
+    for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "stdlib", "*.md"))):
+        name = os.path.basename(src)
+        pages.append(("docs/zh/stdlib/" + name, "docs/zh/stdlib/" + name[:-3] + ".html"))
     for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "packages", "*.md"))):
         name = os.path.basename(src)
         pages.append(("docs/zh/packages/" + name, "docs/zh/packages/" + name[:-3] + ".html"))
