@@ -119,6 +119,7 @@ type MetricsHandle = kboot_http::MetricsHandle;
 type RateLimiter = kboot_http::RateLimiter;
 type Db = kboot_orm::Db;
 type DistributedLock = kboot_orm::DistributedLock;
+type DistributedLockGuard = kboot_orm::DistributedLockGuard;
 type WsHub = kboot_realtime::WsHub;
 type CircuitBreaker = kboot_mesh::CircuitBreaker;
 type ServiceInstance = kboot_mesh::ServiceInstance;

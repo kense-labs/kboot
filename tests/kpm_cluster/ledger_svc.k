@@ -154,8 +154,8 @@ fn extract_raw_payload(body: const u8[:]) -> const u8[:] {
     return "";
 }
 
-@Post("/v1/accounts/seed")
-fn kboot_routes::seed_account(ctx: LedgerServiceCtx&, req: Request&, resp: Response&) {
+@PostSync("/v1/accounts/seed")
+fn kboot_routes::seed_account(ctx: LedgerServiceCtx&, req: RequestSync&, resp: ResponseSync&) {
     var input = SeedAccountReq { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
     let now = kboot_ddd::now_ms();
@@ -186,8 +186,8 @@ fn kboot_routes::seed_account(ctx: LedgerServiceCtx&, req: Request&, resp: Respo
     kboot_http::resp_json(resp, 200, out[..]);
 }
 
-@Get("/v1/accounts/{id}")
-fn kboot_routes::get_account(ctx: LedgerServiceCtx&, req: Request&, resp: Response&) {
+@GetSync("/v1/accounts/{id}")
+fn kboot_routes::get_account(ctx: LedgerServiceCtx&, req: RequestSync&, resp: ResponseSync&) {
     let id = kboot_http::req_param(req, "id");
     let stmt, err = kboot_orm::db_prepare(ctx.db,
         "SELECT balance_cents, version FROM ledger_accounts WHERE id = ? LIMIT 1");
@@ -208,8 +208,8 @@ fn kboot_routes::get_account(ctx: LedgerServiceCtx&, req: Request&, resp: Respon
     kboot_http::resp_json(resp, 200, out[..]);
 }
 
-@Post("/v1/accounts/{id}/debit")
-fn kboot_routes::debit_account(ctx: LedgerServiceCtx&, req: Request&, resp: Response&) {
+@PostSync("/v1/accounts/{id}/debit")
+fn kboot_routes::debit_account(ctx: LedgerServiceCtx&, req: RequestSync&, resp: ResponseSync&) {
     let id = kboot_http::req_param(req, "id");
     var input = DebitReq { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
@@ -359,8 +359,8 @@ fn kboot_routes::debit_account(ctx: LedgerServiceCtx&, req: Request&, resp: Resp
     kboot_http::resp_json(resp, 200, body[..]);
 }
 
-@Post("/v1/locks/critical")
-fn kboot_routes::lock_critical(ctx: LedgerServiceCtx&, req: Request&, resp: Response&) {
+@PostSync("/v1/locks/critical")
+fn kboot_routes::lock_critical(ctx: LedgerServiceCtx&, req: RequestSync&, resp: ResponseSync&) {
     var input = LockReq { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 
@@ -419,8 +419,8 @@ fn kboot_routes::lock_critical(ctx: LedgerServiceCtx&, req: Request&, resp: Resp
     kboot_http::resp_json(resp, 200, out[..]);
 }
 
-@Post("/v1/jobs/enqueue")
-fn kboot_routes::enqueue_billing_job(ctx: LedgerServiceCtx&, req: Request&, resp: Response&) {
+@PostSync("/v1/jobs/enqueue")
+fn kboot_routes::enqueue_billing_job(ctx: LedgerServiceCtx&, req: RequestSync&, resp: ResponseSync&) {
     var input = EnqueueJobReq { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 
@@ -438,7 +438,7 @@ fn kboot_routes::enqueue_billing_job(ctx: LedgerServiceCtx&, req: Request&, resp
     kboot_http::resp_json(resp, 200, out[..]);
 }
 
-@Job("billing", 3)
+@JobSync("billing", 3)
 fn kboot_jobs::process_billing(db: const Db&, ctx: LedgerServiceCtx&,
                                job: ClaimedJob, payload: const u8[:]) -> DomainError {
     let _ = payload;
@@ -458,8 +458,8 @@ fn kboot_jobs::process_billing(db: const Db&, ctx: LedgerServiceCtx&,
     return kboot_ddd::ok_err();
 }
 
-@Post("/v1/webhooks/events")
-fn kboot_routes::receive_webhook(ctx: LedgerServiceCtx&, req: Request&, resp: Response&) {
+@PostSync("/v1/webhooks/events")
+fn kboot_routes::receive_webhook(ctx: LedgerServiceCtx&, req: RequestSync&, resp: ResponseSync&) {
     var meta = WebhookMeta { .. };
     if !kboot_validation::from_json(req.body[..], meta) || meta.event_id.len == 0 {
         kboot_http::resp_json(resp, 400, "{\"error\":\"invalid_envelope\"}");
@@ -515,8 +515,8 @@ fn kboot_routes::receive_webhook(ctx: LedgerServiceCtx&, req: Request&, resp: Re
     kboot_http::resp_json(resp, 200, out[..]);
 }
 
-@Get("/v1/stats")
-fn kboot_routes::get_stats(ctx: LedgerServiceCtx&, req: Request&, resp: Response&) {
+@GetSync("/v1/stats")
+fn kboot_routes::get_stats(ctx: LedgerServiceCtx&, req: RequestSync&, resp: ResponseSync&) {
     let _ = req;
     let job_total = sql_count(ctx.db, "SELECT COUNT(*) FROM ledger_audit WHERE kind = 'job_exec'");
     let job_distinct = sql_count(ctx.db, "SELECT COUNT(DISTINCT detail) FROM ledger_audit WHERE kind = 'job_exec'");
@@ -544,17 +544,17 @@ fn kboot_routes::get_stats(ctx: LedgerServiceCtx&, req: Request&, resp: Response
 
 fn ledger_step(app: const kboot::AppSettings&, ctx: LedgerServiceCtx&,
                rl: RateLimiter&, metrics: kboot_config::Metrics&,
-               is_tick: bool, req: Request&, resp: Response&, now: i64) {
+               is_tick: bool, req: RequestSync&, resp: ResponseSync&, now: i64) {
     if is_tick {
         let _ = kboot_mesh::service_heartbeat(ctx.db, "ledger", ctx.instance_id[..], 10000, now);
         let _ = kboot::maintenance_tick(ctx.db, "billing", now);
         for _ in 8 {
-            let ran, _ = kboot_queue::run_worker_once(ctx.db, ctx, "billing", kboot_ddd::now_ms(), 5000);
+            let ran, _ = kboot_queue::run_worker_once_sync(ctx.db, ctx, "billing", kboot_ddd::now_ms(), 5000);
             if !ran { break; }
         }
         return;
     }
-    kboot::handle_app_request(app, ctx.db, ctx, rl, metrics, req, resp) { c, rq, rs, role =>
+    kboot::handle_app_request_sync(app, ctx.db, ctx, rl, metrics, req, resp) { c, rq, rs, role =>
         let _ = c; let _ = rq; let _ = rs; let _ = role;
         true
     };
@@ -569,9 +569,8 @@ fn main() {
     var dbp: u8[>..] = [];
     kboot_config::config_get(cfg, "DATABASE_PATH", "kpm_race.db", dbp);
 
-    var db, eopen = kboot_orm::db_open_sqlite(dbp[..]);
-    if kboot_ddd::is_err(eopen) { exit(2); }
-    defer kboot_orm::db_close(db);
+    using var db = kboot_orm::db_open_using(dbp[..]);
+    if db.handle == 0 { exit(2); }
 
     let eboot = kboot::bootstrap_app(db);
     if kboot_ddd::is_err(eboot) { exit(3); }

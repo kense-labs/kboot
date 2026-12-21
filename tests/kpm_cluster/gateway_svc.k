@@ -23,8 +23,8 @@ struct GatewayCtx {
     rr_cursor: i64 = 0,
 }
 
-@Post("/v1/proxy/debit/{id}")
-fn kboot_routes::proxy_debit(ctx: GatewayCtx&, req: Request&, resp: Response&) {
+@PostSync("/v1/proxy/debit/{id}")
+fn kboot_routes::proxy_debit(ctx: GatewayCtx&, req: RequestSync&, resp: ResponseSync&) {
     let id = kboot_http::req_param(req, "id");
     let trace_id = kboot_http::req_header(req, "X-Trace-Id");
     let idem_key = kboot_http::req_header(req, "Idempotency-Key");
@@ -52,8 +52,8 @@ fn kboot_routes::proxy_debit(ctx: GatewayCtx&, req: Request&, resp: Response&) {
     kboot_http::resp_json(resp, st, rbody[..]);
 }
 
-@Post("/v1/relay/tick")
-fn kboot_routes::relay_tick(ctx: GatewayCtx&, req: Request&, resp: Response&) {
+@PostSync("/v1/relay/tick")
+fn kboot_routes::relay_tick(ctx: GatewayCtx&, req: RequestSync&, resp: ResponseSync&) {
     let _ = req;
     var relayed: i64 = 0;
     var failed: i64 = 0;
@@ -73,8 +73,8 @@ fn kboot_routes::relay_tick(ctx: GatewayCtx&, req: Request&, resp: Response&) {
     kboot_http::resp_json(resp, 200, out[..]);
 }
 
-@Get("/v1/mesh/state")
-fn kboot_routes::mesh_state(ctx: GatewayCtx&, req: Request&, resp: Response&) {
+@GetSync("/v1/mesh/state")
+fn kboot_routes::mesh_state(ctx: GatewayCtx&, req: RequestSync&, resp: ResponseSync&) {
     let _ = req;
     var list: ServiceInstance[>..<] = [];
     let n = kboot_mesh::service_discover_healthy(ctx.db, "ledger", kboot_ddd::now_ms(), list);
@@ -90,12 +90,12 @@ fn kboot_routes::mesh_state(ctx: GatewayCtx&, req: Request&, resp: Response&) {
 
 fn gateway_step(app: const kboot::AppSettings&, ctx: GatewayCtx&,
                 rl: RateLimiter&, metrics: kboot_config::Metrics&,
-                is_tick: bool, req: Request&, resp: Response&, now: i64) {
+                is_tick: bool, req: RequestSync&, resp: ResponseSync&, now: i64) {
     if is_tick {
         let _ = kboot_mesh::service_heartbeat(ctx.db, "gateway", ctx.instance_id[..], 10000, now);
         return;
     }
-    kboot::handle_app_request(app, ctx.db, ctx, rl, metrics, req, resp) { c, rq, rs, role =>
+    kboot::handle_app_request_sync(app, ctx.db, ctx, rl, metrics, req, resp) { c, rq, rs, role =>
         let _ = c; let _ = rq; let _ = rs; let _ = role;
         true
     };
@@ -110,9 +110,8 @@ fn main() {
     var dbp: u8[>..] = [];
     kboot_config::config_get(cfg, "DATABASE_PATH", "kpm_race.db", dbp);
 
-    var db, eopen = kboot_orm::db_open_sqlite(dbp[..]);
-    if kboot_ddd::is_err(eopen) { exit(2); }
-    defer kboot_orm::db_close(db);
+    using var db = kboot_orm::db_open_using(dbp[..]);
+    if db.handle == 0 { exit(2); }
     let _ = kboot::bootstrap_storage(db);
 
     var iid: u8[>..] = [];

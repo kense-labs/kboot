@@ -51,6 +51,7 @@ KBoot 围绕**四项不可妥协的工程不变量**从零构建，在一个高�
 - **顶层所有权容器（`root struct`）**：持有内部变长数组的框架注册表与 Hub（如 `WsHub`、`PresenceRegistry`、`WakeHub`、`RateLimiter`、`Metrics`、`Config`、`UnitOfWork`）均为 `root struct`。在 K 中，`root struct` 必须由局部变量或模块级全局变量直接拥有，**不可嵌套作为另一个 struct 的字段**。
 - **扁平定长值结构体**：领域模型与 DTO 使用 `u8[..63]`、`u8[..127]`、`i64`、`bool` 等内联定长字段，直接按值传递、零堆碎片。
 - **尾随闭包表达式返回值**：在 `db.transaction() { ... }` 或 `wf_step(...) { out => ... }` 等尾随块内，应将最终结果作为块尾表达式返回，切勿在块内写 `return`（K 中尾随块内的 `return` 会直接从外层函数返回）。
+- **编译期零越界 `checkfree fn` 与零开销调用点日志**：全部 12 个子模块的关键安全与热路径内核（`ct_eq`、128B ASCII LUT 校验、`is_safe_sql_ident`、`is_safe_inertia_location`、`path_specificity`、`ws_is_valid_utf8`、`cron_parse_nonneg`、`cb_allow_token`、`hist_observe_us`、`clip`）均通过 `checkfree fn` + `guard ... else` 在编译期消除全部运行时越界检查；`kboot-config` 日志原生采用 `src_file()` / `src_line()` 自动携带调用文件名与行号；`kboot audit` 自动守门纯 K、零 `vendor/`、四层 DDD 与 CQRS 薄控制器边界。
 - **跨平台网络原语**：统一使用 `std::net`（`net::listen_tcp`、`net::accept`、`net::read`、`net::write_all`、`net::close`），避免裸 POSIX 文件描述符操作。
 
 另可参阅仓库根目录的 [`ARCHITECTURE.md`](../../ARCHITECTURE.md) 与贡献者守则 [`AGENTS.md`](../../AGENTS.md)。

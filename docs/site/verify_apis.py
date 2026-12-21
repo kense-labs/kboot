@@ -12,6 +12,7 @@ BANNED_PATTERNS = [
     (r"\bkboot_ddd::uow_record\b", "kboot_ddd::uow_record (use EventCollector + collector_record + uow_stage_events)"),
     (r"\bkboot_orm::cas_update\b", "kboot_orm::cas_update (real fn is kboot_orm::db_cas_version)"),
     (r"\bkboot_realtime::ws_hub_broadcast\b(?!_)", "kboot_realtime::ws_hub_broadcast (real fn is ws_hub_broadcast_text)"),
+    (r"\bawait\s+yield_now\s*\(\s*\)\s*;", "unnecessary await yield_now(); boilerplate in async fn"),
 ]
 
 
@@ -22,12 +23,12 @@ def collect_symbols(root):
         text = open(p, encoding="utf-8").read()
         s = all_mod_idents.setdefault(mod, set())
         for m in re.finditer(
-            r"^(?:root\s+struct|struct|enum|trait|async\s+fn|recursive\s+fn|fn|decorator|const|type|let)\s+([A-Za-z_][A-Za-z0-9_]*)",
+            r"^(?:root\s+struct|struct|enum|trait|(?:(?:checkfree|abortfree|total|nowrap|inline|async|recursive)\s+)*fn|decorator|const|type|let)\s+([A-Za-z_][A-Za-z0-9_]*)",
             text,
             re.M,
         ):
             s.add(m.group(1))
-        for m in re.finditer(r"^\s*(?:async\s+|recursive\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*[<(]", text, re.M):
+        for m in re.finditer(r"^\s*(?:(?:checkfree|abortfree|total|nowrap|inline|async|recursive)\s+)*fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*[<(]", text, re.M):
             s.add(m.group(1))
     if "prelude" in all_mod_idents:
         all_mod_idents.setdefault("kboot", set()).update(all_mod_idents["prelude"])
