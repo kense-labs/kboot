@@ -35,4 +35,6 @@ struct kboot_models::Order {
 ```
 
 - Prefer `using var db = kboot_orm::db_open_using(...)`, `using var tx = kboot_orm::tx_guard_begin(db)`, and `using var st = kboot_orm::db_stmt_using(db, sql)` for deterministic LIFO cleanup across early returns and `async` task cancellations. Never finalize statements obtained via `db_prepare_fast`.
+- **PostgreSQL `SSLRequest` + Pure-K TLS 1.3 (`PgTlsConn`)**: Use `pg_connect_tls_async(..., PG_SSL_REQUIRE, ca_der, ...)` and `pg_tls_exec_simple_async` for fail-closed cloud PostgreSQL 16 encryption (`specs/tla/PgTlsHandshake.tla`).
+
 - Next: [CRUD, QueryBuilder, Migrations & Backup](kboot-orm-crud.html) · Textbook: [Chapter 4](../tutorial/ch04-orm-transactions.html)

@@ -65,5 +65,7 @@ struct kboot_models::Order {
 - **优先使用 `using var db = kboot_orm::db_open_using(...)` 与 `using var tx = kboot_orm::tx_guard_begin(db)`**：无论正常返回、早退还是 `async` 任务取消，均自动关闭连接并回滚未提交事务，彻底消除句柄泄漏。
 - **`db_stmt_using` vs `db_prepare_fast`**：一次性语句优先用 `using var st = kboot_orm::db_stmt_using(db, sql);` 自动释放；`db_prepare_fast` 命中的缓存语句只做 `sqlite_reset(stmt)`，切勿手动 finalize！
 
+- **云端 PostgreSQL 16 加密直连（`PgTlsConn`）**：通过 `pg_connect_tls_async(..., kboot_orm::PG_SSL_REQUIRE, ca_der, ...)` 与 `pg_tls_exec_simple_async` 启用标准 `SSLRequest` + 纯 K RFC 8446 TLS 1.3 加密握手（`PG_SSL_REQUIRE` 下拒绝任何明文降级，经 `PgTlsHandshake.tla` 证明）。
+
 - 下一篇：[kboot-orm · 编译期 CRUD、QueryBuilder、校验和迁移与热备](kboot-orm-crud.html)
 - 教材配套：[第 4 章 · ORM 引擎、迁移校验、CAS 与事务外箱](../tutorial/ch04-orm-transactions.html)

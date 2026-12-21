@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kboot-service
+  labels:
+    app.kubernetes.io/name: kboot-service
+    app.kubernetes.io/framework: kboot
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kboot-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kboot-service
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+      containers:
+        - name: app
+          image: ghcr.io/kense-labs/kboot-service:1.2.0
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: HOST
+              value: "0.0.0.0"
+            - name: PORT
+              value: "8000"
+            - name: KBOOT_KEEPALIVE_ENABLED
+              value: "true"
+            - name: KBOOT_KEEPALIVE_TIMEOUT_MS
+              value: "15000"
+            - name: KBOOT_KEEPALIVE_MAX_REQUESTS
+              value: "1000"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 10
+            timeoutSeconds: 2
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 3"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 32Mi
+            limits:
+              cpu: 1000m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kboot-service
+spec:
+  selector:
+    app.kubernetes.io/name: kboot-service
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

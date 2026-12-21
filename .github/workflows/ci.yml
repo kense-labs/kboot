@@ -1,0 +1,64 @@
+name: KBoot Enterprise CI (KAct Local & GitHub Actions)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  hygiene-and-audit:
+    name: Pure-K, Naming & 4-Layer DDD Audit
+    runs-on: self-hosted
+    steps:
+      - name: Pure-K gate & dependency audit
+        run: |
+          export PATH="$HOME/.local/bin:/opt/homebrew/opt/openjdk@21/bin:$PATH"
+          make pure-k-check
+          k audit
+          make build-cli
+          ./build/kboot audit
+
+  unit-examples-fuzz:
+    name: All 13 Packages, 4 CQRS Examples & Protocol Fuzzing
+    needs: hygiene-and-audit
+    runs-on: self-hosted
+    steps:
+      - name: Run package tests, examples & adversarial protocol fuzz suite
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          make test
+          make test-examples
+          make test-fuzz
+
+  formal-verify:
+    name: 28 TLA+ / TLC 2.19 Formal Verification Specs
+    needs: hygiene-and-audit
+    runs-on: self-hosted
+    steps:
+      - name: Verify all 28 TLA+ specs (anchors + frozen digests + deadlock check)
+        run: |
+          export PATH="$HOME/.local/bin:/opt/homebrew/opt/openjdk@21/bin:$PATH"
+          make verify
+
+  e2e-and-race:
+    name: Native E2E, 5-Process kpm Race Storms & kboot dev E2E
+    needs: [unit-examples-fuzz, formal-verify]
+    runs-on: self-hosted
+    steps:
+      - name: Run platform E2E, 5-process kpm race storms & dev server E2E
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          make test-e2e
+          make test-kpm-race
+          make test-dev-server
+
+  docs-site:
+    name: Bilingual Documentation Site & API Symbol Check
+    needs: hygiene-and-audit
+    runs-on: self-hosted
+    steps:
+      - name: Build static docs & verify 0 broken links and 0 unresolved symbols
+        run: |
+          python3 docs/site/build.py --out build/site --check

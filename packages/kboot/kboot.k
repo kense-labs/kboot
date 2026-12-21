@@ -85,6 +85,12 @@ fn with_config(app: AppSettings&, cfg: const kboot_config::Config&) {
     kboot_config::config_get(cfg, "JWT_SECRET", app.jwt_secret[..], sec);
     app.jwt_secret = kboot_ddd::clip(sec[..], 127);
 
+    app.keepalive_enabled = kboot_config::config_get_bool(cfg, "KBOOT_KEEPALIVE_ENABLED", app.keepalive_enabled);
+    let ka_to = kboot_config::config_get_int(cfg, "KBOOT_KEEPALIVE_TIMEOUT_MS", app.keepalive_timeout_ms);
+    if ka_to > 0 && ka_to <= 300000 { app.keepalive_timeout_ms = ka_to as! i32; }
+    let ka_max = kboot_config::config_get_int(cfg, "KBOOT_KEEPALIVE_MAX_REQUESTS", app.keepalive_max_requests);
+    if ka_max >= 0 && ka_max <= 100000 { app.keepalive_max_requests = ka_max as! i32; }
+
     app.trust_proxy = kboot_config::config_get_int(cfg, "TRUST_PROXY", if app.trust_proxy { 1 } else { 0 }) != 0;
     app.expose_internal_endpoints = kboot_config::config_get_int(cfg, "EXPOSE_INTERNAL_ENDPOINTS", if app.expose_internal_endpoints { 1 } else { 0 }) != 0;
 }
@@ -666,21 +672,23 @@ async fn serve_peer_task<Ctx>(peer_lease: kboot_http::AsyncPeerLease,
                               rl: kboot_http::ThrottleLimiter, metrics: kboot_http::MetricsHandle) {
     using var peer = peer_lease;
     if !kboot_http::async_peer_valid(peer) { return; }
+    let ka_timeout = if app.keepalive_timeout_ms > 0 { app.keepalive_timeout_ms } else { 5000 };
+    let ka_max = if app.keepalive_max_requests > 0 { app.keepalive_max_requests } else { ASYNC_MAX_KEEPALIVE_REQS };
     var carry: u8[>..] = [];
     var reqs_on_conn: i32 = 0;
     loop {
         if kboot_http::async_server_is_draining(peer.srv) || is_cancelled() { break; }
         using var req = kboot_http::Request { .. };
         var client_ka = false;
-        let rc = await kboot_http::read_request_async_ka(peer.fd, 5000, carry, req, client_ka);
+        let rc = await kboot_http::read_request_async_ka(peer.fd, ka_timeout, carry, req, client_ka);
         if rc != 1 { break; }
         reqs_on_conn += 1;
         using var resp = kboot_http::Response { .. };
         await handle_app_request(app, db, ctx, rl, metrics, req, resp);
         let draining = kboot_http::async_server_is_draining(peer.srv) || is_cancelled();
-        let keep_alive = client_ka && !draining && reqs_on_conn < ASYNC_MAX_KEEPALIVE_REQS;
+        let keep_alive = app.keepalive_enabled && client_ka && !draining && reqs_on_conn < ka_max;
         let is_head = req.method[..req.method_len] == "HEAD";
-        if !(await kboot_http::write_response_async_ka(peer.fd, resp, keep_alive, is_head, 5000)) { break; }
+        if !(await kboot_http::write_response_async_ka(peer.fd, resp, keep_alive, is_head, ka_timeout)) { break; }
         if !keep_alive { break; }
     }
 }
@@ -692,6 +700,8 @@ async fn serve_async_loop<Ctx>(srv: kboot_http::AsyncServerHandle, app: AppSetti
                                max_requests: i64 = 0, accept_poll_ms: i32 = 100) -> i64 {
     using var rl = kboot_http::throttle_limiter_new();
     using var metrics = kboot_http::metrics_handle_new();
+    let ka_timeout = if app.keepalive_timeout_ms > 0 { app.keepalive_timeout_ms } else { 5000 };
+    let ka_max = if app.keepalive_max_requests > 0 { app.keepalive_max_requests } else { ASYNC_MAX_KEEPALIVE_REQS };
     var served: i64 = 0;
     loop {
         if kboot_http::async_server_is_draining(srv) || is_cancelled() {
@@ -708,7 +718,7 @@ async fn serve_async_loop<Ctx>(srv: kboot_http::AsyncServerHandle, app: AppSetti
             if max_requests > 0 && served >= max_requests { break; }
             using var req = kboot_http::Request { .. };
             var client_ka = false;
-            let rc = await kboot_http::read_request_async_ka(peer.fd, 5000, carry, req, client_ka);
+            let rc = await kboot_http::read_request_async_ka(peer.fd, ka_timeout, carry, req, client_ka);
             if rc != 1 { break; }
             reqs_on_conn += 1;
             using var resp = kboot_http::Response { .. };
@@ -716,9 +726,9 @@ async fn serve_async_loop<Ctx>(srv: kboot_http::AsyncServerHandle, app: AppSetti
             served += 1;
             let draining = kboot_http::async_server_is_draining(srv) || is_cancelled();
             let hit_limit = max_requests > 0 && served >= max_requests;
-            let keep_alive = client_ka && !draining && !hit_limit && reqs_on_conn < ASYNC_MAX_KEEPALIVE_REQS;
+            let keep_alive = app.keepalive_enabled && client_ka && !draining && !hit_limit && reqs_on_conn < ka_max;
             let is_head = req.method[..req.method_len] == "HEAD";
-            if !(await kboot_http::write_response_async_ka(peer.fd, resp, keep_alive, is_head, 5000)) { break; }
+            if !(await kboot_http::write_response_async_ka(peer.fd, resp, keep_alive, is_head, ka_timeout)) { break; }
             if !keep_alive { break; }
         }
     }

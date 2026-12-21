@@ -45,6 +45,15 @@ let _ = app
 - **单机高吞吐（<= 10k 写/秒、读多写少）**：直接使用 SQLite WAL 文件（`kboot-orm` 自动启用 `journal_mode=WAL`、`synchronous=NORMAL`、`foreign_keys=ON`、`busy_timeout=5000`），配合定时调用 `kboot_orm::db_backup_to_file(db, backup_path)` 在线热备。
 - **多主机横向扩展**：无需修改任何业务 SQL，直接把 `DB_PATH` 环境变量改为 `postgres://user:pass@pg-host:5432/appdb`，`kboot_orm::db_open_url` 自动走纯 K PostgreSQL v3 SCRAM-SHA-256 引擎并自动改写 `?` 占位符。
 
+## 4.1 企业级交付资产与 KAct 本地 CI
+
+开箱即用的生产模板与本地 CI 流水线已内置于 `deploy/` 与 `.github/workflows/ci.yml`：
+
+- **容器与 K8s**：`deploy/Dockerfile`（多阶段 distroless 非 root 约 10 MB）与 `deploy/k8s/deployment.yaml`（`/health`、聚合 `@HealthCheck` 的 `/ready` 与 `preStop` 优雅排空）。
+- **边缘代理（HTTP/2 + gzip）**：`deploy/nginx/kboot-edge.conf` 在边缘终结 HTTP/2、TLS 1.3 与 gzip 压缩，并通过长连接 HTTP/1.1 Keep-Alive（支持 `KBOOT_KEEPALIVE_*` 环境变量动态调优）与 W3C `traceparent` 转发至后端 KBoot Worker。
+- **监控告警**：`deploy/monitoring/prometheus-alerts.yml` 内置连接池耗尽、RLS 脏连接驱逐、P99 延迟与就绪探针告警规则。
+- **KAct 本地全量 CI 与模糊测试**：直接运行 `make ci-kact`（底层执行 `kact --strict -W .github/workflows/ci.yml -P self-hosted=-self-hosted --bind`），一键本地跑完 `kboot audit`、13 包单测、4 示例、对抗协议模糊测试（`make test-fuzz`）、28 套 TLA+ 形式化证明、5 进程 `kpm` 竞态风暴、`kboot dev` E2E 与双语文档站校对。
+
 ## 5. 上线前 8 项 CheckList
 
 1. **纯净校验**：`make pure-k-check` 确认 0 个 C/C++ 文件混入 `packages/`。

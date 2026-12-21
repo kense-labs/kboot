@@ -28,9 +28,18 @@ let _ = app
     .apply_config(cfg);
 ```
 
-## 4. Production Release Checklist & Incident Playbook
+## 4. Production Delivery Kit & KAct Local CI
 
-- **Pre-release gates**: `make pure-k-check && make test && make test-examples && make test-e2e && make verify`.
+Ready-to-ship enterprise assets live under `deploy/` and `.github/workflows/ci.yml`:
+
+- **Container & K8s**: `deploy/Dockerfile` (multi-stage distroless ~10 MB, non-root UID `65532`) and `deploy/k8s/deployment.yaml` (`/health`, `/ready` with `@HealthCheck`, `preStop` drain).
+- **Edge HTTP/2 & Compression**: `deploy/nginx/kboot-edge.conf` terminates TLS 1.3, HTTP/2, and gzip while keeping persistent HTTP/1.1 Keep-Alive + W3C `traceparent` to KBoot workers (`KBOOT_KEEPALIVE_*` env-configurable).
+- **Observability & Alerts**: `deploy/monitoring/prometheus-alerts.yml` covering pool exhaustion, dirty RLS evictions, P99 latency, and readiness probes.
+- **Local KAct CI & Fuzzing**: Run the full CI pipeline locally with `make ci-kact` (`kact --strict -W .github/workflows/ci.yml -P self-hosted=-self-hosted --bind`), executing `kboot audit`, all 13 package tests, 4 examples, adversarial protocol fuzzing (`make test-fuzz`), 28 TLA+ proofs, 5-process `kpm` race storms, `kboot dev` E2E, and 168-page docs verification.
+
+## 5. Production Release Checklist & Incident Playbook
+
+- **Pre-release gates**: `make ci-kact` (or `make all && ./build/kboot audit && make verify && make test-kpm-race && make test-dev-server`).
 - **`/readyz` returns `503`**: verify SQLite volume permissions/disk space or PostgreSQL `DATABASE_URL` credentials.
 - **Unexpected `429` bursts**: confirm `with_trust_proxy(true)` is enabled behind your proxy so all users don't share the `127.0.0.1` rate-limit bucket.
 - **`409 Conflict` spikes**: expected optimistic concurrency protection (`db_cas_version`); clients should reload the latest version and retry.

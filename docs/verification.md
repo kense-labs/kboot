@@ -4,7 +4,7 @@ Concurrency bugs—lost updates, zombie lock holders, duplicate webhook deliveri
 
 ![9-Spec TLA+ Formal Verification Matrix](diagrams/svg/tla-verification-matrix.svg)
 
-## 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 27 Specs)
+## 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 28 Specs)
 
 Every specification in `specs/tla/` is anchored to exact lines of K source (`anchors.sh`), exhaustively checked by TLC 2.19 (with deadlock detection enabled and 100% action coverage), and validated against planted mutants so every invariant is proved capable of catching real bugs.
 
@@ -37,8 +37,9 @@ Every specification in `specs/tla/` is anchored to exact lines of K source (`anc
 | [`PgAsyncPool.tla`](../specs/tla/PgAsyncPool.tla) | `kboot-orm` | Cancel-safe, generation-fenced Async PostgreSQL connection pool (`PgAsyncPool`) | Zero double-checkout across concurrent workers, strict bounded slot capacity, `defer` rollback on connect cancel/fail, stale `lease_gen` release rejection, zero idle sockets after close |
 | [`AsyncBulkheadIsolation.tla`](../specs/tla/AsyncBulkheadIsolation.tla) | `kboot-mesh` | Cancel-safe async `Bulkhead` concurrency isolation & `BulkheadPermit` | `inFlight <= MaxConcurrent`, exact permit & waiter conservation under mid-wait timeout/cancel, backing store freed at most once and never while in use |
 | [`AsyncKeepAliveDrain.tla`](../specs/tla/AsyncKeepAliveDrain.tla) | `kboot-http` | Async-First HTTP/1.1 Keep-Alive connection reuse & graceful drain | Exact `activeConns` conservation, zero `Connection: keep-alive` sent after drain begins, bounded requests per persistent connection, clean drain termination to 0 peers |
+| [`PgTlsHandshake.tla`](../specs/tla/PgTlsHandshake.tla) | `kboot-orm` | PostgreSQL `SSLRequest` + Pure-K RFC 8446 TLS 1.3 negotiation | Zero cleartext downgrade under `PG_SSL_REQUIRE`, TLS active only after server `'S'` + handshake success, zero socket leaks on failure/cancel, zero credentials sent on failed handshake |
 
-Run all 27 specs (standard or large state-space configs):
+Run all 28 specs (standard or large state-space configs) or run the entire CI locally via KAct (`make ci-kact`):
 
 ```bash
 make verify

@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to KBoot are documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
+
+## [1.2.0] - 2026-12-21
+
+### Added
+- **Async-First & `using`/`dispose()` Runtime**: Primary decorators target `async fn` (`@Get`..`@Route`, `@AuthGuard`, `@CommandHandler`, `@QueryHandler`, `@EventListener`, `@Job`, `@Scheduled`, `@WorkflowDef`, `@HealthCheck`, `@Traced`, `@RpcEndpoint`), with explicit `*Sync` escape hatches.
+- **HTTP/1.1 Keep-Alive Reuse & Graceful Drain**: `read_request_async_ka` / `write_response_async_ka` with pipelined carry buffer, RFC 9110 `HEAD` suppression, configurable `AppSettings` / `KBOOT_KEEPALIVE_*` tuning, and `specs/tla/AsyncKeepAliveDrain.tla`.
+- **PostgreSQL `SSLRequest` + Pure-K TLS 1.3 (`kboot-orm`)**: `PgTlsConn`, `PG_SSL_DISABLE` / `PG_SSL_PREFER` / `PG_SSL_REQUIRE` (fail-closed zero downgrade), `pg_connect_tls_async`, `pg_tls_exec_simple_async`, and `specs/tla/PgTlsHandshake.tla`.
+- **Cancel-Safe Async PostgreSQL Connection Pool & Zero-Reflection Projections (`kboot-orm`)**: `PgAsyncPool` / `PgAsyncLease` (`specs/tla/PgAsyncPool.tla`), `query_as<T>` / `query_one_as<T>`, and transactional `insert_batch<T>`.
+- **Multi-Algorithm OIDC JWKS (`ES256` + `EdDSA`) (`kboot-auth`)**: Pure-K Ed25519 signing/verification, sticky revocation tombstones, per-key `alg` pinning, TTL freshness, and `specs/tla/JwksKeyRotation.tla`.
+- **Cancel-Safe Async `Bulkhead` & Resilient Traced RPC (`kboot-mesh`)**: `Bulkhead` / `BulkheadPermit` (`specs/tla/AsyncBulkheadIsolation.tla`), `mesh_call_with_traceparent`, `mesh_call_resilient_async`, borrow-free `otlp_export_call_async`, and multi-alg `jwks_remote_apply_json` / `jwks_remote_verify_multi`.
+- **Typed Config, W3C Trace Context, `SpanGuard` & Actuator Probes (`kboot-config` / `kboot`)**: `@ConfigProps` / `@ConfigKey` / `@ConfigRequired`, W3C `traceparent` automatic route propagation, RAII `SpanGuard`, compile-time `@HealthCheck` aggregation in `GET /ready`, and zero-boilerplate in-memory `TestApp`.
+- **Enterprise Assurance & Production Kit**: 28 TLA+ formal specs, adversarial protocol fuzzing suite (`make test-fuzz`), industry naming enforcement in `kboot audit` + `AGENTS.md`, `SECURITY.md`, production `deploy/` templates (Dockerfile, K8s, Nginx edge proxy, Prometheus alerts), and local KAct CI (`.github/workflows/ci.yml` + `make ci-kact`).
+
+### Fixed
+- Cooperative `task_scope()` driving in `kboot::serve_concurrent_loop` (`scope.step()` / `scope.wait_for(1)`) so accepted peer tasks execute immediately under live multi-worker traffic.
+- Sticky revocation tombstone preservation in `jwks_load_json` / `jwks_refresh_json` preventing stale JWKS snapshots from resurrecting revoked keys.
+- `kboot make:*` and `kboot new` scaffolding generators normalized to strict `dotted.snake_case` logical IDs, `snake_case` functions/namespaces, and `PascalCase` structs.
+
+## [1.1.0] - 2026-12-19
+- Full 13-subpackage Pure-K framework, 5-process `kpm` concurrency race test suite, `kboot dev` multi-service hot-reload supervisor & Round-Robin proxy, and 160+ page bilingual documentation portal.

@@ -645,8 +645,8 @@ async fn kboot_routes::create_order(
          _t(zh, "12 个领域/CQRS 装饰器、编译期 CQRS 总线（dispatch_command/query）、Money 与 UnitOfWork。", "12 DDD/CQRS decorators, compile-time CQRS bus (dispatch_command/query), Money & UnitOfWork."),
          "@CommandHandler · UoW"),
         ("kboot-orm", "data", _t(zh, "4 篇分组文档", "4 chapters"),
-         _t(zh, "using var db/tx/lk RAII、query_as<T>、insert_batch<T>、异步 PG16 连接池 PgAsyncPool 与 RLS。", "using var db/tx/lk RAII, query_as<T>, insert_batch<T>, PgAsyncPool & PG16 RLS."),
-         "query_as<T> · PgAsyncPool"),
+         _t(zh, "using var db/tx/lk RAII、query_as<T>、PgAsyncPool、PG16 TLS 1.3 直连与 FORCE RLS。", "using var db/tx/lk RAII, query_as<T>, PgAsyncPool, PG16 TLS 1.3 & FORCE RLS."),
+         "PgAsyncPool · PG TLS 1.3"),
         ("kboot-http", "web", _t(zh, "3 篇分组文档", "3 chapters"),
          _t(zh, "异步优先 @Get/@Post/@AuthGuard（同步用 @GetSync）、自动 W3C traceparent、TLS 1.3 mTLS 与 OpenAPI。", "Async-First @Get/@Post/@AuthGuard (@GetSync), auto W3C traceparent, TLS 1.3 mTLS & OpenAPI."),
          "@Get · @GetSync · TLS 1.3"),
@@ -779,7 +779,7 @@ async fn kboot_routes::create_order(
       <div class="kb-hero-copy">
         <div class="kb-pill-note">
           <span class="kb-pill-dot" aria-hidden="true"></span>
-          <span>{_t(zh, "100% 纯 K 异步优先全栈框架 · 13 子模块 · checkfree · 27 套 TLA+", "100% Pure K Async-First · 13 Modules · checkfree · 27 TLA+ Specs")}</span>
+          <span>{_t(zh, "100% 纯 K 异步优先全栈框架 · 13 子模块 · checkfree · 28 套 TLA+ · KAct CI", "100% Pure K Async-First · 13 Modules · checkfree · 28 TLA+ Specs · KAct CI")}</span>
         </div>
         <h1 id="kb-hero-title">{_t(zh, "异步优先、确定性释放的纯 K 全栈框架", "Async-first, deterministic Pure-K full-stack framework")}</h1>
         <p class="kb-hero-lead">{_t(zh, "KBoot 默认面向 async fn 与 using/dispose() 确定性资源管理（@Get / @Post / @AuthGuard / @Job / @WorkflowDef 默认异步，同步逃生口统一以 *Sync 结尾如 @GetSync），基于 task_scope 结构化并发将 HTTP/TLS 1.3、PG16 RLS、WebSocket、Inertia v2、Saga 工作流与微服务网格统一为单个原生二进制——零反射、零 GC 停顿。", "KBoot is Async-First and using/dispose()-First by default (@Get / @Post / @AuthGuard / @Job / @WorkflowDef target async fn; explicit sync escape hatches use *Sync such as @GetSync), unifying HTTP/TLS 1.3, PG16 RLS, WebSockets, Inertia v2, Saga workflows, and a service mesh over task_scope structured concurrency — zero reflection, zero GC pauses.")}</p>

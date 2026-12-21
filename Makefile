@@ -5,7 +5,7 @@ TLA_SKILL ?= /Users/roylin/.gemini/config/plugins/dmoka-skills/skills/model-chec
 SUBMODULES := kboot-ddd kboot-config kboot-auth kboot-validation kboot-http kboot-orm kboot-realtime kboot-queue kboot-workflow kboot-inertia kboot-cli kboot-mesh
 PACKAGES := $(SUBMODULES) kboot
 
-.PHONY: lock audit pure-k-check test test-examples test-e2e test-pg-rls test-live-infra build-cli bench verify verify-large coverage test-kpm-race test-dev-server site all
+.PHONY: lock audit pure-k-check test test-examples test-fuzz test-e2e test-pg-rls test-live-infra build-cli bench verify verify-large coverage test-kpm-race test-dev-server site ci-kact all
 
 lock:
 	@set -e; for pkg in $(SUBMODULES); do \
@@ -43,6 +43,10 @@ test-examples:
 test-e2e:
 	@echo "=== Running Full-Platform Native Multi-Threaded E2E Suite ==="
 	@cd tests/e2e && $(K) test --build --locked
+
+test-fuzz:
+	@echo "=== Running Adversarial Protocol Fuzzing Suite (HTTP/Multipart/JWT/WS/W3C/Redact) ==="
+	@cd tests/e2e && $(K) test test_protocol_fuzz.k --locked
 
 test-pg-rls:
 	@echo "=== Running Live PostgreSQL 16 SCRAM-SHA-256 + FORCE RLS DbPool E2E ==="
@@ -137,11 +141,14 @@ verify:
 	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/AsyncBulkheadIsolation.tla" --config "specs/tla/AsyncBulkheadIsolation.cfg"; \
 	echo "=== Formal Verify (TLA+ / TLC): AsyncKeepAliveDrain ==="; \
 	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/AsyncKeepAliveDrain.tla" --repo packages/kboot-http; \
-	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/AsyncKeepAliveDrain.tla" --config "specs/tla/AsyncKeepAliveDrain.cfg"
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/AsyncKeepAliveDrain.tla" --config "specs/tla/AsyncKeepAliveDrain.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): PgTlsHandshake ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/PgTlsHandshake.tla" --repo packages/kboot-orm; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/PgTlsHandshake.tla" --config "specs/tla/PgTlsHandshake.cfg"
 
 verify-large:
 	@set -e; export PATH="$(JAVA_BIN):$$PATH"; \
-	for spec in JobQueueLease WorkflowSignal OutboxRelay OptimisticLock JobChainHandoff DistributedLock CircuitBreaker IdempotencyInbox WsHubLifecycle TenantPoolIsolation StreamConsumerOffset WorkflowBudgetCancel TlsCertRotation LayeredCacheInvalidation NestedTxSavepoint MigrationLedger UpgradeRollback ServiceCredentialRotation QuotaReservation AsyncTaskCancelDispose AsyncFanoutTimeout AsyncJobLeaseCancel AsyncServerShutdownDrain JwksKeyRotation PgAsyncPool AsyncBulkheadIsolation AsyncKeepAliveDrain; do \
+	for spec in JobQueueLease WorkflowSignal OutboxRelay OptimisticLock JobChainHandoff DistributedLock CircuitBreaker IdempotencyInbox WsHubLifecycle TenantPoolIsolation StreamConsumerOffset WorkflowBudgetCancel TlsCertRotation LayeredCacheInvalidation NestedTxSavepoint MigrationLedger UpgradeRollback ServiceCredentialRotation QuotaReservation AsyncTaskCancelDispose AsyncFanoutTimeout AsyncJobLeaseCancel AsyncServerShutdownDrain JwksKeyRotation PgAsyncPool AsyncBulkheadIsolation AsyncKeepAliveDrain PgTlsHandshake; do \
 		echo "=== Formal Verify Large (TLA+ / TLC): $$spec ==="; \
 		bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/$$spec.tla" --config "specs/tla/$$spec.large.cfg"; \
 	done
@@ -158,4 +165,8 @@ coverage: lock
 site:
 	python3 docs/site/build.py --out build/site --check
 
-all: pure-k-check lock audit test test-e2e build-cli
+ci-kact:
+	kact --validate -W .github/workflows/ci.yml
+	kact --strict -W .github/workflows/ci.yml -P self-hosted=-self-hosted --bind
+
+all: pure-k-check lock audit test test-fuzz test-e2e build-cli

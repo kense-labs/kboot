@@ -22,9 +22,9 @@ Follow these non-negotiable invariants when extending KBoot or building KBoot ap
      - `@WorkflowDef`, `@Traced`, `@HealthCheck`, `@Job`, `@BoundedContext`, `@Table`, `@Column`, `@Service`: lowercase (`"payout.disburse"`, `"billing.compute_tax"`, `"upstream"`, `"default"`, `"orders"`, `"payout-saga"`).
    - **Aggregate Metadata**: `@Aggregate("<PascalCaseType>", "<snake_case_context>")` (e.g., `@Aggregate("Order", "billing")`).
    - **Wire & Env Boundaries**: JSON `@JsonName("customerEmail")` uses `camelCase` while K fields stay `snake_case`; `@ConfigProps("DB")` / `@ConfigKey("CUSTOM_DB_NAME")` use `SCREAMING_SNAKE_CASE`; HTTP routes use lowercase plural `kebab-case` (`/v1/orders/{id}`).
-6. **Formal Verification Anchor Hygiene**: If you modify concurrency-sensitive lines in `kboot-auth`, `kboot-http`, `kboot-orm`, `kboot-realtime`, `kboot-queue`, `kboot-workflow`, or `kboot-mesh`, re-run `make verify` to confirm all **27 TLA+ specs** (`anchors.sh` + TLC 2.19) pass fail-closed.
-7. **Full Verification Gate**: Before committing changes, run sequentially from the `kboot/` root:
+6. **Formal Verification Anchor Hygiene**: If you modify concurrency-sensitive lines in `kboot-auth`, `kboot-http`, `kboot-orm`, `kboot-realtime`, `kboot-queue`, `kboot-workflow`, or `kboot-mesh`, re-run `make verify` to confirm all **28 TLA+ specs** (`anchors.sh` + TLC 2.19) pass fail-closed.
+7. **Full Verification Gate (Local KAct CI)**: Before committing changes, run the full local CI pipeline from the `kboot/` root:
    ```bash
-   make all && ./build/kboot audit && make verify && make test-kpm-race && make test-dev-server
+   make ci-kact
    ```
-   (Run `test-kpm-race` and `test-dev-server` sequentially—not in parallel—as both bind local test ports `19100..19290`.)
+   (Or run `make all && ./build/kboot audit && make verify && make test-kpm-race && make test-dev-server` sequentially—not in parallel—as `test-kpm-race` and `test-dev-server` share local test ports `19100..19290`.)

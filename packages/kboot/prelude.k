@@ -184,6 +184,7 @@ type AsyncHttpCall = kboot_http::AsyncHttpCall;
 type CircuitBreakerHandle = kboot_mesh::CircuitBreakerHandle;
 type AsyncRedisClient = kboot_realtime::AsyncRedisClient;
 type PgAsyncConn = kboot_orm::PgAsyncConn;
+type PgTlsConn = kboot_orm::PgTlsConn;
 type PgAsyncPool = kboot_orm::PgAsyncPool;
 type PgAsyncLease = kboot_orm::PgAsyncLease;
 type W3cTraceContext = kboot_config::TraceContext;

@@ -1,0 +1,38 @@
+groups:
+  - name: kboot-production-slo
+    rules:
+      - alert: KBootDbPoolExhausted
+        expr: kboot_db_pool_active_connections > 0 and kboot_db_pool_idle_connections == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "KBoot DB pool has zero idle connections"
+          description: "Instance {{ $labels.instance }} has saturated its database connection pool for >2m."
+
+      - alert: KBootDbPoolDirtyEvictionsHigh
+        expr: rate(kboot_db_pool_evicted_dirty_total[5m]) > 0.1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "KBoot DB pool dirty session reset evictions detected"
+          description: "PostgreSQL RLS session resets are failing on {{ $labels.instance }}; investigate upstream DB health."
+
+      - alert: KBootHttpLatencyP99High
+        expr: histogram_quantile(0.99, sum(rate(http_request_duration_us_bucket[5m])) by (le, instance)) > 200000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "KBoot HTTP P99 latency above 200ms"
+          description: "P99 latency on {{ $labels.instance }} exceeded 200ms over 5m."
+
+      - alert: KBootReadinessDegraded
+        expr: up{job="kboot-service"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "KBoot service instance unreachable"
+          description: "Scrape target {{ $labels.instance }} is down."

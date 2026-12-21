@@ -1,0 +1,21 @@
+# model-check-design freeze: spec=PgTlsHandshake.tla config=PgTlsHandshake.cfg at 2026-12-21T06:01Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv dc235725d8e9e4a2a3161ceec01525f06327d811b18c91abf57f992e7319de95 TypeOK
+inv 8db9ddc6876c755b78eb47b86e496de9a407a31f75ec6a005de93720b3c19c30 NoDowngradeWhenRequired
+inv 9b2bf0d65346ab66cb8043b7b3c00586805d81b10db75e39dbff64360c22ec1e TlsActiveOnlyAfterS
+inv 834abb54d45f354366687c8816252dd48170d11e33445f475c98c5c2fd73fef3 ZeroSocketLeakOnTerminal
+inv c8ab2043397367ae7a358d6f3e44814a135f23d7c9ff15f488cbdec59ac17c37 NoCredsOnFailure
+const Modes {"DISABLE", "PREFER", "REQUIRE"}
+action ConnectTcp
+action DisposeConn
+action Done
+action ReplyAcceptS
+action ReplyInvalidOrCancel
+action ReplyRejectNPrefer
+action ReplyRejectNRequireFail
+action SendSslRequest
+action SendStartupAndAuth
+action SkipSslDisable
+action TlsHandshakeFail
+action TlsHandshakeSucceed
+deadlock on

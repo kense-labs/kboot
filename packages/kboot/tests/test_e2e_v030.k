@@ -286,11 +286,14 @@ fn main() {
     assert(kboot_cli::scaffold_project(scaf_dir, "demo_app", scaf_out));
     assert(file_exists(str(scaf_dir, "/main.k")));
     assert(file_exists(str(scaf_dir, "/domain/workspace.k")));
-    assert(file_exists(str(scaf_dir, "/interfaces/workspaces_controller.k")));
+    assert(file_exists(str(scaf_dir, "/interfaces/workspaces.k")));
+    assert(file_exists(str(scaf_dir, "/application/workspaces_cqrs.k")));
     let _ = delete_file(str(scaf_dir, "/main.k"));
     let _ = delete_file(str(scaf_dir, "/k.kcl"));
+    let _ = delete_file(str(scaf_dir, "/kboot.dev.kcl"));
     let _ = delete_file(str(scaf_dir, "/domain/workspace.k"));
-    let _ = delete_file(str(scaf_dir, "/interfaces/workspaces_controller.k"));
+    let _ = delete_file(str(scaf_dir, "/interfaces/workspaces.k"));
+    let _ = delete_file(str(scaf_dir, "/application/workspaces_cqrs.k"));
     let _ = delete_dir(str(scaf_dir, "/domain"));
     let _ = delete_dir(str(scaf_dir, "/application"));
     let _ = delete_dir(str(scaf_dir, "/infrastructure"));
