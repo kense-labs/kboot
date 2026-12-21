@@ -103,10 +103,10 @@ async fn kboot_listeners::on_order_paid(
     let _ = kboot_realtime::ws_hub_broadcast_text(g_ws_hub, "orders:live", payload_json);
 }
 
-@Command("MarkOrderPaid")
+@Command("orders.mark_paid")
 struct MarkOrderPaidCmd { order_id: u8[..63] = "" }
 
-@CommandHandler("MarkOrderPaid")
+@CommandHandler("orders.mark_paid")
 async fn kboot_commands::execute(ctx: const AppCtx&, cmd: MarkOrderPaidCmd) -> bool, DomainError {
     var meta = kboot_ddd::aggregate_reconstitute(cmd.order_id[..], 1, 0, 0, 0);
     let corr = kboot_ddd::correlation_new("human", "op@kense.ai", "billing");

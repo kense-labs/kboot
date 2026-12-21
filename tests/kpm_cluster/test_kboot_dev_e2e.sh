@@ -53,12 +53,12 @@ CLI_TMP="$(mktemp -d /tmp/kboot-cli-e2e.XXXXXX)"
     "$KBOOT_BIN" new demo_app >/dev/null
     test -f demo_app/main.k
     "$KBOOT_BIN" make:aggregate billing Invoice >/dev/null
-    "$KBOOT_BIN" make:model billing Invoice >/dev/null
-    "$KBOOT_BIN" make:listener InvoicePaid SendInvoiceReceipt >/dev/null
-    "$KBOOT_BIN" make:controller Orders >/dev/null
+    "$KBOOT_BIN" make:model Invoice invoices >/dev/null
+    "$KBOOT_BIN" make:listener invoice.paid send_invoice_receipt >/dev/null
+    "$KBOOT_BIN" make:controller orders >/dev/null
     "$KBOOT_BIN" make:migration 001_init create_orders >/dev/null
-    "$KBOOT_BIN" make:job billing ChargeCard >/dev/null
-    "$KBOOT_BIN" make:workflow Checkout >/dev/null
+    "$KBOOT_BIN" make:job billing charge_card >/dev/null
+    "$KBOOT_BIN" make:workflow checkout.saga >/dev/null
 )
 # Negative validation checks (must exit non-zero cleanly)
 ! "$KBOOT_BIN" unknown_cmd_xyz >/dev/null 2>&1

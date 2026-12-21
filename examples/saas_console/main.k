@@ -42,7 +42,7 @@ struct kboot_models::Tenant {
     updated_at_ms: i64 = 0,
 }
 
-@Command("CreateTenant")
+@Command("tenants.create")
 struct CreateTenantCmd {
     @Required @Slug
     slug: u8[..63] = "",
@@ -59,7 +59,7 @@ struct CreateTenantCmd {
     traceparent: u8[..63] = "",
 }
 
-@Query("ConsoleTenants")
+@Query("tenants.list_console")
 struct ConsoleTenantsQuery {
     page: i64 = 1,
     per_page: i64 = 20,
@@ -106,7 +106,7 @@ fn apply_tenant_patch(
 }
 
 // Application Layer — CQRS Read & Write Side
-@QueryHandler("ConsoleTenants")
+@QueryHandler("tenants.list_console")
 async fn kboot_queries::ask(ctx: const ConsoleCtx&, q: ConsoleTenantsQuery) -> ConsoleTenantsView, DomainError {
     var rows: u8[>..] = [];
     let _, err = kboot_orm::paginate_model_json<kboot_models::Tenant>(ctx.db, "slug", false, q.page, q.per_page, rows);
@@ -120,7 +120,7 @@ async fn kboot_queries::ask(ctx: const ConsoleCtx&, q: ConsoleTenantsQuery) -> C
     }, kboot_ddd::ok_err();
 }
 
-@CommandHandler("CreateTenant")
+@CommandHandler("tenants.create")
 async fn kboot_commands::execute(ctx: const ConsoleCtx&, cmd: CreateTenantCmd) -> u8[>..], DomainError {
     var raw_key: u8[>..] = [];
     var key_hash: u8[>..] = [];

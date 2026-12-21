@@ -249,7 +249,7 @@ struct kboot_models::Order {
             },
             """import kboot.prelude;
 
-@Command("CreateOrder")
+@Command("orders.create")
 struct CreateOrderCmd {
     @Required @Email @JsonName("customerEmail") email: u8[..127] = "",
     @Range(1, 100000000) @JsonName("amountCents") amount_cents: i64 = 0,
@@ -294,7 +294,7 @@ async fn kboot_routes::create_order(
             },
             """import kboot.prelude;
 
-@CommandHandler("CreateOrder")
+@CommandHandler("orders.create")
 async fn kboot_commands::execute(
     ctx: const AppCtx&, cmd: CreateOrderCmd
 ) -> OrderView, DomainError {
@@ -597,13 +597,13 @@ def render_landing(root, zh):
     # --- Hero code snippet (<= 62 chars/line, strict CQRS: thin controller -> @CommandHandler) ---
     hero_code = """import kboot.prelude;
 
-@Command("CreateOrder")
+@Command("orders.create")
 struct CreateOrderCmd {
     @Required @Email email: u8[..127] = "",
     @Range(1, 100000000) amount_cents: i64 = 0,
 }
 
-@CommandHandler("CreateOrder")
+@CommandHandler("orders.create")
 async fn kboot_commands::execute(
     ctx: const AppCtx&, cmd: CreateOrderCmd
 ) -> OrderView, DomainError {

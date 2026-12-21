@@ -24,8 +24,8 @@
 | :--- | :--- | :--- | :--- |
 | `kboot_models::*` | `@Table`, `@PrimaryKey`, `@Column`, `@Indexed` | `kboot_orm::auto_migrate_models` | `CREATE TABLE` & `CREATE INDEX` DDL |
 | `kboot_routes::*` | `@Get`, `@Post`, `@RequireRole`, `@Throttle`, `@OpenApi` (+ `*Sync`) | `kboot_http::dispatch_routes_guarded` | Prefix8 dispatch & `/openapi.json` (thin CQRS controllers!) |
-| `kboot_commands::*` | `@CommandHandler("Name")` (+ `@CommandHandlerSync`) | `kboot_ddd::dispatch_command<Out>` | Compile-time CQRS write handlers owning `using var tx` & Outbox |
-| `kboot_queries::*` | `@QueryHandler("Name")` (+ `@QueryHandlerSync`) | `kboot_ddd::dispatch_query<Out>` | Compile-time CQRS read projections & pagination |
+| `kboot_commands::*` | `@CommandHandler("domain.action")` (+ `@CommandHandlerSync`) | `kboot_ddd::dispatch_command<Out>` | Compile-time CQRS write handlers owning `using var tx` & Outbox |
+| `kboot_queries::*` | `@QueryHandler("domain.action")` (+ `@QueryHandlerSync`) | `kboot_ddd::dispatch_query<Out>` | Compile-time CQRS read projections & pagination |
 | `kboot_listeners::*` | `@EventListener("event.name")` (+ `@EventListenerSync`) | `kboot_ddd::uow_dispatch_listeners` | Static post-commit async/sync event fanout |
 | `kboot_jobs::*` | `@Job("queue", retries)`, `@Scheduled("cron", "name")` (+ `*Sync`) | `kboot_queue::run_worker_once`, `tick_scheduled_jobs` | Persistent worker & Cron dispatch |
 | `kboot_workflows::*` | `@WorkflowDef("name", version)` (+ `@WorkflowDefSync`) | `kboot_workflow::dispatch_workflow` | Deterministic crash-replay workflows |

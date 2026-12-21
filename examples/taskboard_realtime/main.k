@@ -39,7 +39,7 @@ struct kboot_models::Task {
     assignee: u8[..63] = "",
 }
 
-@Command("CreateTask")
+@Command("tasks.create")
 struct CreateTaskCmd {
     @Required @Slug @JsonName("boardSlug")
     board_slug: u8[..63] = "",
@@ -54,7 +54,7 @@ struct CreateTaskCmd {
     internal_note: u8[..127] = "",
 }
 
-@Query("ShowBoard")
+@Query("boards.show")
 struct ShowBoardQuery {
     slug: u8[..63] = "",
 }
@@ -65,7 +65,7 @@ struct BoardSnapshot {
     members_json: u8[..1023] = "[]",
 }
 
-@Query("GetTask")
+@Query("tasks.get")
 struct GetTaskQuery {
     id: u8[..63] = "",
 }
@@ -98,7 +98,7 @@ async fn kboot_listeners::on_task_created(ctx: const BoardCtx&, rec: kboot_ddd::
 }
 
 // Application Layer — CQRS Read Side
-@QueryHandler("ShowBoard")
+@QueryHandler("boards.show")
 async fn kboot_queries::ask(ctx: const BoardCtx&, q: ShowBoardQuery) -> BoardSnapshot, DomainError {
     let total, err = kboot_orm::count_models<kboot_models::Task>(ctx.db);
     if !err.is_ok() { return BoardSnapshot { .. }, err; }
@@ -111,7 +111,7 @@ async fn kboot_queries::ask(ctx: const BoardCtx&, q: ShowBoardQuery) -> BoardSna
     }, kboot_ddd::ok_err();
 }
 
-@QueryHandler("GetTask")
+@QueryHandler("tasks.get")
 async fn kboot_queries::ask(ctx: const BoardCtx&, q: GetTaskQuery) -> TaskReadResult, DomainError {
     var cached: u8[>..] = [];
     if kboot_orm::cache_get(ctx.db, q.id[..], kboot_ddd::now_ms(), cached) {
@@ -125,7 +125,7 @@ async fn kboot_queries::ask(ctx: const BoardCtx&, q: GetTaskQuery) -> TaskReadRe
 }
 
 // Application Layer — CQRS Write Side
-@CommandHandler("CreateTask")
+@CommandHandler("tasks.create")
 async fn kboot_commands::execute(ctx: const BoardCtx&, cmd: CreateTaskCmd) -> u8[>..], DomainError {
     let tid = kboot_ddd::entity_id_new("tsk");
     let task = kboot_models::Task {

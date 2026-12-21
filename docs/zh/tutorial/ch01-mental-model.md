@@ -132,10 +132,10 @@ struct AppCtx {
     db: Db,
 }
 
-@Query("CountNotes")
+@Query("notes.count")
 struct CountNotesQuery {}
 
-@QueryHandler("CountNotes")
+@QueryHandler("notes.count")
 async fn kboot_queries::ask(ctx: const AppCtx&, q: CountNotesQuery) -> i64, DomainError {
     let _ = q;
     return kboot_orm::count_models<kboot_models::Note>(ctx.db);

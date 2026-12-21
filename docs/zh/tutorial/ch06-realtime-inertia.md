@@ -79,10 +79,10 @@ if kboot_http::sse_begin(sock, origin, "https://app.kense.ai", resp) {
 - **资源版本漂移（`X-Inertia-Version` 不匹配）**：自动返回 `409 Conflict` + `X-Inertia-Location`，指示浏览器整页刷新加载新版本前端静态资源（同时用 `is_safe_inertia_location` 拒绝 `//evil.com` 与 `javascript:` 开放重定向攻击）。
 
 ```k
-@Query("ShowBoard")
+@Query("boards.show")
 struct ShowBoardQuery { slug: u8[..63] = "" }
 
-@QueryHandler("ShowBoard")
+@QueryHandler("boards.show")
 async fn kboot_queries::ask(ctx: const BoardCtx&, q: ShowBoardQuery) -> u8[>..], DomainError {
     let _ = q;
     var tasks_json: u8[>..] = [];

@@ -14,10 +14,10 @@
 | `@Entity` | `struct` | `@Entity("OrderLine")` | 声明聚合内部具有唯一标识的实体 |
 | `@ValueObject` | `struct` | `@ValueObject("ShippingAddress")` | 声明不可变值对象 |
 | `@DomainEventMeta` | `struct` | `@DomainEventMeta("order.paid", 1)` | 声明领域事件契约名与 Schema 版本 |
-| `@Command` | `struct` | `@Command("CreateOrder")` | 声明 CQRS 写模型命令 DTO |
-| `@Query` | `struct` | `@Query("GetOrderView")` | 声明 CQRS 读模型查询 DTO |
-| `@CommandHandler` / `@CommandHandlerSync` | `async fn` / `fn` | `@CommandHandler("CreateOrder")` | 异步优先写模型处理器（`kboot_commands::execute`；同步用 `execute_sync`） |
-| `@QueryHandler` / `@QueryHandlerSync` | `async fn` / `fn` | `@QueryHandler("GetOrderView")` | 异步优先读模型处理器（`kboot_queries::ask`；同步用 `ask_sync`） |
+| `@Command` | `struct` | `@Command("orders.create")` | 声明 CQRS 写模型命令 DTO |
+| `@Query` | `struct` | `@Query("orders.get")` | 声明 CQRS 读模型查询 DTO |
+| `@CommandHandler` / `@CommandHandlerSync` | `async fn` / `fn` | `@CommandHandler("orders.create")` | 异步优先写模型处理器（`kboot_commands::execute`；同步用 `execute_sync`） |
+| `@QueryHandler` / `@QueryHandlerSync` | `async fn` / `fn` | `@QueryHandler("orders.get")` | 异步优先读模型处理器（`kboot_queries::ask`；同步用 `ask_sync`） |
 | `@EventListener` / `@EventListenerSync` | `async fn` / `fn` | `@EventListener("order.paid")` | 在 `kboot_listeners::*` 中注册异步/同步编译期事件订阅者 |
 | `@Policy` | `fn` | `@Policy("order", "refund")` | 标注业务准入策略函数 |
 | `@Invariant` | `fn` | `@Invariant("amount_positive")` | 标注聚合不变量守卫函数 |
@@ -28,7 +28,7 @@ KBoot 强制接口层（`kboot_routes::*`）保持极薄——控制器严禁直
 
 ```k
 // 应用层写模型（namespace kboot_commands）—— 独占 `using var tx` 与持久化边界
-@CommandHandler("CreateOrder")
+@CommandHandler("orders.create")
 async fn kboot_commands::execute(ctx: const AppCtx&, cmd: CreateOrderCmd) -> OrderView, DomainError {
     using var tx = kboot_orm::tx_guard_begin(ctx.db);
     // ... 写入聚合、flush_uow_outbox 并提交事务 ...

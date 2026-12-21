@@ -34,10 +34,10 @@ fn handle_ws_upgrade(sock: i64, req: const Request&, resp: Response&, user_id: c
 ## 6.3 Inertia.js v2 Full-Stack SPA & Partial Reloads
 
 ```k
-@Query("ShowBoard")
+@Query("boards.show")
 struct ShowBoardQuery { slug: u8[..63] = "" }
 
-@QueryHandler("ShowBoard")
+@QueryHandler("boards.show")
 async fn kboot_queries::ask(ctx: const BoardCtx&, q: ShowBoardQuery) -> u8[>..], DomainError {
     let _ = q;
     var tasks_json: u8[>..] = [];

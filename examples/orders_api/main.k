@@ -29,7 +29,7 @@ struct kboot_models::Order {
     status: u8[..31] = "created",
 }
 
-@Command("CreateOrder")
+@Command("orders.create")
 struct CreateOrderCmd {
     @Required @Email @JsonName("customerEmail")
     customer_email: u8[..127] = "",
@@ -38,13 +38,13 @@ struct CreateOrderCmd {
     amount_cents: i64 = 0,
 }
 
-@Query("ListOrders")
+@Query("orders.list")
 struct ListOrdersQuery {
     page: i64 = 1,
     per_page: i64 = 20,
 }
 
-@Query("GetOrder")
+@Query("orders.get")
 struct GetOrderQuery {
     id: u8[..63] = "",
 }
@@ -67,14 +67,14 @@ struct AppCtx {
 // Application Layer — CQRS Read Side (`namespace kboot_queries`)
 // ---------------------------------------------------------------------------
 
-@QueryHandler("ListOrders")
+@QueryHandler("orders.list")
 async fn kboot_queries::ask(ctx: const AppCtx&, q: ListOrdersQuery) -> u8[>..], DomainError {
     var page_json: u8[>..] = [];
     let _, err = kboot_orm::paginate_model_json<kboot_models::Order>(ctx.db, "id", false, q.page, q.per_page, page_json);
     return page_json, err;
 }
 
-@QueryHandler("GetOrder")
+@QueryHandler("orders.get")
 async fn kboot_queries::ask(ctx: const AppCtx&, q: GetOrderQuery) -> u8[>..], DomainError {
     var row: u8[>..] = [];
     let found, err = kboot_orm::find_by_id_json<kboot_models::Order>(ctx.db, q.id[..], row);
@@ -96,7 +96,7 @@ fn enqueue_receipt_job(db: const Db&, order: const kboot_models::Order&) -> Doma
     return qerr;
 }
 
-@CommandHandler("CreateOrder")
+@CommandHandler("orders.create")
 async fn kboot_commands::execute(ctx: const AppCtx&, cmd: CreateOrderCmd) -> OrderView, DomainError {
     let oid = kboot_ddd::entity_id_new("ord");
     let order = kboot_models::Order {

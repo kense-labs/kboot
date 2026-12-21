@@ -58,7 +58,7 @@ struct kboot_models::Order {
     status: u8[..31] = "created",
 }
 
-@Command("CreateOrder")
+@Command("orders.create")
 struct CreateOrderCmd {
     @Required @Email @JsonName("customerEmail")
     customer_email: u8[..127] = "",
@@ -67,13 +67,13 @@ struct CreateOrderCmd {
     amount_cents: i64 = 0,
 }
 
-@Query("GetOrder")
+@Query("orders.get")
 struct GetOrderQuery {
     id: u8[..63] = "",
 }
 
 // Application Layer — CQRS Write Side (owns `using var tx` & persistence)
-@CommandHandler("CreateOrder")
+@CommandHandler("orders.create")
 async fn kboot_commands::execute(ctx: const AppCtx&, cmd: CreateOrderCmd) -> kboot_models::Order, DomainError {
     let oid = kboot_ddd::entity_id_new("ord");
     let order = kboot_models::Order {
@@ -92,7 +92,7 @@ async fn kboot_commands::execute(ctx: const AppCtx&, cmd: CreateOrderCmd) -> kbo
 }
 
 // Application Layer — CQRS Read Side
-@QueryHandler("GetOrder")
+@QueryHandler("orders.get")
 async fn kboot_queries::ask(ctx: const AppCtx&, q: GetOrderQuery) -> u8[>..], DomainError {
     var row: u8[>..] = [];
     let found, err = kboot_orm::find_by_id_json<kboot_models::Order>(ctx.db, q.id[..], row);

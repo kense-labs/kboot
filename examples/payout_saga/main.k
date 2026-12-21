@@ -30,7 +30,7 @@ struct PayoutCtx {
     compensated_count: i64 = 0,
 }
 
-@Command("StartPayout")
+@Command("payouts.start")
 struct StartPayoutCmd {
     @Required
     merchant_id: u8[..63] = "",
@@ -47,7 +47,7 @@ struct PayoutDispatchResult {
     body_json: u8[..511] = "{}",
 }
 
-@Command("DeliverDecision")
+@Command("payouts.deliver_decision")
 struct DeliverDecisionCmd {
     @Required
     workflow_id: u8[..63] = "",
@@ -114,7 +114,7 @@ async fn kboot_jobs::reconcile_payouts(db: Db, ctx: const PayoutCtx&, now_ms: i6
 }
 
 // Application Layer — CQRS Write Side (`namespace kboot_commands`)
-@CommandHandler("StartPayout")
+@CommandHandler("payouts.start")
 async fn kboot_commands::execute(ctx: const PayoutCtx&, cmd: StartPayoutCmd) -> PayoutDispatchResult, DomainError {
     let money, ok_m = kboot_ddd::money_new(cmd.amount_cents, cmd.currency[..]);
     if !ok_m { return PayoutDispatchResult { .. }, kboot_ddd::err_validation("currency", "invalid currency"); }
@@ -157,7 +157,7 @@ async fn kboot_commands::execute(ctx: const PayoutCtx&, cmd: StartPayoutCmd) -> 
     return PayoutDispatchResult { status_code: 202, body_json: kboot_ddd::clip(out[..], 511) }, kboot_ddd::ok_err();
 }
 
-@CommandHandler("DeliverDecision")
+@CommandHandler("payouts.deliver_decision")
 async fn kboot_commands::execute(ctx: const PayoutCtx&, cmd: DeliverDecisionCmd) -> u8[>..], DomainError {
     var sig_json: u8[>..] = [];
     format(sig_json, "{\"approver\":"); json::format_string(sig_json, cmd.approver[..]);

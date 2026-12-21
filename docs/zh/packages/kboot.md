@@ -27,8 +27,8 @@ KBoot 无需任何手写 `router.register(...)`、`orm.register(...)` 或 DI 容
 | :--- | :--- | :--- | :--- |
 | `kboot_models::*` | `@Table` / `@PrimaryKey` / `@Column` / `@Indexed` | `kboot::bootstrap_app(db)` -> `kboot_orm::auto_migrate_models` | 展开 `CREATE TABLE IF NOT EXISTS` 与 `CREATE INDEX` DDL |
 | `kboot_routes::*` | `@Get` / `@Post` / `@RequireRole` / `@Throttle` / `@OpenApi`（含 `*Sync`） | `kboot::handle_app_request` -> `kboot_http::dispatch_routes_guarded` | 生成两阶段特异性路由匹配与 `/openapi.json`（薄控制器严禁直连 DB） |
-| `kboot_commands::*` | `@CommandHandler("Name")` / `@CommandHandlerSync` | `await kboot_ddd::dispatch_command<Out>(ctx, cmd)` | 编译期静态分派 CQRS 写模型处理器（独占 `using var tx` 与 Outbox） |
-| `kboot_queries::*` | `@QueryHandler("Name")` / `@QueryHandlerSync` | `await kboot_ddd::dispatch_query<Out>(ctx, q)` | 编译期静态分派 CQRS 读模型投影与分页查询 |
+| `kboot_commands::*` | `@CommandHandler("domain.action")` / `@CommandHandlerSync` | `await kboot_ddd::dispatch_command<Out>(ctx, cmd)` | 编译期静态分派 CQRS 写模型处理器（独占 `using var tx` 与 Outbox） |
+| `kboot_queries::*` | `@QueryHandler("domain.action")` / `@QueryHandlerSync` | `await kboot_ddd::dispatch_query<Out>(ctx, q)` | 编译期静态分派 CQRS 读模型投影与分页查询 |
 | `kboot_listeners::*` | `@EventListener("event.name")` / `@EventListenerSync` | `kboot_ddd::uow_dispatch_listeners(uow, ctx)` | 按事件名静态分派给异步/同步监听器 |
 | `kboot_jobs::*` | `@Job("queue", max_retries)` / `@Scheduled("cron", "name")`（含 `*Sync`） | `kboot_queue::run_worker_once` / `tick_scheduled_jobs` | 按函数叶名派发持久化任务与 Cron 定时任务 |
 | `kboot_workflows::*` | `@WorkflowDef("name", version)` / `@WorkflowDefSync` | `kboot_workflow::dispatch_workflow` | 按工作流名定位重放函数，支持崩溃后确定性恢复 |
@@ -70,10 +70,10 @@ struct kboot_models::Item {
 
 struct AppCtx { db: Db }
 
-@Query("ListItems")
+@Query("items.list")
 struct ListItemsQuery { page: i64 = 1 }
 
-@QueryHandler("ListItems")
+@QueryHandler("items.list")
 async fn kboot_queries::ask(ctx: const AppCtx&, q: ListItemsQuery) -> u8[>..], DomainError {
     var out: u8[>..] = [];
     let _, err = kboot_orm::paginate_model_json<kboot_models::Item>(ctx.db, "id", false, q.page, 20, out);

@@ -12,10 +12,10 @@
 | `@Entity` | `struct` | `@Entity("OrderLine")` | Mark internal entity |
 | `@ValueObject` | `struct` | `@ValueObject("Address")` | Mark immutable value object |
 | `@DomainEventMeta` | `struct` | `@DomainEventMeta("order.paid", 1)` | Declare event schema & version |
-| `@Command` | `struct` | `@Command("CreateOrder")` | Declare write-side CQRS command DTO |
-| `@Query` | `struct` | `@Query("GetOrder")` | Declare read-side CQRS query DTO |
-| `@CommandHandler` / `@CommandHandlerSync` | `async fn` / `fn` | `@CommandHandler("CreateOrder")` | Async-First write handler in `kboot_commands::execute` (`*Sync` -> `execute_sync`) |
-| `@QueryHandler` / `@QueryHandlerSync` | `async fn` / `fn` | `@QueryHandler("GetOrder")` | Async-First read handler in `kboot_queries::ask` (`*Sync` -> `ask_sync`) |
+| `@Command` | `struct` | `@Command("orders.create")` | Declare write-side CQRS command DTO |
+| `@Query` | `struct` | `@Query("orders.get")` | Declare read-side CQRS query DTO |
+| `@CommandHandler` / `@CommandHandlerSync` | `async fn` / `fn` | `@CommandHandler("orders.create")` | Async-First write handler in `kboot_commands::execute` (`*Sync` -> `execute_sync`) |
+| `@QueryHandler` / `@QueryHandlerSync` | `async fn` / `fn` | `@QueryHandler("orders.get")` | Async-First read handler in `kboot_queries::ask` (`*Sync` -> `ask_sync`) |
 | `@EventListener` / `@EventListenerSync` | `async fn` / `fn` | `@EventListener("order.paid")` | Register static listener in `kboot_listeners::*` |
 | `@Policy` / `@Invariant` | `fn` | `@Policy("order", "refund")` | Tag domain rules & invariant guards |
 
@@ -25,7 +25,7 @@ HTTP controllers (`kboot_routes::*`) MUST stay thin — validate input, dispatch
 
 ```k
 // Application Write Side (`namespace kboot_commands`)
-@CommandHandler("CreateOrder")
+@CommandHandler("orders.create")
 async fn kboot_commands::execute(ctx: const AppCtx&, cmd: CreateOrderCmd) -> OrderView, DomainError {
     using var tx = kboot_orm::tx_guard_begin(ctx.db);
     // ... persist aggregate, flush_uow_outbox, commit ...

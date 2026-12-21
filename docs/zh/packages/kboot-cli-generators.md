@@ -9,11 +9,11 @@
 | :--- | :--- | :--- | :--- |
 | `kboot make:aggregate <ctx> <Name>` | `gen_aggregate_code` | `@Aggregate` + `AggregateMeta` + 领域事件载荷模板 | `./build/kboot make:aggregate billing Invoice` |
 | `kboot make:model <Name> <table>` | `gen_model_code` | `kboot_models::<Name>` + `@Table` / `@PrimaryKey` / `@Column` | `./build/kboot make:model Invoice invoices` |
-| `kboot make:controller <Name> [prefix]` | `gen_controller_code` | `kboot_routes::*` + `@Get`/`@Post`/`@RequireAuth`/`@OpenApi` | `./build/kboot make:controller Invoices /v1/invoices` |
-| `kboot make:listener <event> <Name>` | `gen_listener_code` | `kboot_listeners::<Name>` + `@EventListener("<event>")` | `./build/kboot make:listener invoice.paid OnInvoicePaid` |
+| `kboot make:controller <name> [prefix]` | `gen_controller_code` | `kboot_routes::*` + `@Get`/`@Post`/`@RequireAuth`/`@OpenApi` | `./build/kboot make:controller invoices /v1/invoices` |
+| `kboot make:listener <event> <fn_name>` | `gen_listener_code` | `kboot_listeners::<fn_name>` + `@EventListener("<event>")` | `./build/kboot make:listener invoice.paid on_invoice_paid` |
 | `kboot make:migration <ver> <name>` | `gen_migration_code` | `run_migration_checked` Up/Down SQL 迁移函数 | `./build/kboot make:migration 20260401_001 add_invoices` |
-| `kboot make:job <queue> <Name>` | `gen_job_code` | `kboot_jobs::<Name>` + `@Job("<queue>", 3)` | `./build/kboot make:job billing SendInvoiceEmail` |
-| `kboot make:workflow <Name>` | `gen_workflow_code` | `kboot_workflows::<Name>` + `@WorkflowDef` + `wf_step` + 补偿骨架 | `./build/kboot make:workflow RefundSaga` |
+| `kboot make:job <queue> <fn_name>` | `gen_job_code` | `kboot_jobs::<fn_name>` + `@Job("<queue>", 3)` | `./build/kboot make:job billing send_invoice_email` |
+| `kboot make:workflow <domain.flow>` | `gen_workflow_code` | `kboot_workflows::<fn_name>` + `@WorkflowDef` + `wf_step` + 补偿骨架 | `./build/kboot make:workflow billing.refund_saga` |
 
 ## 2. 生成代码安全与规范保证
 
@@ -26,9 +26,9 @@
 # 10 秒生成“发票”垂直切片全部骨架：聚合 + ORM 模型 + 控制器 + 事件监听 + 邮件任务 + 迁移
 ./build/kboot make:aggregate billing Invoice
 ./build/kboot make:model Invoice invoices
-./build/kboot make:controller Invoice /v1/invoices
-./build/kboot make:listener invoice.paid NotifyAccounting
-./build/kboot make:job billing SendInvoicePdf
+./build/kboot make:controller invoices /v1/invoices
+./build/kboot make:listener invoice.paid notify_accounting
+./build/kboot make:job billing send_invoice_pdf
 ./build/kboot make:migration 20260401_001 create_invoices
 ```
 

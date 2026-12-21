@@ -64,7 +64,7 @@ struct kboot_models::Order {
     amount_cents: i64 = 0,
 }
 
-@Command("CreateOrder")
+@Command("orders.create")
 struct CreateOrderCmd {
     @Required @Email @JsonName("customerEmail")
     customer_email: u8[..127] = "",
@@ -76,7 +76,7 @@ struct CreateOrderCmd {
 struct AppCtx { db: Db }
 
 // 应用层 — CQRS 写模型处理器（独占 `using var tx` 事务与持久化边界）
-@CommandHandler("CreateOrder")
+@CommandHandler("orders.create")
 async fn kboot_commands::execute(ctx: const AppCtx&, cmd: CreateOrderCmd) -> kboot_models::Order, DomainError {
     let oid = kboot_ddd::entity_id_new("ord");
     let order = kboot_models::Order {
