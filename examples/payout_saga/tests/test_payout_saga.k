@@ -17,7 +17,6 @@ struct PayoutCtx {
 
 @WorkflowDef("merchant_payout", 1)
 async fn kboot_workflows::merchant_payout(db: Db, ctx: const PayoutCtx&, workflow_id: const u8[:]) -> bool {
-    await yield_now();
     var r_out: u8[>..] = [];
     let ok_r = kboot_workflow::wf_step(db, workflow_id, "reserve_funds", r_out) { out =>
         out.append("{\"ok\":true}");

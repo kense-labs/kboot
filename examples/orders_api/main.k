@@ -56,7 +56,6 @@ struct AppCtx {
 @CacheControl("private, max-age=5")
 @OpenApi("List paginated orders", "Orders")
 async fn kboot_routes::list_orders(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    await yield_now();
     let raw_page = req.query_int("page", 1);
     let page = if raw_page > 0 { raw_page } else { 1 };
     let raw_per = req.query_int("per_page", 20);
@@ -71,7 +70,6 @@ async fn kboot_routes::list_orders(ctx: const AppCtx&, req: Request&, resp: Resp
 @RequireAuth
 @OpenApi("Get order by ID", "Orders")
 async fn kboot_routes::get_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    await yield_now();
     let id = req.param("id");
     var row: u8[>..] = [];
     let found, err = kboot_orm::find_by_id_json<kboot_models::Order>(ctx.db, id, row);
@@ -94,7 +92,6 @@ fn enqueue_receipt_job(db: const Db&, order: const kboot_models::Order&) -> Doma
 @Throttle(60, 60000)
 @OpenApi("Create order", "Orders")
 async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    await yield_now();
     var input = CreateOrderInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 
@@ -123,7 +120,6 @@ async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Res
 async fn kboot_jobs::send_receipt(db: Db, ctx: const AppCtx&,
                                   job_id: const u8[:], payload: const u8[:]) -> bool {
     let _ = db; let _ = ctx; let _ = job_id; let _ = payload;
-    await yield_now();
     return true;
 }
 
@@ -133,7 +129,6 @@ struct RoleClaims {
 
 @AuthGuard
 async fn kboot_middleware::check_auth(ctx: const AppCtx&, req: Request&, resp: Response&, min_role: const u8[:]) -> bool {
-    await yield_now();
     let tok = req.bearer_token();
     var claims: u8[>..] = [];
     if tok.len == 0 || !kboot_auth::jwt_verify_hs256_strict(tok, ctx.jwt_secret[..], kboot_ddd::now_sec(), "", "", 0, claims) {

@@ -240,12 +240,12 @@ struct kboot_models::Order {
             f"{tut_base}ch02-http-validation.html",
             _t(zh, "第 2 步 · 异步优先静态路由、@AuthGuard 守卫与 OpenAPI 3.1.0", "Step 2 · Async-First static routes, @AuthGuard & OpenAPI 3.1.0"),
             _t(zh, "task_scope 并发 -> @AuthGuard -> @Throttle -> 422 校验 -> 0 反射", "task_scope -> @AuthGuard -> @Throttle -> 422 validation -> 0 reflection"),
-            [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
-            [8, 9, 10, 11, 12, 16, 17],
+            [8, 9, 10, 11, 12, 13, 14, 15, 16, 17],
+            [8, 9, 10, 11, 12, 15, 16],
             {
                 10: (_t(zh, "@Throttle(60, 60000)", "@Throttle(60, 60000)"), _t(zh, "编译期绑定无锁原子滑动窗口限流器，超限自动返回 429 + Retry-After", "Compile-time lock-free sliding-window limiter returning 429 + Retry-After")),
-                12: (_t(zh, "async fn 默认路由", "Async-First Route"), _t(zh, "@Post 默认绑定 async fn（同步逃生口用 @PostSync）；req/resp 支持跨 await 借用", "@Post targets async fn by default (use @PostSync for sync); req/resp survive await")),
-                17: (_t(zh, "bind_and_validate", "bind_and_validate"), _t(zh, "单遍 JSON 解析 + @Required/@Email/@Range 校验，失败自动输出 422", "Single-pass JSON decode + decorator validation returning structured 422")),
+                12: (_t(zh, "async fn 默认路由", "Async-First Route"), _t(zh, "@Post 默认绑定 async fn（同步逃生口用 @PostSync）；需要 I/O 时直接 await，无需样板 yield", "@Post targets async fn by default (use @PostSync for sync); await I/O directly with zero boilerplate")),
+                16: (_t(zh, "bind_and_validate", "bind_and_validate"), _t(zh, "单遍 JSON 解析 + @Required/@Email/@Range 校验，失败自动输出 422", "Single-pass JSON decode + decorator validation returning structured 422")),
             },
             """import kboot.prelude;
 
@@ -261,7 +261,6 @@ struct CreateOrderInput {
 async fn kboot_routes::create_order(
     ctx: const AppCtx&, req: Request&, resp: Response&
 ) {
-    await yield_now();
     var input = CreateOrderInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
     let _ = resp.json(201, "{\\"status\\":\\"created\\"}");
@@ -372,11 +371,11 @@ async fn kboot_workflows::disburse_payout(
             f"{tut_base}ch06-realtime-inertia.html",
             _t(zh, "第 5 步 · RFC 6455 房间推送 + 异步 Inertia v2 局部刷新", "Step 5 · RFC 6455 room broadcast + async Inertia v2 partial JSON"),
             _t(zh, "TLC 2.19 验证 -> WsHubLifecycle · 防 CSWSH · Inertia Partial-Data", "TLC 2.19 verified -> WsHubLifecycle · CSWSH guard · Inertia Partial-Data"),
-            [5, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19],
-            [5, 6, 7, 14, 15, 17, 18, 19],
+            [5, 6, 7, 8, 13, 14, 15, 16, 17, 18],
+            [5, 6, 7, 14, 16, 17, 18],
             {
                 6: (_t(zh, "subscribe_gen", "subscribe_gen"), _t(zh, "颁发单调 conn_gen 代际围栏，防止 OS 复用 fd 误杀新连接", "Issues monotonic conn_gen fence preventing stale fd teardown")),
-                19: (_t(zh, "page.render_to", "page.render_to"), _t(zh, "直接渲染至异步 Response：首屏输出水合 HTML，站内跳转仅返回增量 props JSON", "Renders directly into async Response: hydrated HTML on first hit, filtered JSON on SPA nav")),
+                18: (_t(zh, "page.render_to", "page.render_to"), _t(zh, "直接渲染至异步 Response：首屏输出水合 HTML，站内跳转仅返回增量 props JSON", "Renders directly into async Response: hydrated HTML on first hit, filtered JSON on SPA nav")),
             },
             """import kboot.prelude;
 
@@ -392,7 +391,6 @@ fn on_ws_connect(hub: WsHub&, reg: PresenceRegistry&,
 
 @Get("/boards/{slug}")
 async fn kboot_routes::show_board(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    await yield_now();
     var page = InertiaPage { .. };
     let _ = page.init("Boards/Show", req.path_str(), "v2.4")
         .prop_raw("tasks", load_tasks_json(ctx.db));
@@ -608,7 +606,6 @@ struct kboot_models::Order {
 async fn kboot_routes::create_order(
     ctx: const AppCtx&, req: Request&, resp: Response&
 ) {
-    await yield_now();
     var input = CreateOrderInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) {
         return;

@@ -78,7 +78,6 @@ fn kboot_listeners::on_task_created(ctx: BoardCtx&, rec: const kboot_ddd::Domain
 @Get("/boards/{slug}")
 @OpenApi("Render Inertia v2 Taskboard page", "Boards")
 async fn kboot_routes::show_board(ctx: const BoardCtx&, req: Request&, resp: Response&) {
-    await yield_now();
     let slug = req.param("slug");
     let total, err = kboot_orm::count_models<kboot_models::Task>(ctx.db);
     if !err.is_ok() { let _ = resp.error(err); return; }
@@ -99,7 +98,6 @@ async fn kboot_routes::show_board(ctx: const BoardCtx&, req: Request&, resp: Res
 @Post("/v1/tasks")
 @OpenApi("Create task and broadcast realtime wake", "Tasks")
 async fn kboot_routes::create_task(ctx: const BoardCtx&, req: Request&, resp: Response&) {
-    await yield_now();
     var input = CreateTaskInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 
@@ -163,7 +161,6 @@ async fn kboot_routes::create_task(ctx: const BoardCtx&, req: Request&, resp: Re
 @Get("/v1/tasks/{id}")
 @OpenApi("Fetch task (cache-aside + SQLite fallback)", "Tasks")
 async fn kboot_routes::get_task(ctx: const BoardCtx&, req: Request&, resp: Response&) {
-    await yield_now();
     let id = req.param("id");
     var cached: u8[>..] = [];
     if kboot_orm::cache_get(ctx.db, id, kboot_ddd::now_ms(), cached) {

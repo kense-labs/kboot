@@ -45,7 +45,6 @@
 @CacheControl("private, max-age=10")
 @OpenApi("Fetch single order", "Orders")
 async fn kboot_routes::get_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    await yield_now();
     var row: u8[>..] = [];
     let found, err = kboot_orm::find_by_id_json<kboot_models::Order>(ctx.db, req.param("id"), row);
     if !err.is_ok() { let _ = resp.error(err); return; }

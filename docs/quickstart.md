@@ -78,7 +78,6 @@ struct AppCtx { db: Db }
 @Throttle(60, 60000)
 @OpenApi("Create an order", "Orders")
 async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
-    await yield_now();
     var input = CreateOrderInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 

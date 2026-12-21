@@ -95,7 +95,6 @@ fn apply_tenant_patch(
 @RequireAuth
 @OpenApi("Render Inertia v2 tenants dashboard", "Console")
 async fn kboot_routes::console_tenants(ctx: const ConsoleCtx&, req: Request&, resp: Response&) {
-    await yield_now();
     var rows: u8[>..] = [];
     let _, err = kboot_orm::paginate_model_json<kboot_models::Tenant>(ctx.db, "slug", false, 1, 20, rows);
     if !err.is_ok() { let _ = resp.error(err); return; }
@@ -118,7 +117,6 @@ async fn kboot_routes::console_tenants(ctx: const ConsoleCtx&, req: Request&, re
 @Throttle(30, 60000)
 @OpenApi("Provision a new tenant with hashed API key", "Tenants")
 async fn kboot_routes::create_tenant(ctx: const ConsoleCtx&, req: Request&, resp: Response&) {
-    await yield_now();
     var input = CreateTenantInput { .. };
     var bag = ValidationBag { .. };
     var req_body: u8[>..] = [];
@@ -175,7 +173,6 @@ struct RoleClaims {
 @AuthGuard
 async fn kboot_middleware::check_auth(ctx: const ConsoleCtx&, req: Request&, resp: Response&, min_role: const u8[:]) -> bool {
     let _ = ctx;
-    await yield_now();
     let tok = req.bearer_token();
     var claims: u8[>..] = [];
     if tok.len == 0 || !g_keyring.verify_hs256(tok, kboot_ddd::now_sec(), "kboot-console", "saas", 30, claims) {

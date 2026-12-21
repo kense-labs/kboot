@@ -51,7 +51,6 @@ struct ApproveSignalInput {
 @WorkflowDef("merchant_payout", 1)
 async fn kboot_workflows::merchant_payout(db: Db, ctx: const PayoutCtx&, workflow_id: const u8[:]) -> bool {
     let _ = ctx;
-    await yield_now();
     var reserve_out: u8[>..] = [];
     let ok_res = kboot_workflow::wf_step(db, workflow_id, "reserve_funds", reserve_out) { out =>
         out.append("{\"reserved\":true}");
@@ -88,14 +87,12 @@ async fn kboot_workflows::merchant_payout(db: Db, ctx: const PayoutCtx&, workflo
 @Job("payouts", 3)
 async fn kboot_jobs::emit_receipt(db: Db, ctx: const PayoutCtx&, job_id: const u8[:], payload: const u8[:]) -> bool {
     let _ = db; let _ = ctx; let _ = job_id; let _ = payload;
-    await yield_now();
     return true;
 }
 
 @Job("payouts", 3)
 async fn kboot_jobs::notify_webhook(db: Db, ctx: const PayoutCtx&, job_id: const u8[:], payload: const u8[:]) -> bool {
     let _ = db;
-    await yield_now();
     var sig: u8[>..] = [];
     kboot_mesh::webhook_sign(job_id, payload, ctx.webhook_secret[..], sig);
     return true;
@@ -104,7 +101,6 @@ async fn kboot_jobs::notify_webhook(db: Db, ctx: const PayoutCtx&, job_id: const
 @Scheduled("*/15 * * * *", "reconcile_payouts")
 async fn kboot_jobs::reconcile_payouts(db: Db, ctx: const PayoutCtx&, now_ms: i64) {
     let _ = ctx;
-    await yield_now();
     let _ = kboot::maintenance_tick(db, "payouts", now_ms);
 }
 
@@ -112,7 +108,6 @@ async fn kboot_jobs::reconcile_payouts(db: Db, ctx: const PayoutCtx&, now_ms: i6
 @RequireAuth
 @OpenApi("Start idempotent durable payout Saga workflow", "Payouts")
 async fn kboot_routes::start_payout(ctx: const PayoutCtx&, req: Request&, resp: Response&) {
-    await yield_now();
     var input = StartPayoutInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 
@@ -166,7 +161,6 @@ async fn kboot_routes::start_payout(ctx: const PayoutCtx&, req: Request&, resp: 
 @RequireAuth
 @OpenApi("Deliver compliance approval or rejection signal", "Payouts")
 async fn kboot_routes::deliver_decision(ctx: const PayoutCtx&, req: Request&, resp: Response&) {
-    await yield_now();
     var input = ApproveSignalInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 
@@ -190,7 +184,6 @@ async fn kboot_routes::deliver_decision(ctx: const PayoutCtx&, req: Request&, re
 @AuthGuard
 async fn kboot_middleware::check_rotated_jwt(ctx: const PayoutCtx&, req: Request&, resp: Response&, min_role: const u8[:]) -> bool {
     let _ = min_role;
-    await yield_now();
     let tok = req.bearer_token();
     var claims: u8[>..] = [];
     if tok.len == 0 || !kboot_auth::jwt_verify_hs256_rotated(
