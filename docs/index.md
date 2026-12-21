@@ -9,10 +9,11 @@ Every document in this hub is written in plain Markdown that reads cleanly on Gi
 | Goal | Start Here | What You Will Build / Learn |
 |---|---|---|
 | **Run your first service in 10 minutes** | [10-Minute Quick Start](quickstart.md) | Install `k`, check `kboot doctor`, scaffold a service, declare `@Table`/`@Post`, run `kboot dev` with hot reload |
+| **Understand internals from first principles** | [《KBoot via K》 Deep-Dive Monograph (5 Parts · 18 Ch)](kboot-via-k/index.md) | *CLR via C#*-grade deep dive into memory layouts, `const for` DI/AOP, `task_scope()` cancellation, PG v3 wire/TLS 1.3, Saga fencing & 5 TLA+ counterexample forensics |
 | **Master full-stack KBoot end-to-end** | [Complete KBoot Textbook (9 Chapters)](tutorial.md) | Progressive textbook from `import kboot.prelude;` and DDD modeling to ORM, Queues, Workflows, WebSockets, Inertia v2, and Microservices Mesh |
 | **Inspect real runnable mini-projects** | [4 Runnable Mini-Projects](examples.md) | `orders_api`, `taskboard_realtime`, `payout_saga`, and the 5-process `kpm_cluster` with full syntax-highlighted K source |
 | **Look up a specific subpackage** | [All 13 Subpackages](#all-13-subpackages) | Decorators, structs, function signatures, and safety invariants for `kboot` + all 12 modular crates |
-| **Audit concurrency proofs & speed** | [Formal Verification (TLA+)](verification.md) · [Pure-K Benchmarks](benchmarks.md) | 9 TLC 2.19 formal specs, 6 multi-process race storms, and 16 Pure-K microbenchmarks |
+| **Audit concurrency proofs & speed** | [Formal Verification (TLA+)](verification.md) · [Pure-K Benchmarks](benchmarks.md) | 34 TLC 2.19 formal specs, 6 multi-process race storms, and 16 Pure-K microbenchmarks |
 
 ## Architecture & Visual Blueprints
 

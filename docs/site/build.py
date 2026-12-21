@@ -53,6 +53,9 @@ for src in sorted(glob.glob(os.path.join(ROOT, "docs", "packages", "*.md"))):
 for src in sorted(glob.glob(os.path.join(ROOT, "docs", "tutorial", "*.md"))):
     name = os.path.basename(src)
     PAGES.append(("docs/tutorial/" + name, "docs/tutorial/" + name[:-3] + ".html"))
+for src in sorted(glob.glob(os.path.join(ROOT, "docs", "kboot-via-k", "*.md"))):
+    name = os.path.basename(src)
+    PAGES.append(("docs/kboot-via-k/" + name, "docs/kboot-via-k/" + name[:-3] + ".html"))
 for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "*.md"))):
     name = os.path.basename(src)
     PAGES.append(("docs/zh/" + name, "docs/zh/" + name[:-3] + ".html"))
@@ -62,6 +65,9 @@ for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "packages", "*.md")
 for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "tutorial", "*.md"))):
     name = os.path.basename(src)
     PAGES.append(("docs/zh/tutorial/" + name, "docs/zh/tutorial/" + name[:-3] + ".html"))
+for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "kboot-via-k", "*.md"))):
+    name = os.path.basename(src)
+    PAGES.append(("docs/zh/kboot-via-k/" + name, "docs/zh/kboot-via-k/" + name[:-3] + ".html"))
 PAGES.append(("docs/site/README.md", "docs/site/index.html"))
 
 # Highlighted source pages for example mini-projects, kpm cluster & TLA+ specs
@@ -106,6 +112,10 @@ for src in sorted(glob.glob(os.path.join(ROOT, "docs", "tutorial", "*.md"))):
     stem = os.path.basename(src)[:-3]
     if os.path.exists(os.path.join(ROOT, "docs", "zh", "tutorial", stem + ".md")):
         EN_TO_ZH[f"docs/tutorial/{stem}.html"] = f"docs/zh/tutorial/{stem}.html"
+for src in sorted(glob.glob(os.path.join(ROOT, "docs", "kboot-via-k", "*.md"))):
+    stem = os.path.basename(src)[:-3]
+    if os.path.exists(os.path.join(ROOT, "docs", "zh", "kboot-via-k", stem + ".md")):
+        EN_TO_ZH[f"docs/kboot-via-k/{stem}.html"] = f"docs/zh/kboot-via-k/{stem}.html"
 
 ZH_TO_EN = {}
 for k, v in EN_TO_ZH.items():
@@ -155,6 +165,12 @@ def label_pair(en_url, page_titles):
         "docs/roadmap.html": ("Kense OS Roadmap", "Kense OS 演进路线图"),
         "docs/diagrams.html": ("Architecture Diagrams", "7 张架构图解"),
         "docs/quickstart.html": ("10-Min Quick Start", "10 分钟快速上手"),
+        "docs/kboot-via-k/index.html": ("Preface · Reading Map (18 Ch)", "序言 · 全书导览（5 卷 18 章）"),
+        "docs/kboot-via-k/part1-runtime-memory-metaprogramming.html": ("Part I · Runtime, Memory & DI", "第一卷 · 运行时、内存与编译期 DI"),
+        "docs/kboot-via-k/part2-network-protocols-security.html": ("Part II · HTTP, TLS 1.3 & Crypto", "第二卷 · 路由、协议与零越界安全"),
+        "docs/kboot-via-k/part3-ddd-persistence-engine.html": ("Part III · DDD, CQRS & Persistence", "第三卷 · 战略 DDD、CQRS 与双引擎存储"),
+        "docs/kboot-via-k/part4-queues-workflows-mesh.html": ("Part IV · Queues, Sagas & Mesh", "第四卷 · 队列、Saga 工作流与弹性网格"),
+        "docs/kboot-via-k/part5-formal-verification-production.html": ("Part V · TLA+ Forensics & Ops", "第五卷 · TLA+ 反例取证与生产运维"),
         "docs/tutorial.html": ("Textbook Syllabus (9 Ch)", "实战教材大纲（9 章）"),
         "docs/tutorial/ch01-mental-model.html": ("Ch 1 · Mental Model & 5 Namespaces", "第 1 章 · 心智模型与 5 命名空间"),
         "docs/tutorial/ch02-http-validation.html": ("Ch 2 · HTTP Routes, Auth & Validation", "第 2 章 · 路由、鉴权与校验"),
@@ -235,6 +251,14 @@ def build_sidebar_groups():
         "docs/roadmap.html",
         "docs/diagrams.html",
         "docs/site/index.html",
+    ]
+    kboot_via_k_order = [
+        "docs/kboot-via-k/index.html",
+        "docs/kboot-via-k/part1-runtime-memory-metaprogramming.html",
+        "docs/kboot-via-k/part2-network-protocols-security.html",
+        "docs/kboot-via-k/part3-ddd-persistence-engine.html",
+        "docs/kboot-via-k/part4-queues-workflows-mesh.html",
+        "docs/kboot-via-k/part5-formal-verification-production.html",
     ]
     textbook_order = [
         "docs/tutorial.html",
@@ -336,6 +360,7 @@ def build_sidebar_groups():
             groups.append((key, en_label, zh_label, items, default_open))
 
     add_group("overview", "Overview & Getting Started", "概览与快速上手", overview_order, True)
+    add_group("kboot-via-k", "KBoot via K · Deep Dive", "《KBoot via K》深度专栏", kboot_via_k_order, True)
     add_group("textbook", "Textbook & Mini-Projects", "教材与实战项目", textbook_order, True)
     for gkey, gen, gzh, gurls, gopen in module_groups:
         add_group(gkey, gen, gzh, gurls, gopen)

@@ -329,7 +329,8 @@ All 16 core subsystem microbenchmarks below run **100% Pure-K** code compiled wi
 
 ## Documentation
 
-- **Live Documentation Site**: [https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/) (164 bilingual pages, auto-deployed via `.github/workflows/pages.yml`)
+- **Live Documentation Site**: [https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/) (187 bilingual pages, auto-deployed via `.github/workflows/pages.yml`)
+- [`docs/kboot-via-k/index.md`](docs/kboot-via-k/index.md) — **《KBoot via K》** (5-Part / 18-Chapter First-Principles Internals Monograph: Memory Layouts, Compile-Time DI/AOP, `task_scope()`, PG v3 / TLS 1.3 Wire Protocol, Saga Fencing & 34 TLA+ Counterexample Forensics)
 - [`docs/index.md`](docs/index.md) — Documentation Hub, 9-Chapter Textbook, All 13 Subpackages, Architecture Diagrams, 34 TLA+ Proofs & 4 Mini-Projects
 - [`README.zh-CN.md`](README.zh-CN.md) — 简体中文完整文档
 - [`docs/roadmap.md`](docs/roadmap.md) — KBoot × Kense OS Roadmap & Delivery Matrix

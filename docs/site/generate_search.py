@@ -27,6 +27,9 @@ def collect_pages():
     for src in sorted(glob.glob(os.path.join(ROOT, "docs", "tutorial", "*.md"))):
         name = os.path.basename(src)
         pages.append(("docs/tutorial/" + name, "docs/tutorial/" + name[:-3] + ".html"))
+    for src in sorted(glob.glob(os.path.join(ROOT, "docs", "kboot-via-k", "*.md"))):
+        name = os.path.basename(src)
+        pages.append(("docs/kboot-via-k/" + name, "docs/kboot-via-k/" + name[:-3] + ".html"))
     for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "*.md"))):
         name = os.path.basename(src)
         pages.append(("docs/zh/" + name, "docs/zh/" + name[:-3] + ".html"))
@@ -36,6 +39,9 @@ def collect_pages():
     for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "tutorial", "*.md"))):
         name = os.path.basename(src)
         pages.append(("docs/zh/tutorial/" + name, "docs/zh/tutorial/" + name[:-3] + ".html"))
+    for src in sorted(glob.glob(os.path.join(ROOT, "docs", "zh", "kboot-via-k", "*.md"))):
+        name = os.path.basename(src)
+        pages.append(("docs/zh/kboot-via-k/" + name, "docs/zh/kboot-via-k/" + name[:-3] + ".html"))
     pages.append(("docs/site/README.md", "docs/site/index.html"))
     return pages
 

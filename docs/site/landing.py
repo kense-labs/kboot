@@ -594,6 +594,7 @@ def render_landing(root, zh):
 
     docs_href = f"{root}docs/zh/index.html" if zh else f"{root}docs/index.html"
     qs_href = f"{root}docs/zh/quickstart.html" if zh else f"{root}docs/quickstart.html"
+    kvk_href = f"{root}docs/zh/kboot-via-k/index.html" if zh else f"{root}docs/kboot-via-k/index.html"
     tut_href = f"{root}docs/zh/tutorial.html" if zh else f"{root}docs/tutorial.html"
     pkg_base = f"{root}docs/zh/packages/" if zh else f"{root}docs/packages/"
     bench_href = f"{root}docs/zh/benchmarks.html" if zh else f"{root}docs/benchmarks.html"
@@ -794,8 +795,8 @@ async fn kboot_routes::create_order(
 
         <div class="kb-hero-ctas">
           <a class="k-cover-btn k-cover-btn--primary" href="{qs_href}">{_t(zh, "10 分钟快速上手", "10-Min Quick Start")} <span aria-hidden="true">→</span></a>
-          <a class="k-cover-btn k-cover-btn--secondary" href="{docs_href}">{_t(zh, "阅读文档总览", "Browse Docs")}</a>
-          <a class="kb-text-cta" href="{tut_href}">{_t(zh, "9 章系统教材", "9-Chapter Textbook")} <span aria-hidden="true">→</span></a>
+          <a class="k-cover-btn k-cover-btn--secondary" href="{kvk_href}">{_t(zh, "《KBoot via K》深度专栏", "KBoot via K")}</a>
+          <a class="kb-text-cta" href="{docs_href}">{_t(zh, "文档总览与教材", "Docs & Textbook")} <span aria-hidden="true">→</span></a>
         </div>
 
         <div class="k-cmd-dock kb-hero-dock" role="region" aria-label="{_t(zh, "快速命令", "Quick CLI commands")}">
@@ -975,6 +976,7 @@ def render_spec_close():
 def render_landing_footer(root, zh, source_rel):
     docs_home = f"{root}docs/zh/index.html" if zh else f"{root}docs/index.html"
     qs = f"{root}docs/zh/quickstart.html" if zh else f"{root}docs/quickstart.html"
+    kvk = f"{root}docs/zh/kboot-via-k/index.html" if zh else f"{root}docs/kboot-via-k/index.html"
     tut = f"{root}docs/zh/tutorial.html" if zh else f"{root}docs/tutorial.html"
     pkgs = f"{root}docs/zh/packages/kboot.html" if zh else f"{root}docs/packages/kboot.html"
     diag = f"{root}docs/zh/diagrams.html" if zh else f"{root}docs/diagrams.html"
@@ -1002,6 +1004,7 @@ def render_landing_footer(root, zh, source_rel):
         <h3>{_t(zh, "文档与教材", "Docs & Learn")}</h3>
         <ul>
           <li><a href="{docs_home}">{_t(zh, "文档总览", "Documentation Index")}</a></li>
+          <li><a href="{kvk}">{_t(zh, "《KBoot via K》深度专栏", "KBoot via K Monograph")}</a></li>
           <li><a href="{qs}">{_t(zh, "10 分钟快速上手", "10-Min Quick Start")}</a></li>
           <li><a href="{tut}">{_t(zh, "9 章完整教材", "9-Chapter Textbook")}</a></li>
         </ul>
