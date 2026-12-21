@@ -19,6 +19,9 @@ Both `Config` and `ConfigReport` are `root struct`s — declare them in `main()`
 | `config_require` / `cfg.require` | `require(cfg, key, report&, out&) -> bool` | Records missing/empty keys into `report` |
 | `config_report_ok` / `report.ok` | `ok(report) -> bool` | True iff zero required keys are missing |
 | `config_report_format` / `report.format_missing` | `format_missing(report, out&)` | Formats all missing keys in one startup diagnostic |
+| `@ConfigProps` / `@ConfigKey` / `@ConfigRequired` + `cfg.bind_props` | `config_bind_props<T>(cfg, report&, out&) -> bool` | Zero-reflection compile-time typed config struct binding (Spring `@ConfigurationProperties` equivalent) |
+| `config_active_profile` / `config_is_profile` | `config_is_profile(cfg, "prod") -> bool` | Resolves active profile (`KBOOT_PROFILE` -> `APP_ENV` -> `"dev"`) |
+| `w3c_parse_traceparent` / `w3c_format_traceparent` / `w3c_child_context` | W3C Trace Context Level 1 (`checkfree fn`) | Strict 55-byte `00-<32hex>-<16hex>-<2hex>` parser & child span propagation (wired automatically into `kboot-http`) |
 
 ## 2. Fail-Fast Startup Pattern
 

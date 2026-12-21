@@ -4,7 +4,7 @@ Concurrency bugs—lost updates, zombie lock holders, duplicate webhook deliveri
 
 ![9-Spec TLA+ Formal Verification Matrix](diagrams/svg/tla-verification-matrix.svg)
 
-## 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 23 Specs)
+## 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 25 Specs)
 
 Every specification in `specs/tla/` is anchored to exact lines of K source (`anchors.sh`), exhaustively checked by TLC 2.19 (with deadlock detection enabled and 100% action coverage), and validated against planted mutants so every invariant is proved capable of catching real bugs.
 
@@ -33,8 +33,10 @@ Every specification in `specs/tla/` is anchored to exact lines of K source (`anc
 | [`AsyncFanoutTimeout.tla`](../specs/tla/AsyncFanoutTimeout.tla) | `kboot-mesh` | Concurrent async fan-out (`tasks::join2`/`tasks::timeout`) & cancel-safe CircuitBreaker | `HalfOpen` probes strictly bounded by `MaxProbes`, timeout cancellation drains `halfOpenInFlight` back to 0 (zero probe leak), sockets closed on idle/cancel, `defer` settles all cancelled children |
 | [`AsyncJobLeaseCancel.tla`](../specs/tla/AsyncJobLeaseCancel.tla) | `kboot-queue` | `@Job` async worker lease & `JobLeaseGuard` cancel unwind | Lease-epoch fencing guarantees at-most-once completion, mid-await cancellation releases lease via `dispose()` (never stranded `running`), idle/done workers hold no active guard, idempotent disposal |
 | [`AsyncServerShutdownDrain.tla`](../specs/tla/AsyncServerShutdownDrain.tla) | `kboot-http` | `AsyncServerHandle` graceful shutdown drain & `AsyncPeerLease` | Zero accepts after drain begins, listener closes only when `activeConns == 0`, `activeConns` matches live peer leases, CAS-idempotent listener disposal |
+| [`JwksKeyRotation.tla`](../specs/tla/JwksKeyRotation.tla) | `kboot-auth` | Multi-alg (`ES256` + `EdDSA`) OIDC JWKS rotation, sticky revocation & TTL cache | Revoked `kid` tombstones can never be resurrected by stale JWKS snapshots, zero stale-TTL or algorithm-confusion token accepts, monotonic `fetchedAt` |
+| [`PgAsyncPool.tla`](../specs/tla/PgAsyncPool.tla) | `kboot-orm` | Cancel-safe, generation-fenced Async PostgreSQL connection pool (`PgAsyncPool`) | Zero double-checkout across concurrent workers, strict bounded slot capacity, `defer` rollback on connect cancel/fail, stale `lease_gen` release rejection, zero idle sockets after close |
 
-Run all 23 specs (standard or large state-space configs):
+Run all 25 specs (standard or large state-space configs):
 
 ```bash
 make verify

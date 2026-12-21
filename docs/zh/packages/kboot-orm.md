@@ -56,6 +56,9 @@ struct kboot_models::Order {
 | `create_table_sql<T>` / `create_indexes_sql<T>` | `create_table_sql<T>(out)` | 编译期导出 `CREATE TABLE` / `CREATE INDEX` DDL |
 | `auto_migrate_models` | `auto_migrate_models(db) -> i64, DomainError` | 自动建表并建索引所有 `kboot_models::*` 结构体 |
 | `models_manifest_json` | `models_manifest_json(out)` | 导出全部已注册数据模型的 Schema 元数据 JSON |
+| `query_as<T>` / `query_one_as<T>` / `insert_batch<T>` | 编译期强类型查询映射与原子批量写入 | 按列名自动映射任意 JOIN/聚合查询到强类型 DTO 结构体 + 单预编译语句原子批量插入 |
+| `pg_async_pool_open` / `pg_async_pool_acquire` / `PgAsyncLease` | 取消安全异步 PostgreSQL 连接池（`using var`） | 有界容量、代际围栏、连接取消 `defer` 必回滚槽位（`PgAsyncPool.tla` 形式化证明） |
+| `lock_acquire_guard` / `DistributedLockGuard` | `using var lk = lock_acquire_guard(...)` | 租约围栏分布式锁 `using` RAII 自动释放守卫 |
 
 ## 4. 常见陷阱与排障
 

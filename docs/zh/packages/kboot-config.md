@@ -25,6 +25,9 @@
 | `config_require` / `cfg.require` | `require(cfg, key, report, out) -> bool` | 若键缺失或为空字符串，把键名追加到 `report` 并返回 `false` |
 | `config_report_ok` / `report.ok` | `ok(report) -> bool` | 所有必填项均就绪时返回 `true` |
 | `config_report_format` / `report.format_missing` | `format_missing(report, out)` | 格式化人类可读的缺失配置汇总报告 |
+| `@ConfigProps` / `@ConfigKey` / `@ConfigRequired` + `cfg.bind_props` | `config_bind_props<T>(cfg, report&, out&) -> bool` | 编译期零反射强类型配置结构体自动绑定与启动期 Fail-Fast 校验（对标 Spring `@ConfigurationProperties`） |
+| `config_active_profile` / `config_is_profile` | `config_is_profile(cfg, "prod") -> bool` | 读取当前部署 Profile（`KBOOT_PROFILE` -> `APP_ENV` -> `"dev"`） |
+| `w3c_parse_traceparent` / `w3c_format_traceparent` / `w3c_child_context` | W3C Trace Context Level 1（`checkfree fn`） | 严格 55 字节 `00-<32hex>-<16hex>-<2hex>` 解析与子 Span 生成（已自动接入 `kboot-http`） |
 
 ## 3. 生产级启动配置引导范式
 

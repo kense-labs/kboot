@@ -11,6 +11,9 @@
 | `jwt_verify_hs256_strict` | `jwt_verify_hs256_strict(tok, secret, now_s, iss, aud, leeway, out&) -> bool` | Constant-time signature check + `exp`/`nbf`/`iss`/`aud` enforcement |
 | `ring.add` / `ring.revoke` | `add(ring, kid, secret) -> JwtKeyRing&` | Register active keys and revoke retired `kid`s instantly |
 | `ring.verify_hs256` | `verify_hs256(ring, tok, now_s, iss, aud, leeway, out&) -> bool` | Looks up `kid` and verifies strictly |
+| `ed25519_keygen` / `jwt_sign_eddsa` / `jwt_verify_eddsa` | Pure-K RFC 8032 / 8037 `EdDSA` | Asymmetric Ed25519 JWT signing & strict verification |
+| `es256_keygen` / `jwt_sign_es256` / `jwt_verify_es256` | Pure-K ECDSA P-256 `ES256` | Asymmetric ES256 JWT signing & strict verification |
+| `jwks_add_es256` / `jwks_add_ed25519` / `jwks_export_json` / `jwks_refresh_json` / `jwks_revoke` / `jwt_verify_jwks` | Multi-alg OIDC `JwksKeyRing` | RFC 7517/8037 JWKS JSON sync with TTL freshness, sticky revocation tombstones & per-key alg pinning (`JwksKeyRotation.tla`) |
 
 ## 2. RBAC & `ResourceAcl` Reference
 

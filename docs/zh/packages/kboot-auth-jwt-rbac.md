@@ -17,6 +17,9 @@
 | `ring.add(kid, secret)` | `add(ring, kid, secret) -> JwtKeyRing&` | 向密钥环注册一个有效密钥槽 |
 | `ring.revoke(kid)` | `revoke(ring, kid) -> JwtKeyRing&` | 立即吊销指定 `kid`，该密钥签发的所有历史 Token 瞬间失效 |
 | `ring.verify_hs256(...)` | `verify_hs256(ring, token, now_sec, iss, aud, leeway, out&) -> bool` | 按 Header `kid` 精确定位密钥并执行严格验签 |
+| `ed25519_keygen` / `jwt_sign_eddsa` / `jwt_verify_eddsa` | 纯 K RFC 8032 / 8037 `EdDSA` | 非对称 Ed25519 JWT 签发与严格验签（零 C / OpenSSL 依赖） |
+| `es256_keygen` / `jwt_sign_es256` / `jwt_verify_es256` | 纯 K ECDSA P-256 `ES256` | 非对称 ES256 JWT 签发与严格验签 |
+| `jwks_add_es256` / `jwks_add_ed25519` / `jwks_export_json` / `jwks_refresh_json` / `jwks_revoke` / `jwt_verify_jwks` | 多算法 OIDC `JwksKeyRing` | 标准 `/.well-known/jwks.json` 导出/同步，支持 TTL 新鲜度校验、粘性吊销墓碑（防旧快照复活）与按 `kid` 强绑定算法（`JwksKeyRotation.tla` 证明） |
 
 ## 2. 多主体 RBAC 与 `ResourceAcl` 授权矩阵
 

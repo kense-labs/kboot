@@ -1,0 +1,20 @@
+# model-check-design freeze: spec=PgAsyncPool.tla config=PgAsyncPool.cfg at 2026-12-21T04:49Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 9af32ce9991e891dacde213f37e4d7dc9d3c414f9e9b6cb5e299c4531506b1a9 NoDoubleCheckout
+inv 79806e229e9341e02073b335f8e9f99116509225e7d35072038be0c25cf7ca56 OwnerMatchesSlot
+inv 868f7522eb6056cc6fb5848836406667536550afd2b10a5ffd745c1c16663bf4 BoundedCapacity
+inv 1217e1ed56f263b5fa82ed991a44d8ccd92eee14e62a783e604b1058c6aec3f8 ClosedPoolHasNoIdle
+inv 2ea2ccf0df210e07f93d9097d7349c4dc78e6d187298325f206484aa0d133474 StaleReleaseSafe
+const Slots {1, 2}
+const Workers {"w1", "w2"}
+const MaxGen 2
+action AcquireIdle
+action BeginConnect
+action CancelOrFailConnect
+action ClosePool
+action Drained
+action FinishConnect
+action ReleaseBrokenOrClosed
+action ReleaseHealthy
+action StaleReleaseReject
+deadlock on

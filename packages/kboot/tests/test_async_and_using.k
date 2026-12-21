@@ -183,6 +183,26 @@ async fn run_async_routes_e2e() -> bool {
     var wfst: u8[>..] = [];
     assert(kboot_workflow::wf_status(db, wfid[..], wfst) && wfst[..] == "completed");
 
+    // 7. Zero-boilerplate `TestApp` in-memory Async-First harness + W3C `traceparent` propagation
+    {
+        using var tapp = kboot::test_app_open("TestSvc", "1.0.0");
+        assert(tapp.ready);
+        tapp.with_traceparent("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
+        let tctx = AsyncTestCtx { hits_ptr: hits_ptr };
+        using var tresp = kboot_http::Response { .. };
+        await tapp.get(tctx, "/v1/async-items/ord_testapp", tresp);
+        assert(tresp.status == 200);
+        var wire: u8[>..] = [];
+        kboot_http::http_serialize_async_response(tresp, wire);
+        assert(find(wire[..], "ord_testapp") >= 0);
+        assert(find(wire[..], "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-") >= 0);
+        assert(find(wire[..], "X-Trace-Id: 4bf92f3577b34da6a3ce929d0e0e4736") >= 0);
+
+        using var presp = kboot_http::Response { .. };
+        await tapp.post_json(tctx, "/v1/async-echo", "{\"k\":42}", presp);
+        assert(presp.status == 201);
+    }
+
     return true;
 }
 

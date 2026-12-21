@@ -4,7 +4,7 @@
 
 ![9 套 TLA+ 形式化验证矩阵](../diagrams/svg/zh/tla-verification-matrix.svg)
 
-## 1. TLA+ / TLC 2.19 形式化检验（`specs/tla/` — 23 套规约）
+## 1. TLA+ / TLC 2.19 形式化检验（`specs/tla/` — 25 套规约）
 
 `specs/tla/` 下每份规约均通过 `anchors.sh` 与核心 K 源码精确行号绑定，经 TLC 2.19 穷举状态空间探索（开启死锁检测与 100% 动作覆盖率，Fail-Closed `VERDICT: PASS`），并通过注入缺陷突变体证明每条安全不变量都能稳定检出真实 Bug。
 
@@ -33,8 +33,10 @@
 | [`AsyncFanoutTimeout.tla`](../../specs/tla/AsyncFanoutTimeout.tla) | `kboot-mesh` | 异步扇出（`tasks::join2`/`tasks::timeout`）与取消安全熔断器 | `HalfOpen` 探针严格受限于 `MaxProbes`、超时取消后 `halfOpenInFlight` 必归零（零探针泄漏）、空闲/取消子任务 Socket 必关闭、所有取消分支确定性执行 `defer` 结算 |
 | [`AsyncJobLeaseCancel.tla`](../../specs/tla/AsyncJobLeaseCancel.tla) | `kboot-queue` | `@Job` 异步任务租约与 `JobLeaseGuard` 取消释放 | 租约围栏确保至多完成一次、中途取消必经 `dispose()` 立即释放而非滞留 `running`、空闲/终态 Worker 绝不持有活跃守卫、幂等 `dispose()` 至多执行一次 |
 | [`AsyncServerShutdownDrain.tla`](../../specs/tla/AsyncServerShutdownDrain.tla) | `kboot-http` | `AsyncServerHandle` 异步服务器优雅停机排空与 `AsyncPeerLease` | 进入 `draining` 后绝不再接新连接、监听 Socket 仅在 `activeConns == 0` 后关闭、`activeConns` 与活跃连接守卫严格相等、CAS 幂等释放至多一次 |
+| [`JwksKeyRotation.tla`](../../specs/tla/JwksKeyRotation.tla) | `kboot-auth` | 多算法（`ES256` + `EdDSA`）OIDC JWKS 轮换、粘性吊销与 TTL 新鲜度 | 已吊销 `kid` 墓碑永不被陈旧快照复活、绝不放行过期缓存或算法混淆 Token、缓存刷新时间戳单调不回退 |
+| [`PgAsyncPool.tla`](../../specs/tla/PgAsyncPool.tla) | `kboot-orm` | 取消安全、代际围栏异步 PostgreSQL 连接池（`PgAsyncPool`） | 并发零双检出、严格有界容量、握手取消/失败由 `defer` 必回收槽位、过期 `lease_gen` 释放严格拒绝、关闭后零空闲连接残留 |
 
-一键运行全部 23 套规约（标准配置与大规模状态空间配置）：
+一键运行全部 25 套规约（标准配置与大规模状态空间配置）：
 
 ```bash
 make verify

@@ -10,12 +10,12 @@
 | 类别 | 裸导出符号（无需模块前缀） |
 | :--- | :--- |
 | **HTTP 路由与治理** | `@Get` `@Post` `@Put` `@Patch` `@Delete` `@Route` `@Middleware` `@UseMiddleware` `@RequireAuth` `@RequireRole` `@Throttle` `@CacheControl` `@Deprecated` `@OpenApi` |
-| **AOP 追踪** | `@Traced` `@TracedSync` |
+| **AOP 追踪与强类型配置** | `@Traced` `@TracedSync` `@ConfigProps` `@ConfigKey` `@ConfigRequired` |
 | **ORM 建模** | `@Table` `@Column` `@PrimaryKey` `@Indexed` |
 | **DDD 与 CQRS 建模** | `@BoundedContext` `@Aggregate` `@Entity` `@ValueObject` `@DomainEventMeta` `@Command` `@Query` `@CommandHandler` `@CommandHandlerSync` `@QueryHandler` `@QueryHandlerSync` `@EventListener` `@EventListenerSync` `@Policy` `@Invariant` |
 | **DTO 校验与 JSON** | `@Required` `@MinLen` `@MaxLen` `@Range` `@Email` `@Slug` `@Uuid` `@AlphaNum` `@OneOf` `@PublicUrl` `@Sensitive` `@JsonName` `@JsonIgnore` |
 | **异步与网格** | `@Job` `@Scheduled` `@WorkflowDef` `@Service` `@RpcEndpoint` |
-| **核心框架类型** | `Request` `Response` `RateLimiter` `Db` `DistributedLock` `WsHub` `PresenceRegistry` `WakeHub` `CircuitBreaker` `ServiceInstance` `DomainError` `UnitOfWork` `EventCollector` `AggregateMeta` `EntityId` `Money` `CorrelationContext` `ValidationBag` `QueryBuilder` `ClaimedJob` `WorkflowHandle` `InertiaPage` `Config` `ConfigReport` `Metrics` `Logger` `JwtKeyRing` `Principal` `ResourceAcl` `GrantEntry` |
+| **核心框架类型** | `Request` `Response` `RequestSync` `ResponseSync` `TestApp` `PgAsyncPool` `PgAsyncLease` `JwksKeyRing` `DistributedLockGuard` `W3cTraceContext` `RateLimiter` `Db` `DistributedLock` `WsHub` `PresenceRegistry` `WakeHub` `CircuitBreaker` `ServiceInstance` `DomainError` `UnitOfWork` `EventCollector` `AggregateMeta` `EntityId` `Money` `CorrelationContext` `ValidationBag` `QueryBuilder` `ClaimedJob` `WorkflowHandle` `InertiaPage` `Config` `ConfigReport` `Metrics` `Logger` `JwtKeyRing` `Principal` `ResourceAcl` `GrantEntry` |
 
 > **命名注意**：`Patch` 在 prelude 中指向 `@Patch`（HTTP 路由装饰器 `kboot_http::Patch`）；使用三态局部更新枚举时请始终显式写作 `kboot_validation::Patch<T>`。
 
@@ -105,6 +105,20 @@ fn main() {
         let _ = c; let _ = req; let _ = resp; let _ = role; true
     });
 }
+```
+
+## 4.1 零样板内存异步/CQRS 测试夹具（`TestApp`）
+
+`using var t = kboot::test_app_open(...)` 自动打开隔离 `:memory:` 数据库、执行 `bootstrap_app`、挂载无锁限流器与指标句柄，并在作用域结束时自动释放；直接支持 `t.with_bearer(...)`、`t.with_traceparent(...)`、`await t.get(...)` / `await t.post_json(...)`：
+
+```k
+using var t = kboot::test_app_open("OrdersAPI", "1.0.0");
+assert(t.ready);
+let ctx = AppCtx { db: t.db };
+t.with_bearer(token[..]).with_traceparent("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
+using var resp = Response { .. };
+await t.post_json(ctx, "/v1/orders", "{\"customerEmail\":\"a@b.com\",\"amountCents\":1500}", resp);
+assert(resp.status == 201);
 ```
 
 ## 5. 常见陷阱与排障

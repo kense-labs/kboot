@@ -16,6 +16,9 @@
 | `db_prepare` / `db_prepare_fast` | `db_prepare(db, sql) -> u64, DomainError` | Standalone statement (caller finalizes) vs 64-slot LRU cached statement (reset only!) |
 | `db_cache_hits` / `db_cache_misses` | `db_cache_hits(db) -> i64` | Prepared-statement LRU cache telemetry |
 | `auto_migrate_models` / `models_manifest_json` | `auto_migrate_models(db) -> i64, DomainError` | Creates all `kboot_models::*` tables & indexes at boot |
+| `query_as<T>` / `query_one_as<T>` / `insert_batch<T>` | Compile-time SQL row mapping & batch insert | Zero-reflection column-name mapping into any flat projection struct + single-statement atomic batch insert |
+| `pg_async_pool_open` / `pg_async_pool_acquire` / `PgAsyncLease` | Cancel-safe async PostgreSQL pool (`using var`) | Generation-fenced, bounded-capacity async PG pool with `defer` cancel rollback (`PgAsyncPool.tla`) |
+| `lock_acquire_guard` / `DistributedLockGuard` | `using var lk = lock_acquire_guard(...)` | Deterministic fenced distributed lock release via `dispose()` |
 
 ## 2. Declarative Model Example
 

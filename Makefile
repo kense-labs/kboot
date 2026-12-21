@@ -125,11 +125,17 @@ verify:
 	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/AsyncJobLeaseCancel.tla" --config "specs/tla/AsyncJobLeaseCancel.cfg"; \
 	echo "=== Formal Verify (TLA+ / TLC): AsyncServerShutdownDrain ==="; \
 	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/AsyncServerShutdownDrain.tla" --repo packages/kboot-http; \
-	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/AsyncServerShutdownDrain.tla" --config "specs/tla/AsyncServerShutdownDrain.cfg"
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/AsyncServerShutdownDrain.tla" --config "specs/tla/AsyncServerShutdownDrain.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): JwksKeyRotation ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/JwksKeyRotation.tla" --repo packages/kboot-auth; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/JwksKeyRotation.tla" --config "specs/tla/JwksKeyRotation.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): PgAsyncPool ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/PgAsyncPool.tla" --repo packages/kboot-orm; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/PgAsyncPool.tla" --config "specs/tla/PgAsyncPool.cfg"
 
 verify-large:
 	@set -e; export PATH="$(JAVA_BIN):$$PATH"; \
-	for spec in JobQueueLease WorkflowSignal OutboxRelay OptimisticLock JobChainHandoff DistributedLock CircuitBreaker IdempotencyInbox WsHubLifecycle TenantPoolIsolation StreamConsumerOffset WorkflowBudgetCancel TlsCertRotation LayeredCacheInvalidation NestedTxSavepoint MigrationLedger UpgradeRollback ServiceCredentialRotation QuotaReservation AsyncTaskCancelDispose AsyncFanoutTimeout AsyncJobLeaseCancel AsyncServerShutdownDrain; do \
+	for spec in JobQueueLease WorkflowSignal OutboxRelay OptimisticLock JobChainHandoff DistributedLock CircuitBreaker IdempotencyInbox WsHubLifecycle TenantPoolIsolation StreamConsumerOffset WorkflowBudgetCancel TlsCertRotation LayeredCacheInvalidation NestedTxSavepoint MigrationLedger UpgradeRollback ServiceCredentialRotation QuotaReservation AsyncTaskCancelDispose AsyncFanoutTimeout AsyncJobLeaseCancel AsyncServerShutdownDrain JwksKeyRotation PgAsyncPool; do \
 		echo "=== Formal Verify Large (TLA+ / TLC): $$spec ==="; \
 		bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/$$spec.tla" --config "specs/tla/$$spec.large.cfg"; \
 	done

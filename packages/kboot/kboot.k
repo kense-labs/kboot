@@ -666,6 +666,7 @@ fn serve_concurrent_loop<Ctx>(srv: kboot_http::AsyncServerHandle, app: AppSettin
                               accept_poll_ms: i32 = 50) -> i64 {
     using var rl = kboot_http::throttle_limiter_new();
     using var metrics = kboot_http::metrics_handle_new();
+    let lfd = if srv.ptr != 0 { ffi::atomic_load_i64(srv.ptr + 0) } else { -1 };
     var accepted: i64 = 0;
     task_scope() { scope =>
         loop {
@@ -674,10 +675,24 @@ fn serve_concurrent_loop<Ctx>(srv: kboot_http::AsyncServerHandle, app: AppSettin
                 break;
             }
             if max_requests > 0 && accepted >= max_requests { break; }
-            let peer = kboot_http::async_server_accept_lease_async(srv, accept_poll_ms).join();
-            if !kboot_http::async_peer_valid(peer) { continue; }
-            scope.spawn(serve_peer_task(peer, app, db, ctx, rl, metrics), max_concurrency);
-            accepted += 1;
+            // When idle, park on the listener up to accept_poll_ms; when peers are active,
+            // only accept if a new connection is already queued so we never stall active tasks.
+            let want_accept = scope.active() == 0 || (lfd > 0 && net::poll_read(lfd, 0) == 1);
+            if want_accept {
+                let peer = kboot_http::async_server_accept_lease_async(srv, accept_poll_ms).join();
+                if kboot_http::async_peer_valid(peer) {
+                    let _ = scope.spawn(serve_peer_task(peer, app, db, ctx, rl, metrics), max_concurrency);
+                    accepted += 1;
+                }
+            }
+            var steps: i64 = 0;
+            while scope.active() > 0 && steps < 8 {
+                let _ = scope.step();
+                steps += 1;
+            }
+            if scope.active() > 0 {
+                let _ = scope.wait_for(1);
+            }
         }
         scope.join_all();
     }
@@ -699,4 +714,88 @@ async fn serve_app<Ctx>(app: AppSettings, db: kboot_orm::Db, ctx: Ctx,
     logger.info(msg[..], "");
     let _ = serve_concurrent_loop(srv, app, db, ctx, 0, max_concurrency, 50);
     return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Zero-Boilerplate In-Memory Async/CQRS Test Harness (`TestApp` + `using var`)
+// ---------------------------------------------------------------------------
+
+struct TestApp {
+    app: AppSettings = AppSettings { .. },
+    db: kboot_orm::Db = kboot_orm::Db { .. },
+    rl: kboot_http::ThrottleLimiter = kboot_http::ThrottleLimiter { .. },
+    metrics: kboot_http::MetricsHandle = kboot_http::MetricsHandle { .. },
+    bearer_token: u8[..255] = "",
+    traceparent: u8[..63] = "",
+    ready: bool = false,
+}
+
+// Open an isolated `:memory:` DB, run `bootstrap_app(db)`, and allocate lock-free test limiter + metrics.
+fn test_app_open(name: const u8[:], version: const u8[:]) -> TestApp {
+    let app = configure(name, version);
+    let db = kboot_orm::db_open_using(":memory:");
+    if db.handle == 0 { return TestApp { app: app, ready: false, .. }; }
+    let berr = bootstrap_app(db);
+    if !berr.is_ok() {
+        var d2 = db;
+        kboot_orm::db_close(d2);
+        return TestApp { app: app, ready: false, .. };
+    }
+    return TestApp {
+        app: app,
+        db: db,
+        rl: kboot_http::throttle_limiter_new(),
+        metrics: kboot_http::metrics_handle_new(),
+        bearer_token: "",
+        traceparent: "",
+        ready: true,
+    };
+}
+
+fn dispose(t: TestApp&) {
+    kboot_http::dispose(t.rl);
+    kboot_http::dispose(t.metrics);
+    kboot_orm::dispose(t.db);
+    t.ready = false;
+}
+
+fn with_bearer(t: TestApp&, token: const u8[:]) -> TestApp& {
+    t.bearer_token = kboot_ddd::clip(token, 255);
+    return t;
+}
+
+fn with_traceparent(t: TestApp&, tp: const u8[:]) -> TestApp& {
+    t.traceparent = kboot_ddd::clip(tp, 63);
+    return t;
+}
+
+async fn test_app_send<Ctx>(t: const TestApp&, ctx: const Ctx&, method: const u8[:],
+                            path: const u8[:], body: const u8[:], resp_out: kboot_http::Response&) {
+    using var req = kboot_http::make_request(method, path);
+    if body.len > 0 {
+        kboot_http::req_set_body(req, body);
+        kboot_http::req_set_header(req, "Content-Type", "application/json");
+    }
+    if t.bearer_token.len > 0 {
+        var auth: u8[>..] = [];
+        format(auth, "Bearer ", t.bearer_token[..]);
+        kboot_http::req_set_header(req, "Authorization", auth[..]);
+    }
+    if t.traceparent.len > 0 {
+        kboot_http::req_set_header(req, "traceparent", t.traceparent[..]);
+    }
+    await handle_app_request(t.app, t.db, ctx, t.rl, t.metrics, req, resp_out);
+}
+
+async fn get<Ctx>(t: const TestApp&, ctx: const Ctx&, path: const u8[:], resp_out: kboot_http::Response&) {
+    await test_app_send(t, ctx, "GET", path, "", resp_out);
+}
+
+async fn post_json<Ctx>(t: const TestApp&, ctx: const Ctx&, path: const u8[:],
+                        body: const u8[:], resp_out: kboot_http::Response&) {
+    await test_app_send(t, ctx, "POST", path, body, resp_out);
+}
+
+async fn delete<Ctx>(t: const TestApp&, ctx: const Ctx&, path: const u8[:], resp_out: kboot_http::Response&) {
+    await test_app_send(t, ctx, "DELETE", path, "", resp_out);
 }

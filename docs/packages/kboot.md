@@ -10,11 +10,11 @@
 | Group | Unqualified Exports |
 | :--- | :--- |
 | **HTTP & Governance** | `@Get` `@Post` `@Put` `@Patch` `@Delete` `@Route` `@Middleware` `@UseMiddleware` `@RequireAuth` `@RequireRole` `@Throttle` `@CacheControl` `@Deprecated` `@OpenApi` |
-| **AOP Tracing** | `@Traced` `@TracedSync` |
+| **AOP Tracing & Config** | `@Traced` `@TracedSync` `@ConfigProps` `@ConfigKey` `@ConfigRequired` |
 | **ORM & DDD / CQRS** | `@Table` `@Column` `@PrimaryKey` `@Indexed` `@BoundedContext` `@Aggregate` `@Entity` `@ValueObject` `@DomainEventMeta` `@Command` `@Query` `@CommandHandler` `@CommandHandlerSync` `@QueryHandler` `@QueryHandlerSync` `@EventListener` `@EventListenerSync` `@Policy` `@Invariant` |
 | **Validation & JSON** | `@Required` `@MinLen` `@MaxLen` `@Range` `@Email` `@Slug` `@Uuid` `@AlphaNum` `@OneOf` `@PublicUrl` `@Sensitive` `@JsonName` `@JsonIgnore` |
 | **Async & Mesh** | `@Job` `@Scheduled` `@WorkflowDef` `@Service` `@RpcEndpoint` |
-| **Core Types** | `Request` `Response` `RateLimiter` `Db` `DistributedLock` `WsHub` `PresenceRegistry` `WakeHub` `CircuitBreaker` `ServiceInstance` `DomainError` `UnitOfWork` `EventCollector` `AggregateMeta` `EntityId` `Money` `CorrelationContext` `ValidationBag` `QueryBuilder` `ClaimedJob` `WorkflowHandle` `InertiaPage` `Config` `ConfigReport` `Metrics` `Logger` `JwtKeyRing` `Principal` `ResourceAcl` `GrantEntry` |
+| **Core Types** | `Request` `Response` `RequestSync` `ResponseSync` `TestApp` `PgAsyncPool` `PgAsyncLease` `JwksKeyRing` `DistributedLockGuard` `W3cTraceContext` `RateLimiter` `Db` `DistributedLock` `WsHub` `PresenceRegistry` `WakeHub` `CircuitBreaker` `ServiceInstance` `DomainError` `UnitOfWork` `EventCollector` `AggregateMeta` `EntityId` `Money` `CorrelationContext` `ValidationBag` `QueryBuilder` `ClaimedJob` `WorkflowHandle` `InertiaPage` `Config` `ConfigReport` `Metrics` `Logger` `JwtKeyRing` `Principal` `ResourceAcl` `GrantEntry` |
 
 > **Naming Note**: `Patch` in `kboot.prelude` aliases `kboot_http::Patch` (`@Patch`). Always spell the three-state update enum as `kboot_validation::Patch<T>`.
 
@@ -60,6 +60,18 @@ var metrics = Metrics { .. };
 exit(kboot::serve_app(app, db, ctx, rl, metrics, 5000) { c, req, resp, role =>
     check_auth(c, req, resp, role)
 });
+```
+
+## 5. Zero-Boilerplate In-Memory Async/CQRS Testing (`TestApp`)
+
+```k
+using var t = kboot::test_app_open("OrdersAPI", "1.0.0");
+assert(t.ready);
+let ctx = AppCtx { db: t.db };
+t.with_bearer(token[..]).with_traceparent("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
+using var resp = Response { .. };
+await t.post_json(ctx, "/v1/orders", "{\"customerEmail\":\"a@b.com\",\"amountCents\":1500}", resp);
+assert(resp.status == 201);
 ```
 
 - Next: [Lifecycle, Probes & Shutdown](kboot-lifecycle.html) · [Production & Scaling](kboot-production.html)

@@ -1,0 +1,16 @@
+# model-check-design freeze: spec=JwksKeyRotation.tla config=JwksKeyRotation.cfg at 2026-12-21T04:49Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 318524d229fd4f8b1d682279dd5dccd5c5d805f67d64c0e385a944b32e4e9ad2 NoRevokedKeyResurrection
+inv 14d8c41663d467646ce6e7994e879da3717d15ce8a48bf73c56a5f924e9f1f12 NoStaleOrAlgConfusionAccept
+inv 5e78ec3d5a47c1b191285d8daf310b97d0bd8fb928c6e021961bb5aec6ac0549 ActiveKeyHasValidAlg
+inv 66c2ba513763c67ad6fc6e7e7ee5a0c1fc650ae8f5d1e00931dd248c4b7f589f MonotonicFetchTime
+const Kids {"k1", "k2"}
+const Algs {"ES256", "EdDSA"}
+const TTL 2
+const MaxTime 3
+action Done
+action RefreshKey
+action RevokeKey
+action Tick
+action VerifyToken
+deadlock on

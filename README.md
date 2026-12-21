@@ -24,8 +24,8 @@ KBoot eliminates this trade-off by deriving every layer from four foundational p
    K's native `decorator` system, AOP `wrap { next() }` interceptors, and `const for` specialization over `decorated<D, ...>` and `fields<T>` expand routes (`@Get`, `@Post`), persistence schemas (`@Table`, `@Column`), input validation (`@Required`, `@Email`, `@Uuid`, `@Sensitive`), security gates (`@RequireAuth`, `@RequireRole`, `@Throttle`), jobs (`@Job`, `@Scheduled`), durable workflows (`@WorkflowDef`), and OpenAPI 3.1.0 specs completely at compile time. One import (`import kboot.prelude;`) unlocks bare decorator syntax with zero runtime metadata lookups.
 3. **Async-First Concurrency & Deterministic `using` / `dispose()` Resource Safety**
    All primary decorators (`@Get`..`@Route`, `@AuthGuard`, `@RequireAuth`, `@RequireRole`, `@Throttle`, `@Middleware`, `@OpenApi`, `@Traced`, `@Job`, `@Scheduled`, `@WorkflowDef`, `@RpcEndpoint`) and `kboot::serve_app` (built on `task_scope()` `scope.spawn(..., max_concurrency)`) target `async fn` by default—while explicit synchronous escape hatches use the clean `*Sync` suffix (`@GetSync`, `@PostSync`, `@JobSync`, `@WorkflowDefSync`, `@TracedSync`, `RequestSync`, `ResponseSync`, `serve_app_sync`). Native cancellable `async fn` covers HTTP/1.1, Pure-K RFC 8446 TLS 1.3 + mTLS, streaming SSE/LLM, PostgreSQL v3 SCRAM-SHA-256 (`PgAsyncConn`), Redis RESP2 (`AsyncRedisClient` / `AsyncLayeredCache`), durable jobs, workflow signal waits, and cancel-safe `CircuitBreakerHandle` (`tasks::join2` / `tasks::timeout`). Idiomatic `using var` RAII guards (`Db`, `DbPool`, `PoolLease`, `TxGuard`, `StmtGuard`, `MigrationLockGuard`, `TcpSocket`, `TlsCertStore`, `JobLeaseGuard`, `WorkflowRunGuard`, `WsTunnelGuard`, `ThrottleLimiter`, `MetricsHandle`) guarantee LIFO cleanup across normal returns, early errors, and mid-`await` cancellations.
-4. **Formally Verified (23 TLA+ Specs) & Live Multi-Process Race-Tested Runtime**
-   All **23** stateful concurrency, async-cancellation, and distributed protocols are exhaustively model-checked with **TLA+ / TLC 2.19** (base & large state spaces, source-line anchors, frozen invariant digests, deadlock detection, 100% action coverage, and planted mutant kills), plus verified live against **PostgreSQL 16 (FORCE RLS + async SCRAM-SHA-256)**, **Redis 8**, **KMQ**, **KFS (SigV4)**, and a **5-process `kpm` cluster** under 6 concurrent race storms. Built-in `kboot dev` (`kpm`-powered) provides selective hot reload, multi-service orchestration, and a Round-Robin dev proxy out of the box.
+4. **Formally Verified (25 TLA+ Specs) & Live Multi-Process Race-Tested Runtime**
+   All **25** stateful concurrency, async-cancellation, JWKS rotation, async PG pooling, and distributed protocols are exhaustively model-checked with **TLA+ / TLC 2.19** (base & large state spaces, source-line anchors, frozen invariant digests, deadlock detection, 100% action coverage, and planted mutant kills), complemented by compiler-proven `checkfree fn` zero-bounds-check security kernels across all 12 submodules, live **PostgreSQL 16 (FORCE RLS + async SCRAM-SHA-256)**, **Redis 8**, **KMQ**, **KFS (SigV4)**, and a **5-process `kpm` cluster** under 6 concurrent race storms. Built-in `kboot dev` (`kpm`-powered) provides selective hot reload, multi-service orchestration, and a Round-Robin dev proxy out of the box.
 
 ---
 
@@ -204,7 +204,7 @@ make all test-examples
 make test-pg-rls
 make test-live-infra
 
-# 4. Run TLA+/TLC formal verification across all 23 specs (base + large state spaces, fail-closed)
+# 4. Run TLA+/TLC formal verification across all 25 specs (base + large state spaces, fail-closed)
 make verify
 make verify-large
 
@@ -261,9 +261,9 @@ Import `kboot.prelude` once to register declarative components across 5 compile-
 
 ## Formal Verification & Multi-Process Concurrency Proofs
 
-### 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 23 Specs, Base + Large State Spaces)
+### 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 25 Specs, Base + Large State Spaces)
 
-Every spec is anchored to exact source lines (`anchors.sh`), locked with `.frozen` digests, exhaustively explored with TLC 2.19 (deadlock detection enabled, 100% action coverage, fail-closed `VERDICT: PASS`), and verified against planted mutants proving every invariant can fail (see full 23-spec matrix in [`docs/verification.md`](docs/verification.md)):
+Every spec is anchored to exact source lines (`anchors.sh`), locked with `.frozen` digests, exhaustively explored with TLC 2.19 (deadlock detection enabled, 100% action coverage, fail-closed `VERDICT: PASS`), and verified against planted mutants proving every invariant can fail (see full 25-spec matrix in [`docs/verification.md`](docs/verification.md)):
 
 | Spec | Protocol Verified | Key Safety Properties |
 |---|---|---|
@@ -318,7 +318,7 @@ All 16 core subsystem microbenchmarks below run **100% Pure-K** code compiled wi
 
 | Target Platform | Architecture | Build Command | Verification Gate | Stripped Binary Size |
 |---|---|---|---|---:|
-| **macOS** | ARM64 (Apple Silicon) | `k build -O3 --lto --cpu=native` | 13 pkg + 4 examples + PG16/Redis/KMQ/KFS E2E + 23/23 TLA+ + `kpm` race | **~240 KB** |
+| **macOS** | ARM64 (Apple Silicon) | `k build -O3 --lto --cpu=native` | 13 pkg + 4 examples + PG16/Redis/KMQ/KFS E2E + 25/25 TLA+ + `kpm` race | **~240 KB** |
 | **Linux** | ARM64 (Ubuntu / UTM) | `k build -O3 --lto --cpu=native` | 17/17 K tests + 16/16 Pure-K benchmarks | **~285 KB** |
 | **Windows 11** | x86_64 | `k build -O3` | 16/16 Pure-K benchmarks (`sqlite3.dll` dynamic link) | **~484 KB** |
 
@@ -327,7 +327,7 @@ All 16 core subsystem microbenchmarks below run **100% Pure-K** code compiled wi
 ## Documentation
 
 - **Live Documentation Site**: [https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/) (164 bilingual pages, auto-deployed via `.github/workflows/pages.yml`)
-- [`docs/index.md`](docs/index.md) — Documentation Hub, 9-Chapter Textbook, All 13 Subpackages, Architecture Diagrams, 23 TLA+ Proofs & 4 Mini-Projects
+- [`docs/index.md`](docs/index.md) — Documentation Hub, 9-Chapter Textbook, All 13 Subpackages, Architecture Diagrams, 25 TLA+ Proofs & 4 Mini-Projects
 - [`README.zh-CN.md`](README.zh-CN.md) — 简体中文完整文档
 - [`docs/roadmap.md`](docs/roadmap.md) — KBoot × Kense OS Roadmap & Delivery Matrix
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — Strategic DDD layering, compile-time guarantees, and runtime concurrency model

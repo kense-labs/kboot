@@ -56,9 +56,12 @@ type CacheControlSync = kboot_http::CacheControlSync;
 type DeprecatedSync = kboot_http::DeprecatedSync;
 type OpenApiSync = kboot_http::OpenApiSync;
 
-// AOP Tracing Wrapper Decorators (`@Traced` async-first, `@TracedSync` sync)
+// AOP Tracing & Typed Configuration Decorators (`@Traced`, `@ConfigProps`)
 type Traced = kboot_config::Traced;
 type TracedSync = kboot_config::TracedSync;
+type ConfigProps = kboot_config::ConfigProps;
+type ConfigKey = kboot_config::ConfigKey;
+type ConfigRequired = kboot_config::ConfigRequired;
 
 // ORM Model Decorators
 type Table = kboot_orm::Table;
@@ -179,6 +182,10 @@ type AsyncHttpCall = kboot_http::AsyncHttpCall;
 type CircuitBreakerHandle = kboot_mesh::CircuitBreakerHandle;
 type AsyncRedisClient = kboot_realtime::AsyncRedisClient;
 type PgAsyncConn = kboot_orm::PgAsyncConn;
+type PgAsyncPool = kboot_orm::PgAsyncPool;
+type PgAsyncLease = kboot_orm::PgAsyncLease;
+type W3cTraceContext = kboot_config::TraceContext;
+type TestApp = kboot::TestApp;
 type JobLeaseGuard = kboot_queue::JobLeaseGuard;
 type WorkflowRunGuard = kboot_workflow::WorkflowRunGuard;
 type ReactorGuard = kboot_http::ReactorGuard;
