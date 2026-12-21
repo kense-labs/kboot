@@ -288,8 +288,8 @@ header.topbar {
 .brand-split > a:active { scale: 0.96; }
 .brand-home {
   display: grid;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   place-items: center;
 }
 .brand-product,
