@@ -21,7 +21,8 @@
 | **事件轮询** | `reactor_wait_raw` / `reactor_stop_accept` / `reactor_close` | `reactor_wait_raw(rh, timeout_ms, out_fds&, max_out) -> i32` | 等待就绪连接；优雅停机先 `reactor_stop_accept` 再排干连接 |
 | **单连接服务** | `serve_one<Handler>` / `serve_connection<Handler>` | `serve_one(peer, scfg) { req, resp => ... }` | 测试或轻量 TCP 连接直连处理（`packages/kboot/tests/test_kboot.k` 常用） |
 | **流式 SSE** | `sse_begin` / `sse_send` / `sse_keepalive` | `sse_send(sock, event_name, data) -> bool` | 启用 `text/event-stream` 长连接并防换行注入推送事件 |
-| **内置 HTTP 客户端** | `client_request` | `client_request(host, port, method, target, ct, extra_hdrs, body, timeout_ms, resp_hdrs&, resp_body&) -> i32` | 100% 纯 K HTTP/1.1 客户端（支持 `Content-Length` 与 `Transfer-Encoding: chunked` 自动解码），供 `kboot-mesh` 跨服务 RPC 与集成测试使用 |
+| **异步 Keep-Alive** | `read_request_async_ka` / `write_response_async_ka` | `read_request_async_ka(sock, timeout_ms, carry&, req&, keep_alive_out&) -> i32` | 非阻塞 HTTP/1.1 长连接复用、流水线残余缓冲、`HEAD` 空体与优雅停机 `Connection: close`（经 `AsyncKeepAliveDrain.tla` 验证） |
+| **内置 HTTP 客户端** | `client_request` / `client_call_async` | `client_call_async(call: AsyncHttpCall) -> AsyncResponse` | 100% 纯 K 同步/无借用异步 HTTP/1.1 客户端（支持 `tasks::join2`/`tasks::timeout` 与 Chunked 解码） |
 
 ## 3. `ServerConfig` 调优参数
 

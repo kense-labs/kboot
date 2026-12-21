@@ -30,6 +30,8 @@ struct Logger {
 | `log_format` / `log_emit` | `log_format(logger, level, msg, trace_id, out&)` | Format/emit redacted, CRLF-sanitized log line |
 | `logger.debug` / `.info` / `.warn` / `.error` | `info(logger, msg, trace_id = "")` | Level helpers |
 | `@Traced` / `@TracedSync` | `@Traced("billing.compute_tax")` | Compile-time function duration wrapper |
+| `SpanGuard` (`using`) | `using var sp = span_start(svc, name, tc)` + `span_finish_into(sp, batch)` | RAII OTLP span recorder (`dispose()` seals `end_ns` even on early return or cancel) |
+| `@HealthCheck` / `@HealthCheckSync` | `@HealthCheck("upstream") async fn kboot_health::...` | Compile-time Actuator readiness probe auto-aggregated into `/ready` (`200` / `503`) |
 | `trace_set_logging_enabled` / `trace_get_call_count` / `trace_get_last_duration_us` | Atomic span telemetry controls | Query or log AOP spans without locks |
 
 ## 3. Verification Test

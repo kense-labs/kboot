@@ -11,6 +11,12 @@ import kboot_workflow;
 
 struct AsyncTestCtx {
     hits_ptr: u64 = 0,
+    upstream_ok: bool = true,
+}
+
+@HealthCheck("upstream")
+async fn kboot_health::check_upstream(ctx: const AsyncTestCtx&) -> bool {
+    return ctx.upstream_ok;
 }
 
 @Get("/v1/async-items/:id")
@@ -59,6 +65,30 @@ async fn run_async_server_loop_task(srv: kboot_http::AsyncServerHandle, db: Db, 
     var ctx = AsyncTestCtx { hits_ptr: hits_ptr };
     let app = kboot::configure("AsyncApp", "1.0.0");
     return await kboot::serve_async_loop(srv, app, db, ctx, 3, 50);
+}
+
+async fn run_keepalive_single_socket_client(port: i32) -> bool {
+    using var sock = await kboot_http::tcp_socket_connect_async("127.0.0.1", port, 3000);
+    if !kboot_http::tcp_socket_valid(sock) { return false; }
+    // Send 3 HTTP/1.1 requests over the SAME TCP socket (first 2 keep-alive, 3rd close)
+    let r1 = "GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    if (await net::write_async(sock.fd, r1, 3000)) != r1.len { return false; }
+    var b1: u8[>..] = [];
+    let n1 = await net::read_async(sock.fd, b1, 4096, 3000);
+    if n1 <= 0 || find(b1[..], "Connection: keep-alive") < 0 || find(b1[..], "\"runtime\":\"async\"") < 0 { return false; }
+
+    let r2 = "GET /v1/async-items/ka_1 HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    if (await net::write_async(sock.fd, r2, 3000)) != r2.len { return false; }
+    var b2: u8[>..] = [];
+    let n2 = await net::read_async(sock.fd, b2, 4096, 3000);
+    if n2 <= 0 || find(b2[..], "Connection: keep-alive") < 0 || find(b2[..], "\"id\":\"ka_1\"") < 0 { return false; }
+
+    let r3 = "GET /v1/async-items/ka_2 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+    if (await net::write_async(sock.fd, r3, 3000)) != r3.len { return false; }
+    var b3: u8[>..] = [];
+    let n3 = await net::read_async(sock.fd, b3, 4096, 3000);
+    if n3 <= 0 || find(b3[..], "Connection: close") < 0 || find(b3[..], "\"id\":\"ka_2\"") < 0 { return false; }
+    return true;
 }
 
 async fn run_async_server_clients_task(port: i32) -> bool {
@@ -201,6 +231,34 @@ async fn run_async_routes_e2e() -> bool {
         using var presp = kboot_http::Response { .. };
         await tapp.post_json(tctx, "/v1/async-echo", "{\"k\":42}", presp);
         assert(presp.status == 201);
+
+        // 8. Declarative `@HealthCheck("upstream")` Actuator `/ready` (200 UP & 503 DOWN)
+        using var r_up = kboot_http::Response { .. };
+        await tapp.get(tctx, "/ready", r_up);
+        assert(r_up.status == 200);
+        var w_up: u8[>..] = [];
+        kboot_http::http_serialize_async_response(r_up, w_up);
+        assert(find(w_up[..], "\"upstream\":\"ok\"") >= 0);
+
+        let down_ctx = AsyncTestCtx { hits_ptr: hits_ptr, upstream_ok: false };
+        using var r_dn = kboot_http::Response { .. };
+        await tapp.get(down_ctx, "/ready", r_dn);
+        assert(r_dn.status == 503);
+        var w_dn: u8[>..] = [];
+        kboot_http::http_serialize_async_response(r_dn, w_dn);
+        assert(find(w_dn[..], "\"upstream\":\"unavailable\"") >= 0);
+    }
+
+    // 9. Live HTTP/1.1 Keep-Alive connection reuse (3 requests over 1 TCP socket) + clean drain
+    {
+        using var srv_ka = kboot_http::async_server_open_using("127.0.0.1", 0);
+        assert(kboot_http::async_server_valid(srv_ka));
+        let kport = kboot_http::async_server_port(srv_ka);
+        let served_ka, ka_ok = await tasks::join2(
+            run_async_server_loop_task(srv_ka, db, hits_ptr),
+            run_keepalive_single_socket_client(kport)
+        );
+        assert(served_ka == 3 && ka_ok && kboot_http::async_server_active_conns(srv_ka) == 0);
     }
 
     return true;

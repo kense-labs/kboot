@@ -1,0 +1,19 @@
+# model-check-design freeze: spec=AsyncBulkheadIsolation.tla config=AsyncBulkheadIsolation.cfg at 2026-12-21T05:26Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv f5c549dc28c2b0f23a0605f4974c439488942bc1c4765a392bf91a611cadfe47 TypeOK
+inv c608bf97e9f6bf9f9722ab876cfb47c43206b43cdf89f751ea9ef35998ac7b5f BoundedInFlight
+inv b7967485fbdb1e1f66897c7f71ea82d517a67e3fdb51ce9e9c410f9a6d0df860 ExactPermitConservation
+inv 42a5ba1aa403eb8affbdad84e279f72316e9dd2873da5d2c305ca1ff8da8550d ExactWaiterConservation
+inv 9c7b30c414fa4269dd1896eaf5f2cf7bed04ea64e996845bcdead74e0cd4387d NeverFreedWhileInUse
+inv c9afc33c7975726a8f1320a99a2a149c50f8c7093d3d56d14e71e99ffaf9878c SingleFreeOnly
+const Tasks {"t1", "t2", "t3"}
+const MaxConcurrent 2
+action AcquireFast
+action CancelOrTimeoutWaiter
+action CloseBulkhead
+action Done
+action GrantWaiter
+action RejectAfterClose
+action ReleasePermit
+action StartWait
+deadlock on

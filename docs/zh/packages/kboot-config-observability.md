@@ -63,6 +63,8 @@ fn compute_tax(subtotal_cents: i64, bps: i64) -> i64 {
 | `trace_get_call_count` | `trace_get_call_count() -> i64` | 进程内 `@Traced` 累计调用次数（线程安全原子计数） |
 | `trace_get_last_duration_us` | `trace_get_last_duration_us() -> i64` | 最近一次 Span 执行微秒耗时 |
 | `trace_record_span` | `trace_record_span(label, start_ns)` | 手动记录自定义区段耗时 |
+| `SpanGuard`（`using` RAII） | `using var sp = span_start(svc, name, tc)` / `span_finish_into(sp, batch)` | 自动在作用域退出或取消时封存 `end_ns` 并写入 `OtlpBatcher` |
+| `@HealthCheck` / `@HealthCheckSync` | `@HealthCheck("upstream") async fn kboot_health::...(ctx) -> bool` | 编译期 Actuator 就绪探针，由 `/ready` 自动聚合返回 `200` / `503` |
 
 ## 4. 单元测试写法
 

@@ -54,5 +54,13 @@ kboot_mesh::cb_record_success_token(cb, st, ep);
 assert(kboot_mesh::cb_allow_token(cb, 7100, st, ep));
 ```
 
+## 4. 取消安全异步舱壁（`Bulkhead`）、弹性追踪 RPC 与异步 OTLP / 多算法 JWKS
+
+经 `specs/tla/AsyncBulkheadIsolation.tla` 形式化验证（`BoundedInFlight`、`ExactPermitConservation`、`ExactWaiterConservation`、`NeverFreedWhileInUse`）：
+
+- **异步舱壁限流（`using`/`dispose()`）**：`using var bh = kboot_mesh::bulkhead_open(16);` 搭配 `using var permit = await kboot_mesh::bulkhead_acquire_async(bh, 200);`，即使在 `tasks::timeout` 等待中途被取消，也由 `defer` 精确归还等待者与并发许可，零泄漏。
+- **全链路弹性异步 RPC**：`mesh_call_with_traceparent(call, tc)` + `await mesh_call_resilient_async(call, bh, cb, now_ms, 200, 3, 10)` 一站式组合舱壁限流、W3C `traceparent` 透传、取消安全熔断器与指数退避重试。
+- **异步 OTLP 导出与多算法远程 JWKS**：`otlp_make_export_call` + `await otlp_export_call_async` 异步推送 `OtlpBatcher` 批次；`jwks_remote_apply_json` + `jwks_remote_verify_multi` 支持 `ES256` 与 `EdDSA` 双算法并保留粘性吊销墓碑。
+
 - 上一篇：[kboot-mesh · 服务发现与类型安全 RPC](kboot-mesh.html)
 - 下一篇：[kboot-mesh · 租约围栏 Idempotency-Key、收件箱与 Webhook 中继](kboot-mesh-idempotency.html)

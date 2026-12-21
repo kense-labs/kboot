@@ -560,16 +560,56 @@ fn serve_app_sync<Ctx, CheckAuth>(app: const AppSettings&, db: const kboot_orm::
 // Built-in /health, /ready, /metrics, /openapi.json, /_routes + concurrent per-connection tasks!
 // ---------------------------------------------------------------------------
 
-fn handle_builtin_endpoints(app: const AppSettings&, db: kboot_orm::Db,
-                            metrics: kboot_http::MetricsHandle,
-                            req: kboot_http::Request&, resp: kboot_http::Response&) -> bool {
+async fn handle_ready_with_checks<Ctx>(db: const kboot_orm::Db&, ctx: const Ctx&, resp: kboot_http::Response&) {
+    var db_ok = false;
+    {
+        using var st = kboot_orm::db_stmt_using(db, "SELECT 1");
+        if st.stmt != 0 && kboot_orm::sqlite_step(st.stmt) == kboot_orm::SQLITE_ROW {
+            db_ok = true;
+        }
+    }
+    var all_ok = db_ok;
+    var checks: u8[>..] = [];
+    checks.append("{\"database\":");
+    checks.append(if db_ok { "\"ok\"" } else { "\"unavailable\"" });
+    const for <FnName, Probe, Meta> in decorated<kboot_config::HealthCheck, namespace kboot_health> {
+        let _ = FnName;
+        let ok = await Probe(ctx);
+        if !ok { all_ok = false; }
+        checks.push(',');
+        json::format_string(checks, Meta.name);
+        checks.append(if ok { ":\"ok\"" } else { ":\"unavailable\"" });
+    }
+    const for <FnName, Probe, Meta> in decorated<kboot_config::HealthCheckSync, namespace kboot_health> {
+        let _ = FnName;
+        let ok = Probe(ctx);
+        if !ok { all_ok = false; }
+        checks.push(',');
+        json::format_string(checks, Meta.name);
+        checks.append(if ok { ":\"ok\"" } else { ":\"unavailable\"" });
+    }
+    checks.push('}');
+    var body: u8[>..] = [];
+    body.append("{\"status\":");
+    body.append(if all_ok { "\"ok\"" } else { "\"unavailable\"" });
+    body.append(",\"database\":");
+    body.append(if db_ok { "\"ok\"" } else { "\"unavailable\"" });
+    body.append(",\"checks\":");
+    body.append(checks[..]);
+    body.push('}');
+    let _ = resp.json(if all_ok { 200 } else { 503 }, body[..]);
+}
+
+async fn handle_builtin_endpoints<Ctx>(app: const AppSettings&, db: kboot_orm::Db, ctx: const Ctx&,
+                                       metrics: kboot_http::MetricsHandle,
+                                       req: kboot_http::Request&, resp: kboot_http::Response&) -> bool {
     if kboot_http::async_match_route("GET", "/health", req) {
         handle_health(app, resp);
         kboot_http::async_resp_security_headers(resp);
         return true;
     }
     if kboot_http::async_match_route("GET", "/ready", req) {
-        handle_ready(db, resp);
+        await handle_ready_with_checks(db, ctx, resp);
         kboot_http::async_resp_security_headers(resp);
         return true;
     }
@@ -601,7 +641,7 @@ fn handle_builtin_endpoints(app: const AppSettings&, db: kboot_orm::Db,
 async fn handle_app_request<Ctx>(app: const AppSettings&, db: kboot_orm::Db, ctx: const Ctx&,
                                  rl: kboot_http::ThrottleLimiter, metrics: kboot_http::MetricsHandle,
                                  req: kboot_http::Request&, resp: kboot_http::Response&) {
-    if handle_builtin_endpoints(app, db, metrics, req, resp) { return; }
+    if await handle_builtin_endpoints(app, db, ctx, metrics, req, resp) { return; }
     let matched = await kboot_http::dispatch_routes_guarded(ctx, rl, metrics, req, resp);
     if !matched {
         kboot_http::async_resp_security_headers(resp);
@@ -615,23 +655,38 @@ async fn run_app_tick<Ctx>(db: kboot_orm::Db, ctx: const Ctx&, now_ms: i64) {
     let _ = await kboot_queue::run_worker_once(db, ctx, "default", now_ms, 30000);
 }
 
-// Per-connection async task owned by `task_scope()` — `using var peer`, `using var req`, `using var resp`
-// guarantee deterministic cleanup on normal exit, error, or mid-await cancellation.
+const ASYNC_MAX_KEEPALIVE_REQS: i32 = 100;
+
+// Per-connection async task owned by `task_scope()` — reuses HTTP/1.1 Keep-Alive connections up to
+// `ASYNC_MAX_KEEPALIVE_REQS`, suppresses bodies on `HEAD`, forces `Connection: close` when draining,
+// and guarantees deterministic `using` cleanup on EOF, error, or mid-await cancellation.
+// Formally verified by specs/tla/AsyncKeepAliveDrain.tla
 async fn serve_peer_task<Ctx>(peer_lease: kboot_http::AsyncPeerLease,
                               app: AppSettings, db: kboot_orm::Db, ctx: Ctx,
                               rl: kboot_http::ThrottleLimiter, metrics: kboot_http::MetricsHandle) {
     using var peer = peer_lease;
     if !kboot_http::async_peer_valid(peer) { return; }
-    using var req = kboot_http::Request { .. };
-    if (await kboot_http::read_request_async(peer.fd, 5000, req)) == 1 {
+    var carry: u8[>..] = [];
+    var reqs_on_conn: i32 = 0;
+    loop {
+        if kboot_http::async_server_is_draining(peer.srv) || is_cancelled() { break; }
+        using var req = kboot_http::Request { .. };
+        var client_ka = false;
+        let rc = await kboot_http::read_request_async_ka(peer.fd, 5000, carry, req, client_ka);
+        if rc != 1 { break; }
+        reqs_on_conn += 1;
         using var resp = kboot_http::Response { .. };
         await handle_app_request(app, db, ctx, rl, metrics, req, resp);
-        let _ = await kboot_http::write_response_async(peer.fd, resp, 5000);
+        let draining = kboot_http::async_server_is_draining(peer.srv) || is_cancelled();
+        let keep_alive = client_ka && !draining && reqs_on_conn < ASYNC_MAX_KEEPALIVE_REQS;
+        let is_head = req.method[..req.method_len] == "HEAD";
+        if !(await kboot_http::write_response_async_ka(peer.fd, resp, keep_alive, is_head, 5000)) { break; }
+        if !keep_alive { break; }
     }
 }
 
 // Cooperative async HTTP/1.1 accept loop (100% non-blocking — composable inside `tasks::join2` / `tasks::timeout`).
-// Every accepted peer uses `using var peer = await async_server_accept_lease_async(...)` so shutdown & cancel drain cleanly!
+// Supports HTTP/1.1 Keep-Alive connection reuse and deterministic `using` drain on shutdown/cancel!
 async fn serve_async_loop<Ctx>(srv: kboot_http::AsyncServerHandle, app: AppSettings,
                                db: kboot_orm::Db, ctx: Ctx,
                                max_requests: i64 = 0, accept_poll_ms: i32 = 100) -> i64 {
@@ -646,12 +701,25 @@ async fn serve_async_loop<Ctx>(srv: kboot_http::AsyncServerHandle, app: AppSetti
         if max_requests > 0 && served >= max_requests { break; }
         using var peer = await kboot_http::async_server_accept_lease_async(srv, accept_poll_ms);
         if !kboot_http::async_peer_valid(peer) { continue; }
-        using var req = kboot_http::Request { .. };
-        if (await kboot_http::read_request_async(peer.fd, 5000, req)) == 1 {
+        var carry: u8[>..] = [];
+        var reqs_on_conn: i32 = 0;
+        loop {
+            if kboot_http::async_server_is_draining(srv) || is_cancelled() { break; }
+            if max_requests > 0 && served >= max_requests { break; }
+            using var req = kboot_http::Request { .. };
+            var client_ka = false;
+            let rc = await kboot_http::read_request_async_ka(peer.fd, 5000, carry, req, client_ka);
+            if rc != 1 { break; }
+            reqs_on_conn += 1;
             using var resp = kboot_http::Response { .. };
             await handle_app_request(app, db, ctx, rl, metrics, req, resp);
-            let _ = await kboot_http::write_response_async(peer.fd, resp, 5000);
             served += 1;
+            let draining = kboot_http::async_server_is_draining(srv) || is_cancelled();
+            let hit_limit = max_requests > 0 && served >= max_requests;
+            let keep_alive = client_ka && !draining && !hit_limit && reqs_on_conn < ASYNC_MAX_KEEPALIVE_REQS;
+            let is_head = req.method[..req.method_len] == "HEAD";
+            if !(await kboot_http::write_response_async_ka(peer.fd, resp, keep_alive, is_head, 5000)) { break; }
+            if !keep_alive { break; }
         }
     }
     let _ = await kboot_http::async_server_wait_drained(srv, 3000);

@@ -636,11 +636,11 @@ async fn kboot_routes::create_order(
     # --- All 13 Modular Subpackages (linking to grouped chapters) ---
     packages = [
         ("kboot", "core", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "Async-First prelude、task_scope 并发服务器、7 大约定命名空间（含 CQRS）、TestApp 与排空。", "Async-First prelude, task_scope concurrent server, 7 namespaces (incl. CQRS), TestApp & drain."),
-         "serve_app · TestApp"),
+         _t(zh, "Async-First prelude、HTTP/1.1 Keep-Alive 并发服务器、@HealthCheck 探针与 TestApp。", "Async-First prelude, HTTP/1.1 Keep-Alive server, @HealthCheck probes & TestApp."),
+         "serve_app · @HealthCheck"),
         ("kboot-config", "core", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "@ConfigProps 强类型绑定、W3C traceparent、调用点日志、脱敏日志、OTLP 批量追踪与 @Traced。", "@ConfigProps typed binding, W3C traceparent, src_file/src_line logs, OTLP batching & @Traced."),
-         "@ConfigProps · traceparent"),
+         _t(zh, "@ConfigProps 强类型绑定、W3C traceparent、SpanGuard(using)、@HealthCheck 与 @Traced。", "@ConfigProps typed binding, W3C traceparent, SpanGuard(using), @HealthCheck & @Traced."),
+         "@ConfigProps · SpanGuard"),
         ("kboot-ddd", "data", _t(zh, "3 篇分组文档", "3 chapters"),
          _t(zh, "12 个领域/CQRS 装饰器、编译期 CQRS 总线（dispatch_command/query）、Money 与 UnitOfWork。", "12 DDD/CQRS decorators, compile-time CQRS bus (dispatch_command/query), Money & UnitOfWork."),
          "@CommandHandler · UoW"),
@@ -669,8 +669,8 @@ async fn kboot_routes::create_order(
          _t(zh, "@WorkflowDef、记忆化 wf_step、零丢唤醒原子信号、持久化休眠与幂等逆序 Saga 补偿。", "@WorkflowDef, memoized wf_step, atomic signals, sleep & idempotent Saga."),
          "@WorkflowDef · wf_step"),
         ("kboot-mesh", "mesh", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "服务注册心跳、Round-Robin 故障转移、三态熔断器、租约围栏 Idempotency-Key 与收件箱。", "Service discovery, Round-Robin, CircuitBreaker, fenced Idempotency-Key & inbox."),
-         "CircuitBreaker · IdemKey"),
+         _t(zh, "服务发现、异步 Bulkhead 舱壁、三态熔断器、OTLP 异步导出、多算法 JWKS 与幂等收件箱。", "Service discovery, async Bulkhead, CircuitBreaker, async OTLP, multi-alg JWKS & inbox."),
+         "Bulkhead · CircuitBreaker"),
         ("kboot-cli", "mesh", _t(zh, "3 篇分组文档", "3 chapters"),
          _t(zh, "kboot doctor/new、7 个 DDD 代码生成器、kboot.dev.kcl 清单与多进程热重载代理。", "kboot doctor/new, 7 make:* generators, kboot.dev.kcl & hot-reload proxy."),
          "kboot dev · make:*"),
@@ -779,7 +779,7 @@ async fn kboot_routes::create_order(
       <div class="kb-hero-copy">
         <div class="kb-pill-note">
           <span class="kb-pill-dot" aria-hidden="true"></span>
-          <span>{_t(zh, "100% 纯 K 异步优先全栈框架 · 13 子模块 · checkfree · 25 套 TLA+", "100% Pure K Async-First · 13 Modules · checkfree · 25 TLA+ Specs")}</span>
+          <span>{_t(zh, "100% 纯 K 异步优先全栈框架 · 13 子模块 · checkfree · 27 套 TLA+", "100% Pure K Async-First · 13 Modules · checkfree · 27 TLA+ Specs")}</span>
         </div>
         <h1 id="kb-hero-title">{_t(zh, "异步优先、确定性释放的纯 K 全栈框架", "Async-first, deterministic Pure-K full-stack framework")}</h1>
         <p class="kb-hero-lead">{_t(zh, "KBoot 默认面向 async fn 与 using/dispose() 确定性资源管理（@Get / @Post / @AuthGuard / @Job / @WorkflowDef 默认异步，同步逃生口统一以 *Sync 结尾如 @GetSync），基于 task_scope 结构化并发将 HTTP/TLS 1.3、PG16 RLS、WebSocket、Inertia v2、Saga 工作流与微服务网格统一为单个原生二进制——零反射、零 GC 停顿。", "KBoot is Async-First and using/dispose()-First by default (@Get / @Post / @AuthGuard / @Job / @WorkflowDef target async fn; explicit sync escape hatches use *Sync such as @GetSync), unifying HTTP/TLS 1.3, PG16 RLS, WebSockets, Inertia v2, Saga workflows, and a service mesh over task_scope structured concurrency — zero reflection, zero GC pauses.")}</p>

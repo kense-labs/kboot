@@ -74,5 +74,9 @@ await t.post_json(ctx, "/v1/orders", "{\"customerEmail\":\"a@b.com\",\"amountCen
 assert(resp.status == 201);
 ```
 
+## 6. Declarative Actuator Probes (`@HealthCheck`) & Async HTTP/1.1 Keep-Alive
+
+Declare async probes in `namespace kboot_health` using `@HealthCheck("name")` (or `@HealthCheckSync("name")`). KBoot discovers them at compile time and aggregates them into `GET /ready` alongside SQLite `SELECT 1` (returning `200` when all UP, `503` when any check fails). `serve_app` / `serve_peer_task` also reuse HTTP/1.1 Keep-Alive connections (up to 100 requests/conn) and force `Connection: close` automatically when draining (`AsyncKeepAliveDrain.tla`).
+
 - Next: [Lifecycle, Probes & Shutdown](kboot-lifecycle.html) · [Production & Scaling](kboot-production.html)
 - Textbook: [Chapter 1 · Mental Model](../tutorial/ch01-mental-model.html)

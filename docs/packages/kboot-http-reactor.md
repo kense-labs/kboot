@@ -11,7 +11,8 @@
 | **Timeout Protection** | `reactor_set_keepalive_timeout`, `reactor_set_read_timeout`, `reactor_take_evicted` | Evicts idle Keep-Alive sockets and Slowloris partial readers |
 | **Connection Serving** | `serve_step_pipe_ex`, `serve_connection`, `serve_one` | Reusable read/wire buffers, `100 Continue`, and `keepalive_max_requests` cap |
 | **SSE Streaming** | `sse_begin`, `sse_send`, `sse_keepalive` | Safe `text/event-stream` headers and CRLF-sanitized event frames |
-| **Built-In Client** | `client_request(host, port, method, target, ct, extra_hdrs, body, timeout_ms, resp_hdrs&, resp_body&) -> i32` | Pure-K HTTP/1.1 client with automatic `Content-Length` and chunked transfer decoding |
+| **Async Keep-Alive** | `read_request_async_ka`, `write_response_async_ka`, `http_serialize_async_response_opts` | Non-blocking HTTP/1.1 Keep-Alive reuse with pipelined carry buffer, `HEAD` suppression & graceful drain (`AsyncKeepAliveDrain.tla`) |
+| **Built-In Client** | `client_request` / `client_call_async` | Pure-K HTTP/1.1 sync & borrow-free async client with automatic `Content-Length` and chunked transfer decoding |
 
 ## 2. `ServerConfig` Tuning Defaults
 

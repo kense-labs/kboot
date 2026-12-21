@@ -121,6 +121,10 @@ await t.post_json(ctx, "/v1/orders", "{\"customerEmail\":\"a@b.com\",\"amountCen
 assert(resp.status == 201);
 ```
 
+## 4.2 声明式 Actuator 就绪探针（`@HealthCheck`）与异步 HTTP/1.1 Keep-Alive
+
+在 `namespace kboot_health` 中声明 `@HealthCheck("upstream") async fn ...`（同步用 `@HealthCheckSync`），`GET /ready` 将在编译期自动发现并聚合所有探针结果（全通过返回 `200`，任一失败返回 `503`）。同时，`serve_app` / `serve_peer_task` 默认支持单连接高达 100 次 HTTP/1.1 Keep-Alive 复用并在优雅停机时自动下发 `Connection: close`（经 `AsyncKeepAliveDrain.tla` 验证）。
+
 ## 5. 常见陷阱与排障
 
 - **`root struct` 禁止放进 `AppCtx`**：`RateLimiter`、`Metrics`、`Config`、`JwtKeyRing`、`WsHub` 等均为 `root struct`，必须作为 `main()` 局部变量或模块级 `var` 声明，再按 `&` 传参。

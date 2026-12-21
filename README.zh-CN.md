@@ -24,8 +24,8 @@ KBoot 从底层的四个语言与系统原语出发，一次性打破这一对�
    依托 K 原生的 `decorator` 声明、AOP `wrap { next() }` 拦截器以及针对 `decorated<D, ...>` 和 `fields<T>` 的 `const for` 编译期展开，路由（`@Get`/`@Post`）、数据表模型（`@Table`/`@Column`）、输入校验（`@Required`/`@Email`/`@Uuid`/`@Sensitive`）、访问控制（`@RequireAuth`/`@RequireRole`/`@Throttle`）、异步任务（`@Job`/`@Scheduled`）、持久化工作流（`@WorkflowDef`）及 OpenAPI 3.1.0 文档全部在编译期完成展开。仅需一行 `import kboot.prelude;`，即可使用无命名空间前缀的简洁装饰器语法，同时保持零运行时反射损耗。
 3. **`async` 优先并发与 `using` / `dispose()` 确定性资源安全**
    全部主装饰器（`@Get`..`@Route`、`@AuthGuard`、`@RequireAuth`、`@RequireRole`、`@Throttle`、`@Middleware`、`@OpenApi`、`@Traced`、`@Job`、`@Scheduled`、`@WorkflowDef`、`@RpcEndpoint`）以及基于 `task_scope()` `scope.spawn(..., max_concurrency)` 的 `kboot::serve_app` **默认均面向 `async fn`**；同步逃生口统一以 `*Sync` 结尾（`@GetSync`、`@PostSync`、`@JobSync`、`@WorkflowDefSync`、`@TracedSync`、`RequestSync`、`ResponseSync`、`serve_app_sync`）。原生可取消 `async fn` 覆盖 HTTP/1.1、纯 K RFC 8446 TLS 1.3 + mTLS、流式 SSE / LLM、PostgreSQL v3 SCRAM-SHA-256（`PgAsyncConn`）、Redis RESP2（`AsyncRedisClient` / `AsyncLayeredCache`）、持久化任务队列、工作流信号等待以及取消安全熔断器 `CircuitBreakerHandle`。配套全栈 `using var` RAII 守卫（`Db`、`DbPool`、`PoolLease`、`TxGuard`、`StmtGuard`、`MigrationLockGuard`、`TcpSocket`、`TlsCertStore`、`JobLeaseGuard`、`WorkflowRunGuard`、`WsTunnelGuard`、`ThrottleLimiter`、`MetricsHandle`），无论正常返回、早退还是 `await` 中途取消，均严格按 LIFO 顺序释放资源。
-4. **25 套 TLA+ 形式化验证 + 编译器 `checkfree fn` 零越界证明 + 真实基础设施实测**
-   全部 **25** 套核心并发、异步取消、多算法 JWKS 轮换、异步 PG 连接池与分布式协议均通过 **TLA+ / TLC 2.19 穷举模型检验**（标准 + 大规模状态空间、源码精确行号锚点、`.frozen` 不变量摘要、死锁检测、100% 动作覆盖与缺陷突变体击杀），叠加全 12 子模块 `checkfree fn` 零越界证明，并在实时 **PostgreSQL 16（FORCE RLS + 异步 SCRAM-SHA-256）**、**Redis 8**、**KMQ**、**KFS（SigV4）** 与 **5 进程 `kpm` 集群**上通过全部端到端与 6 场高并发竞态风暴压测。框架内置 `kboot dev` 开发服务器，开箱支持按需热重载、多服务编排与 Round-Robin 开发代理。
+4. **27 套 TLA+ 形式化验证 + 编译器 `checkfree fn` 零越界证明 + 真实基础设施实测**
+   全部 **27** 套核心并发、异步取消、HTTP/1.1 Keep-Alive 优雅排空、Bulkhead 舱壁隔离、多算法 JWKS 轮换、异步 PG 连接池与分布式协议均通过 **TLA+ / TLC 2.19 穷举模型检验**（标准 + 大规模状态空间、源码精确行号锚点、`.frozen` 不变量摘要、死锁检测、100% 动作覆盖与缺陷突变体击杀），叠加全 12 子模块 `checkfree fn` 零越界证明，并在实时 **PostgreSQL 16（FORCE RLS + 异步 SCRAM-SHA-256）**、**Redis 8**、**KMQ**、**KFS（SigV4）** 与 **5 进程 `kpm` 集群**上通过全部端到端与 6 场高并发竞态风暴压测。框架内置 `kboot dev` 开发服务器，开箱支持按需热重载、多服务编排与 Round-Robin 开发代理。
 
 ---
 
@@ -176,7 +176,7 @@ make all test-examples
 make test-pg-rls
 make test-live-infra
 
-# 4. 运行全部 25 套 TLA+/TLC 形式化验证（标准 + 大规模状态空间，Fail-Closed）
+# 4. 运行全部 27 套 TLA+/TLC 形式化验证（标准 + 大规模状态空间，Fail-Closed）
 make verify
 make verify-large
 
@@ -233,9 +233,9 @@ make site
 
 ## 形式化验证与多进程并发竞态实测
 
-### 1. TLA+ / TLC 2.19 形式化验证（`specs/tla/` — 25 套规约，标准 + 大规模状态空间）
+### 1. TLA+ / TLC 2.19 形式化验证（`specs/tla/` — 27 套规约，标准 + 大规模状态空间）
 
-每份 TLA+ 规约均与核心源码精确行号锚定（`anchors.sh`）并锁定 `.frozen` 摘要，经 TLC 2.19 穷举探索（开启死锁检测、100% 动作覆盖率、Fail-Closed `VERDICT: PASS`），并逐条注入缺陷突变体证明所有不变量均具备检出能力（完整 25 套规约矩阵见 [`docs/zh/verification.md`](docs/zh/verification.md)）：
+每份 TLA+ 规约均与核心源码精确行号锚定（`anchors.sh`）并锁定 `.frozen` 摘要，经 TLC 2.19 穷举探索（开启死锁检测、100% 动作覆盖率、Fail-Closed `VERDICT: PASS`），并逐条注入缺陷突变体证明所有不变量均具备检出能力（完整 27 套规约矩阵见 [`docs/zh/verification.md`](docs/zh/verification.md)）：
 
 | 规约文件 | 验证协议 | 核心安全不变量 |
 |---|---|---|
@@ -290,7 +290,7 @@ make site
 
 | 目标平台 | 架构 | 构建命令 | 验证门禁 | Strip 后体积 |
 |---|---|---|---|---:|
-| **macOS** | ARM64 (Apple Silicon) | `k build -O3 --lto --cpu=native` | 13 子包 + 4 示例 + PG16/Redis/KMQ/KFS E2E + 25/25 TLA+ + `kpm` 竞态 | **~240 KB** |
+| **macOS** | ARM64 (Apple Silicon) | `k build -O3 --lto --cpu=native` | 13 子包 + 4 示例 + PG16/Redis/KMQ/KFS E2E + 27/27 TLA+ + `kpm` 竞态 | **~240 KB** |
 | **Linux** | ARM64 (Ubuntu / UTM) | `k build -O3 --lto --cpu=native` | 17/17 K 测试 + 16/16 纯 K 基准 | **~285 KB** |
 | **Windows 11** | x86_64 | `k build -O3` | 16/16 纯 K 基准（动态链接 `sqlite3.dll`） | **~484 KB** |
 
@@ -299,7 +299,7 @@ make site
 ## 更多文档
 
 - **在线文档站点**：[https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/)（164 页中英文文档，`.github/workflows/pages.yml` 自动部署）
-- [`docs/zh/index.md`](docs/zh/index.md) — 文档总览、9 章完整教材、全部 13 个子组件手册、架构图解、25 套 TLA+ 证明与 4 个实战小项目
+- [`docs/zh/index.md`](docs/zh/index.md) — 文档总览、9 章完整教材、全部 13 个子组件手册、架构图解、27 套 TLA+ 证明与 4 个实战小项目
 - [`README.md`](README.md) — Full English Documentation
 - [`docs/zh/roadmap.md`](docs/zh/roadmap.md) — KBoot × Kense OS 架构演进与落地路线图
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — DDD 分层架构、编译期保证与并发运行时模型

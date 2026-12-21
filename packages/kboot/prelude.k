@@ -56,9 +56,11 @@ type CacheControlSync = kboot_http::CacheControlSync;
 type DeprecatedSync = kboot_http::DeprecatedSync;
 type OpenApiSync = kboot_http::OpenApiSync;
 
-// AOP Tracing & Typed Configuration Decorators (`@Traced`, `@ConfigProps`)
+// AOP Tracing, Health Checks & Typed Configuration Decorators (`@Traced`, `@HealthCheck`, `@ConfigProps`)
 type Traced = kboot_config::Traced;
 type TracedSync = kboot_config::TracedSync;
+type HealthCheck = kboot_config::HealthCheck;
+type HealthCheckSync = kboot_config::HealthCheckSync;
 type ConfigProps = kboot_config::ConfigProps;
 type ConfigKey = kboot_config::ConfigKey;
 type ConfigRequired = kboot_config::ConfigRequired;
@@ -185,6 +187,9 @@ type PgAsyncConn = kboot_orm::PgAsyncConn;
 type PgAsyncPool = kboot_orm::PgAsyncPool;
 type PgAsyncLease = kboot_orm::PgAsyncLease;
 type W3cTraceContext = kboot_config::TraceContext;
+type SpanGuard = kboot_config::SpanGuard;
+type Bulkhead = kboot_mesh::Bulkhead;
+type BulkheadPermit = kboot_mesh::BulkheadPermit;
 type TestApp = kboot::TestApp;
 type JobLeaseGuard = kboot_queue::JobLeaseGuard;
 type WorkflowRunGuard = kboot_workflow::WorkflowRunGuard;

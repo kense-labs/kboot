@@ -4,7 +4,7 @@ Concurrency bugs—lost updates, zombie lock holders, duplicate webhook deliveri
 
 ![9-Spec TLA+ Formal Verification Matrix](diagrams/svg/tla-verification-matrix.svg)
 
-## 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 25 Specs)
+## 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 27 Specs)
 
 Every specification in `specs/tla/` is anchored to exact lines of K source (`anchors.sh`), exhaustively checked by TLC 2.19 (with deadlock detection enabled and 100% action coverage), and validated against planted mutants so every invariant is proved capable of catching real bugs.
 
@@ -35,8 +35,10 @@ Every specification in `specs/tla/` is anchored to exact lines of K source (`anc
 | [`AsyncServerShutdownDrain.tla`](../specs/tla/AsyncServerShutdownDrain.tla) | `kboot-http` | `AsyncServerHandle` graceful shutdown drain & `AsyncPeerLease` | Zero accepts after drain begins, listener closes only when `activeConns == 0`, `activeConns` matches live peer leases, CAS-idempotent listener disposal |
 | [`JwksKeyRotation.tla`](../specs/tla/JwksKeyRotation.tla) | `kboot-auth` | Multi-alg (`ES256` + `EdDSA`) OIDC JWKS rotation, sticky revocation & TTL cache | Revoked `kid` tombstones can never be resurrected by stale JWKS snapshots, zero stale-TTL or algorithm-confusion token accepts, monotonic `fetchedAt` |
 | [`PgAsyncPool.tla`](../specs/tla/PgAsyncPool.tla) | `kboot-orm` | Cancel-safe, generation-fenced Async PostgreSQL connection pool (`PgAsyncPool`) | Zero double-checkout across concurrent workers, strict bounded slot capacity, `defer` rollback on connect cancel/fail, stale `lease_gen` release rejection, zero idle sockets after close |
+| [`AsyncBulkheadIsolation.tla`](../specs/tla/AsyncBulkheadIsolation.tla) | `kboot-mesh` | Cancel-safe async `Bulkhead` concurrency isolation & `BulkheadPermit` | `inFlight <= MaxConcurrent`, exact permit & waiter conservation under mid-wait timeout/cancel, backing store freed at most once and never while in use |
+| [`AsyncKeepAliveDrain.tla`](../specs/tla/AsyncKeepAliveDrain.tla) | `kboot-http` | Async-First HTTP/1.1 Keep-Alive connection reuse & graceful drain | Exact `activeConns` conservation, zero `Connection: keep-alive` sent after drain begins, bounded requests per persistent connection, clean drain termination to 0 peers |
 
-Run all 25 specs (standard or large state-space configs):
+Run all 27 specs (standard or large state-space configs):
 
 ```bash
 make verify

@@ -19,4 +19,12 @@ var cb = CircuitBreaker { failure_threshold: 3, open_cooldown_ms: 5000, .. };
 let err = cb.call(kboot_ddd::now_ms()) { call_upstream(db) };
 ```
 
+## 2. Cancel-Safe Async `Bulkhead`, Resilient Traced RPC & Async OTLP/JWKS
+
+Formally verified by `specs/tla/AsyncBulkheadIsolation.tla` (`BoundedInFlight`, `ExactPermitConservation`, `ExactWaiterConservation`, `NeverFreedWhileInUse`):
+
+- **Bulkhead Isolation (`using`/`dispose()`)**: `using var bh = kboot_mesh::bulkhead_open(16);` + `using var permit = await kboot_mesh::bulkhead_acquire_async(bh, 200);` enforces strict concurrency caps with deterministic permit & waiter cleanup on normal exit, error, or mid-await `tasks::timeout` cancellation.
+- **Resilient Traced Async RPC**: `mesh_call_with_traceparent(call, tc)` + `await mesh_call_resilient_async(call, bh, cb, now_ms, 200, 3, 10)` composes Bulkhead, W3C `traceparent`, `CircuitBreakerHandle`, and cooperative exponential backoff retries.
+- **Async OTLP & Multi-Alg JWKS**: `otlp_make_export_call` + `await otlp_export_call_async` exports `OtlpBatcher` spans asynchronously; `jwks_remote_apply_json` + `jwks_remote_verify_multi` verifies both `ES256` and `EdDSA` while preserving sticky revocation tombstones.
+
 - Previous: [Discovery & RPC](kboot-mesh.html) · Next: [Idempotency-Key & Inbox](kboot-mesh-idempotency.html)

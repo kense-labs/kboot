@@ -1,0 +1,18 @@
+# model-check-design freeze: spec=AsyncKeepAliveDrain.tla config=AsyncKeepAliveDrain.cfg at 2026-12-21T05:26Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 65445619dac0982ebd01258cba92955ec005b0ed9819d1bbc6a1ab50dc64d1ef TypeOK
+inv aa3170302fefb3833010f7bcb668ad92e015343ffbc9d205d9a324b470daf716 ExactActiveConns
+inv d72f21b71d51461425e2c270cb719bbbd2ad4f4a4c32b79f552c9a8aefa8e31a NeverKeepAliveAfterDrain
+inv dd0109f99f10d94b5c09d91871845ded195f8d6acb940492836085a34ef9721b BoundedReqsPerConn
+inv 60c22026082daea865b784746a1dfc3a99b34c0a6db55b9dcbba5f6d662a9d2a CleanDrainTermination
+const Peers {"p1", "p2"}
+const MaxReqs 2
+action AcceptPeer
+action BeginDrain
+action Done
+action IdleCloseOrCancel
+action ReadNextReq
+action RejectDuringDrain
+action WriteRespClose
+action WriteRespKeepAlive
+deadlock on
