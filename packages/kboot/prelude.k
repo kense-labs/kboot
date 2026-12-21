@@ -1,12 +1,13 @@
-// KBoot Prelude — Opt-in unqualified decorator & core type aliases (`import kboot.prelude;`).
-// Deliberately declares NO `namespace` so applications can write bare:
-//   @Get("/v1/orders")  @Post("/v1/orders")  @RequireRole("admin")  @Throttle(60, 60000)
-//   @OpenApi(...)  @CacheControl(...)  @Deprecated(...)  @Traced(...)  @TracedAsync(...)
-//   @Table("orders")  @PrimaryKey  @Column(...)  @Indexed
-//   @Aggregate(...)  @Entity(...)  @ValueObject(...)  @EventListener(...)
-//   @Required  @MinLen(...)  @MaxLen(...)  @Range(...)  @Email  @Slug  @OneOf(...)  @PublicUrl
-//   @Sensitive  @JsonName(...)  @JsonIgnore
-//   @Job(...)  @Scheduled(...)  @WorkflowDef(...)
+// KBoot Prelude — Async-First unqualified decorator & core type aliases (`import kboot.prelude;`).
+// Primary decorators target `async fn` by default:
+//   @Get("/v1/orders")  @Post("/v1/orders")  @AuthGuard  @RequireAuth  @RequireRole("admin")
+//   @Throttle(60, 60000)  @OpenApi(...)  @CacheControl(...)  @Deprecated(...)  @Traced(...)
+//   @Job(...)  @Scheduled(...)  @WorkflowDef(...)  @RpcEndpoint(...)
+// Explicit synchronous escape hatches use the `*Sync` suffix (`on fn`):
+//   @GetSync  @PostSync  @PutSync  @PatchSync  @DeleteSync  @RouteSync
+//   @RequireAuthSync  @RequireRoleSync  @ThrottleSync  @CacheControlSync  @DeprecatedSync  @OpenApiSync
+//   @TracedSync  @JobSync  @ScheduledSync  @WorkflowDefSync  @RpcEndpointSync
+//   RequestSync  ResponseSync
 // Because K type aliases preserve nominal & decorator identity (§7.6.4 / §7.6.7),
 // all compile-time `decorated<...>` discovery engines recognize them seamlessly.
 
@@ -22,21 +23,16 @@ import kboot_workflow;
 import kboot_inertia;
 import kboot_mesh;
 
-// HTTP Route, Policy, Caching & OpenAPI Decorators
+// Async-First HTTP Route, Policy, Caching & OpenAPI Decorators (`on async fn`)
 type Get = kboot_http::Get;
 type Post = kboot_http::Post;
 type Put = kboot_http::Put;
 type Patch = kboot_http::Patch;
 type Delete = kboot_http::Delete;
 type Route = kboot_http::Route;
-type AsyncGet = kboot_http::AsyncGet;
-type AsyncPost = kboot_http::AsyncPost;
-type AsyncPut = kboot_http::AsyncPut;
-type AsyncPatch = kboot_http::AsyncPatch;
-type AsyncDelete = kboot_http::AsyncDelete;
-type AsyncRoute = kboot_http::AsyncRoute;
 type Middleware = kboot_http::Middleware;
 type UseMiddleware = kboot_http::UseMiddleware;
+type AuthGuard = kboot_http::AuthGuard;
 type RequireAuth = kboot_http::RequireAuth;
 type RequireRole = kboot_http::RequireRole;
 type Throttle = kboot_http::Throttle;
@@ -44,9 +40,25 @@ type CacheControl = kboot_http::CacheControl;
 type Deprecated = kboot_http::Deprecated;
 type OpenApi = kboot_http::OpenApi;
 
-// AOP Tracing Wrapper Decorators
+// Explicit Sync HTTP Decorators (`*Sync`, `on fn`)
+type GetSync = kboot_http::GetSync;
+type PostSync = kboot_http::PostSync;
+type PutSync = kboot_http::PutSync;
+type PatchSync = kboot_http::PatchSync;
+type DeleteSync = kboot_http::DeleteSync;
+type RouteSync = kboot_http::RouteSync;
+type MiddlewareSync = kboot_http::MiddlewareSync;
+type UseMiddlewareSync = kboot_http::UseMiddlewareSync;
+type RequireAuthSync = kboot_http::RequireAuthSync;
+type RequireRoleSync = kboot_http::RequireRoleSync;
+type ThrottleSync = kboot_http::ThrottleSync;
+type CacheControlSync = kboot_http::CacheControlSync;
+type DeprecatedSync = kboot_http::DeprecatedSync;
+type OpenApiSync = kboot_http::OpenApiSync;
+
+// AOP Tracing Wrapper Decorators (`@Traced` async-first, `@TracedSync` sync)
 type Traced = kboot_config::Traced;
-type TracedAsync = kboot_config::TracedAsync;
+type TracedSync = kboot_config::TracedSync;
 
 // ORM Model Decorators
 type Table = kboot_orm::Table;
@@ -81,18 +93,24 @@ type Sensitive = kboot_validation::Sensitive;
 type JsonName = kboot_validation::JsonName;
 type JsonIgnore = kboot_validation::JsonIgnore;
 
-// Queue, Scheduler, Workflow & Mesh Decorators
+// Queue, Scheduler, Workflow & Mesh Decorators (Async-First + `*Sync`)
 type Job = kboot_queue::Job;
-type AsyncJob = kboot_queue::AsyncJob;
+type JobSync = kboot_queue::JobSync;
 type Scheduled = kboot_queue::Scheduled;
+type ScheduledSync = kboot_queue::ScheduledSync;
 type WorkflowDef = kboot_workflow::WorkflowDef;
-type AsyncWorkflowDef = kboot_workflow::AsyncWorkflowDef;
+type WorkflowDefSync = kboot_workflow::WorkflowDefSync;
 type Service = kboot_mesh::Service;
 type RpcEndpoint = kboot_mesh::RpcEndpoint;
+type RpcEndpointSync = kboot_mesh::RpcEndpointSync;
 
-// Core Framework Types
+// Core Framework Types (Async-First `Request`/`Response` + `*Sync` variants)
 type Request = kboot_http::Request;
 type Response = kboot_http::Response;
+type RequestSync = kboot_http::RequestSync;
+type ResponseSync = kboot_http::ResponseSync;
+type ThrottleLimiter = kboot_http::ThrottleLimiter;
+type MetricsHandle = kboot_http::MetricsHandle;
 type RateLimiter = kboot_http::RateLimiter;
 type Db = kboot_orm::Db;
 type DistributedLock = kboot_orm::DistributedLock;

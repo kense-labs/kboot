@@ -2,7 +2,7 @@
 // Exercises:
 //  1. Signed Temporary URLs (valid, tampered, expired) & Hierarchical Scope RBAC
 //  2. Typed Query Binding (`bind_query<T>`), Form Binding (`bind_form_and_validate<T>`) & Weak ETag 304
-//  3. Declarative Named Middleware (`@UseMiddleware` + `@Middleware` in `namespace kboot_middleware`)
+//  3. Declarative Named Middleware (`@UseMiddlewareSync` + `@MiddlewareSync` in `namespace kboot_middleware`)
 //  4. ORM Typed Hydration (`find_by_id<T>`), `update_model<T>`, `count_models<T>`, `db_transaction` (commit & rollback)
 //  5. Durable TTL Cache (`cache_put`/`cache_get`/`cache_increment`/`cache_forget`/`cache_prune_expired`)
 //  6. Lease-Fenced `DistributedLock` (acquire, conflict, renew, expiry steal + epoch bump, stale release/renew rejection!)
@@ -56,8 +56,8 @@ struct AppCtx {
     mw_hits: i64 = 0,
 }
 
-@Middleware("require_api_key")
-fn kboot_middleware::require_api_key(ctx: AppCtx&, req: Request&, resp: Response&) -> bool {
+@MiddlewareSync("require_api_key")
+fn kboot_middleware::require_api_key(ctx: AppCtx&, req: RequestSync&, resp: ResponseSync&) -> bool {
     ctx.mw_hits += 1;
     let key = kboot_http::req_header(req, "X-Api-Key");
     if key != "kboot-secret-key" {
@@ -68,9 +68,9 @@ fn kboot_middleware::require_api_key(ctx: AppCtx&, req: Request&, resp: Response
     return true;
 }
 
-@Get("/v1/search")
-@UseMiddleware("require_api_key")
-fn kboot_routes::search_products(ctx: AppCtx&, req: Request&, resp: Response&) {
+@GetSync("/v1/search")
+@UseMiddlewareSync("require_api_key")
+fn kboot_routes::search_products(ctx: AppCtx&, req: RequestSync&, resp: ResponseSync&) {
     let _ = ctx;
     var q = SearchQuery { .. };
     let _ = kboot_http::bind_query(req, q);
@@ -79,8 +79,8 @@ fn kboot_routes::search_products(ctx: AppCtx&, req: Request&, resp: Response&) {
     kboot_http::resp_json_etag(req, resp, 200, out[..]);
 }
 
-@Post("/v1/form-login")
-fn kboot_routes::form_login(ctx: AppCtx&, req: Request&, resp: Response&) {
+@PostSync("/v1/form-login")
+fn kboot_routes::form_login(ctx: AppCtx&, req: RequestSync&, resp: ResponseSync&) {
     let _ = ctx;
     var form = LoginForm { .. };
     if !kboot_http::bind_form_and_validate(req, resp, form) { return; }
@@ -104,7 +104,7 @@ fn do_http(listener: i64, port: i32, scfg: const kboot_http::ServerConfig&,
     wire.append(body);
     assert(net::write_all(c, wire[..]));
     kboot_http::serve_one(p, scfg) { req, resp =>
-        kboot::handle_app_request(app, ctx.db, ctx, rl, metrics, req, resp) { c2, rq, rs, r =>
+        kboot::handle_app_request_sync(app, ctx.db, ctx, rl, metrics, req, resp) { c2, rq, rs, r =>
             let _ = c2; let _ = rq; let _ = rs; let _ = r;
             true
         };
@@ -215,7 +215,7 @@ fn main() {
     let rel_c, _ = kboot_orm::lock_release(db, lock_c);
     assert(rel_c);
 
-    // 5. HTTP @UseMiddleware + bind_query + Weak ETag 304 + bind_form_and_validate
+    // 5. HTTP @UseMiddlewareSync + bind_query + Weak ETag 304 + bind_form_and_validate
     var ctx = AppCtx { db: db, .. };
     var rl = RateLimiter { .. };
     var metrics = kboot_config::Metrics { .. };

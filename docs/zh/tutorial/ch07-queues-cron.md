@@ -16,9 +16,9 @@
 
 ```k
 @Job("billing", 3) // 队列名 "billing"，最大重试 3 次
-fn kboot_jobs::send_receipt(
-    db: const Db&,
-    ctx: AppCtx&,
+async fn kboot_jobs::send_receipt(
+    db: Db,
+    ctx: const AppCtx&,
     job: ClaimedJob,
     payload: const u8[:]
 ) -> DomainError {
@@ -87,7 +87,7 @@ assert(kboot_queue::batch_create(db, "april-invoices", 100, bid).is_ok());
 
 // 2. 编译期声明 5 字段 Cron 定时任务（由 serve_app 周期 tick 自动触发）
 @Scheduled("*/5 * * * *", "reconcile_ledger")
-fn kboot_jobs::reconcile_ledger(db: const Db&, ctx: AppCtx&, now_ms: i64) -> DomainError {
+async fn kboot_jobs::reconcile_ledger(db: Db, ctx: const AppCtx&, now_ms: i64) -> DomainError {
     let _ = db; let _ = ctx; let _ = now_ms;
     return kboot_ddd::ok_err();
 }

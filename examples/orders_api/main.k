@@ -55,7 +55,8 @@ struct AppCtx {
 @RequireAuth
 @CacheControl("private, max-age=5")
 @OpenApi("List paginated orders", "Orders")
-fn kboot_routes::list_orders(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::list_orders(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     let raw_page = req.query_int("page", 1);
     let page = if raw_page > 0 { raw_page } else { 1 };
     let raw_per = req.query_int("per_page", 20);
@@ -69,7 +70,8 @@ fn kboot_routes::list_orders(ctx: AppCtx&, req: Request&, resp: Response&) {
 @Get("/v1/orders/{id}")
 @RequireAuth
 @OpenApi("Get order by ID", "Orders")
-fn kboot_routes::get_order(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::get_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     let id = req.param("id");
     var row: u8[>..] = [];
     let found, err = kboot_orm::find_by_id_json<kboot_models::Order>(ctx.db, id, row);
@@ -91,7 +93,8 @@ fn enqueue_receipt_job(db: const Db&, order: const kboot_models::Order&) -> Doma
 @RequireRole("operator")
 @Throttle(60, 60000)
 @OpenApi("Create order", "Orders")
-fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     var input = CreateOrderInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 
@@ -117,18 +120,21 @@ fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
 }
 
 @Job("default", 3)
-fn kboot_jobs::send_receipt(db: const Db&, ctx: AppCtx&,
-                            job: ClaimedJob, payload: const u8[:]) -> DomainError {
-    let _ = db; let _ = ctx; let _ = job; let _ = payload;
-    return kboot_ddd::ok_err();
+async fn kboot_jobs::send_receipt(db: Db, ctx: const AppCtx&,
+                                  job_id: const u8[:], payload: const u8[:]) -> bool {
+    let _ = db; let _ = ctx; let _ = job_id; let _ = payload;
+    await yield_now();
+    return true;
 }
 
 struct RoleClaims {
     role: u8[..31] = "",
 }
 
-fn check_auth(ctx: AppCtx&, req: Request&, resp: Response&, min_role: const u8[:]) -> bool {
-    let tok = req.bearer();
+@AuthGuard
+async fn kboot_middleware::check_auth(ctx: const AppCtx&, req: Request&, resp: Response&, min_role: const u8[:]) -> bool {
+    await yield_now();
+    let tok = req.bearer_token();
     var claims: u8[>..] = [];
     if tok.len == 0 || !kboot_auth::jwt_verify_hs256_strict(tok, ctx.jwt_secret[..], kboot_ddd::now_sec(), "", "", 0, claims) {
         let _ = resp.error(kboot_ddd::err_unauthorized("invalid or expired bearer token"));
@@ -163,11 +169,5 @@ fn main() {
 
     var ctx = AppCtx { db: db, .. };
     if app.jwt_secret.len > 0 { ctx.jwt_secret = app.jwt_secret; }
-    var rl = RateLimiter { .. };
-    var metrics = kboot_config::Metrics { .. };
-
-    let rc = kboot::serve_app(app, db, ctx, rl, metrics, 10000) { c, req, resp, role =>
-        check_auth(c, req, resp, role)
-    };
-    exit(rc);
+    exit(kboot::serve_app(app, db, ctx).join());
 }

@@ -23,7 +23,7 @@ KBoot eliminates this trade-off by deriving every layer from four foundational p
 2. **Compile-Time Typed Decorators — Zero Runtime Reflection**
    K's native `decorator` system, AOP `wrap { next() }` interceptors, and `const for` specialization over `decorated<D, ...>` and `fields<T>` expand routes (`@Get`, `@Post`), persistence schemas (`@Table`, `@Column`), input validation (`@Required`, `@Email`, `@Uuid`, `@Sensitive`), security gates (`@RequireAuth`, `@RequireRole`, `@Throttle`), jobs (`@Job`, `@Scheduled`), durable workflows (`@WorkflowDef`), and OpenAPI 3.1.0 specs completely at compile time. One import (`import kboot.prelude;`) unlocks bare decorator syntax with zero runtime metadata lookups.
 3. **Async-First Concurrency & Deterministic `using` / `dispose()` Resource Safety**
-   Native cancellable `async fn` runtimes span HTTP/1.1 (`@AsyncGet`..`@AsyncRoute`, `serve_async_loop`, `AsyncServerHandle` graceful drain, `client_call_async`), Pure-K RFC 8446 TLS 1.3 + mTLS, streaming SSE/LLM, PostgreSQL v3 SCRAM-SHA-256 (`PgAsyncConn`), Redis RESP2 (`AsyncRedisClient` / `AsyncLayeredCache`), `@AsyncJob` workers, `@AsyncWorkflowDef` signal waits, and cancel-safe `CircuitBreakerHandle` (`tasks::join2` / `tasks::timeout`). Idiomatic `using var` RAII guards (`Db`, `DbPool`, `PoolLease`, `TxGuard`, `StmtGuard`, `MigrationLockGuard`, `TcpSocket`, `TlsCertStore`, `JobLeaseGuard`, `WorkflowRunGuard`, `WsTunnelGuard`) guarantee LIFO cleanup across normal returns, early errors, and mid-`await` task cancellations.
+   All primary decorators (`@Get`..`@Route`, `@AuthGuard`, `@RequireAuth`, `@RequireRole`, `@Throttle`, `@Middleware`, `@OpenApi`, `@Traced`, `@Job`, `@Scheduled`, `@WorkflowDef`, `@RpcEndpoint`) and `kboot::serve_app` (built on `task_scope()` `scope.spawn(..., max_concurrency)`) target `async fn` by default—while explicit synchronous escape hatches use the clean `*Sync` suffix (`@GetSync`, `@PostSync`, `@JobSync`, `@WorkflowDefSync`, `@TracedSync`, `RequestSync`, `ResponseSync`, `serve_app_sync`). Native cancellable `async fn` covers HTTP/1.1, Pure-K RFC 8446 TLS 1.3 + mTLS, streaming SSE/LLM, PostgreSQL v3 SCRAM-SHA-256 (`PgAsyncConn`), Redis RESP2 (`AsyncRedisClient` / `AsyncLayeredCache`), durable jobs, workflow signal waits, and cancel-safe `CircuitBreakerHandle` (`tasks::join2` / `tasks::timeout`). Idiomatic `using var` RAII guards (`Db`, `DbPool`, `PoolLease`, `TxGuard`, `StmtGuard`, `MigrationLockGuard`, `TcpSocket`, `TlsCertStore`, `JobLeaseGuard`, `WorkflowRunGuard`, `WsTunnelGuard`, `ThrottleLimiter`, `MetricsHandle`) guarantee LIFO cleanup across normal returns, early errors, and mid-`await` cancellations.
 4. **Formally Verified (23 TLA+ Specs) & Live Multi-Process Race-Tested Runtime**
    All **23** stateful concurrency, async-cancellation, and distributed protocols are exhaustively model-checked with **TLA+ / TLC 2.19** (base & large state spaces, source-line anchors, frozen invariant digests, deadlock detection, 100% action coverage, and planted mutant kills), plus verified live against **PostgreSQL 16 (FORCE RLS + async SCRAM-SHA-256)**, **Redis 8**, **KMQ**, **KFS (SigV4)**, and a **5-process `kpm` cluster** under 6 concurrent race storms. Built-in `kboot dev` (`kpm`-powered) provides selective hot reload, multi-service orchestration, and a Round-Robin dev proxy out of the box.
 
@@ -69,7 +69,8 @@ struct CreateOrderInput {
 @Post("/v1/orders")
 @Throttle(60, 60000)
 @OpenApi("Create order", "Orders")
-fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     var input = CreateOrderInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 
@@ -83,29 +84,37 @@ fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
     {
         using var tx = kboot_orm::tx_guard_begin(ctx.db);
         let err = tx.db.insert(order);
-        if kboot_ddd::is_err(err) { kboot_http::resp_error(resp, err); return; } // `using` auto-rolls back!
+        if kboot_ddd::is_err(err) { let _ = resp.error(err); return; } // `using` auto-rolls back!
         var jid: u8[>..] = [];
         let _, qerr = kboot_queue::enqueue_unique(tx.db, "default", "send_receipt", "{}", order.id[..], 0, 3, "", jid);
-        if kboot_ddd::is_err(qerr) { kboot_http::resp_error(resp, qerr); return; }
+        if kboot_ddd::is_err(qerr) { let _ = resp.error(qerr); return; }
         let cerr = kboot_orm::tx_guard_commit(tx);
-        if kboot_ddd::is_err(cerr) { kboot_http::resp_error(resp, cerr); return; }
+        if kboot_ddd::is_err(cerr) { let _ = resp.error(cerr); return; }
     }
-    kboot_http::resp_json_struct(resp, 201, order);
+    let _ = resp.json_struct(201, order);
 }
 
-@AsyncGet("/v1/orders/:id/status")
-async fn kboot_routes::order_status_async(ctx: StatusCtx&, req: AsyncRequest&, resp: AsyncResponse&) {
+@Get("/v1/orders/{id}/status")
+async fn kboot_routes::order_status(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    let _ = ctx; let _ = req;
     using var pg = await kboot_orm::pg_connect_scram_only_async("127.0.0.1", 5432, "app", "secret", "billing", 5000);
     var rows: u8[>..] = [];
     let _ = await kboot_orm::pg_exec_simple_async(pg, "SELECT 1 AS ok", rows, 5000);
-    kboot_http::async_resp_json(resp, 200, rows[..]);
+    let _ = resp.json(200, rows[..]);
 }
 
-@AsyncJob("default", 3)
-async fn kboot_jobs::send_receipt(db: Db, ctx: AppCtx&, job_id: const u8[:], payload: const u8[:]) -> bool {
+@Job("default", 3)
+async fn kboot_jobs::send_receipt(db: Db, ctx: const AppCtx&, job_id: const u8[:], payload: const u8[:]) -> bool {
     let _ = db; let _ = ctx; let _ = job_id; let _ = payload;
     await yield_now();
     return true;
+}
+
+// Explicit sync escape hatch when needed: `@GetSync`, `RequestSync`, `ResponseSync`
+@GetSync("/v1/fast-ping")
+fn kboot_routes::fast_ping(ctx: AppCtx&, req: RequestSync&, resp: ResponseSync&) {
+    let _ = ctx; let _ = req;
+    let _ = resp.json(200, "{\"ok\":true}");
 }
 ```
 

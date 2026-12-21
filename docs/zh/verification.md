@@ -31,7 +31,7 @@
 | [`QuotaReservation.tla`](../../specs/tla/QuotaReservation.tla) | `kboot-orm` | `INF-02` 两阶段额度预留、结算与释放 | `used + reserved <= Limit` 零超发、`reserved` 精确等于活跃预留和、余额非负、每笔预留至多终态结算/释放一次 |
 | [`AsyncTaskCancelDispose.tla`](../../specs/tla/AsyncTaskCancelDispose.tla) | `kboot-http` | 异步任务 `await` 取消与嵌套 `using` / `dispose()` 栈展开 | 终态零资源泄漏、幂等 `dispose()` 至多释放一次、取消必回滚未提交内层事务、严格 LIFO（先内事务后外 Socket）释放序 |
 | [`AsyncFanoutTimeout.tla`](../../specs/tla/AsyncFanoutTimeout.tla) | `kboot-mesh` | 异步扇出（`tasks::join2`/`tasks::timeout`）与取消安全熔断器 | `HalfOpen` 探针严格受限于 `MaxProbes`、超时取消后 `halfOpenInFlight` 必归零（零探针泄漏）、空闲/取消子任务 Socket 必关闭、所有取消分支确定性执行 `defer` 结算 |
-| [`AsyncJobLeaseCancel.tla`](../../specs/tla/AsyncJobLeaseCancel.tla) | `kboot-queue` | `@AsyncJob` 异步任务租约与 `JobLeaseGuard` 取消释放 | 租约围栏确保至多完成一次、中途取消必经 `dispose()` 立即释放而非滞留 `running`、空闲/终态 Worker 绝不持有活跃守卫、幂等 `dispose()` 至多执行一次 |
+| [`AsyncJobLeaseCancel.tla`](../../specs/tla/AsyncJobLeaseCancel.tla) | `kboot-queue` | `@Job` 异步任务租约与 `JobLeaseGuard` 取消释放 | 租约围栏确保至多完成一次、中途取消必经 `dispose()` 立即释放而非滞留 `running`、空闲/终态 Worker 绝不持有活跃守卫、幂等 `dispose()` 至多执行一次 |
 | [`AsyncServerShutdownDrain.tla`](../../specs/tla/AsyncServerShutdownDrain.tla) | `kboot-http` | `AsyncServerHandle` 异步服务器优雅停机排空与 `AsyncPeerLease` | 进入 `draining` 后绝不再接新连接、监听 Socket 仅在 `activeConns == 0` 后关闭、`activeConns` 与活跃连接守卫严格相等、CAS 幂等释放至多一次 |
 
 一键运行全部 23 套规约（标准配置与大规模状态空间配置）：

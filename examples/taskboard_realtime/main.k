@@ -77,7 +77,8 @@ fn kboot_listeners::on_task_created(ctx: BoardCtx&, rec: const kboot_ddd::Domain
 
 @Get("/boards/{slug}")
 @OpenApi("Render Inertia v2 Taskboard page", "Boards")
-fn kboot_routes::show_board(ctx: BoardCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::show_board(ctx: const BoardCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     let slug = req.param("slug");
     let total, err = kboot_orm::count_models<kboot_models::Task>(ctx.db);
     if !err.is_ok() { let _ = resp.error(err); return; }
@@ -86,7 +87,7 @@ fn kboot_routes::show_board(ctx: BoardCtx&, req: Request&, resp: Response&) {
     let online_cnt = kboot_realtime::presence_list_json(g_presence, slug, online_json);
 
     var page = InertiaPage { .. };
-    page.init("Boards/Show", req.path[..], "v1.0.0")
+    page.init("Boards/Show", req.path_str(), "v1.0.0")
         .with_title("KBoot Taskboard")
         .prop_str("boardSlug", slug)
         .prop_int("taskCount", total)
@@ -97,7 +98,8 @@ fn kboot_routes::show_board(ctx: BoardCtx&, req: Request&, resp: Response&) {
 
 @Post("/v1/tasks")
 @OpenApi("Create task and broadcast realtime wake", "Tasks")
-fn kboot_routes::create_task(ctx: BoardCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::create_task(ctx: const BoardCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     var input = CreateTaskInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 
@@ -121,22 +123,35 @@ fn kboot_routes::create_task(ctx: BoardCtx&, req: Request&, resp: Response&) {
     let _ = kboot_ddd::collector_record(events, "task.created", "Task", meta, corr, evt_pay[..]);
     let _ = kboot_ddd::uow_stage_events(uow, events);
 
-    let tx_err = ctx.db.transaction() {
-        let e1 = kboot_orm::insert_model(ctx.db, task);
-        if e1.is_ok() {
-            let _, e2 = kboot_orm::flush_uow_outbox(ctx.db, uow);
-            e2
-        } else {
-            e1
+    {
+        using var tx = kboot_orm::tx_guard_begin(ctx.db);
+        if !tx.active {
+            kboot_ddd::uow_rollback(uow);
+            let _ = resp.error(kboot_ddd::err_infra("tx_begin", "failed starting transaction"));
+            return;
         }
-    };
-    if !tx_err.is_ok() {
-        kboot_ddd::uow_rollback(uow);
-        let _ = resp.error(tx_err);
-        return;
+        let e1 = kboot_orm::insert_model(tx.db, task);
+        if !e1.is_ok() {
+            kboot_ddd::uow_rollback(uow);
+            let _ = resp.error(e1);
+            return;
+        }
+        let _, e2 = kboot_orm::flush_uow_outbox(tx.db, uow);
+        if !e2.is_ok() {
+            kboot_ddd::uow_rollback(uow);
+            let _ = resp.error(e2);
+            return;
+        }
+        let cerr = kboot_orm::tx_guard_commit(tx);
+        if !cerr.is_ok() {
+            kboot_ddd::uow_rollback(uow);
+            let _ = resp.error(cerr);
+            return;
+        }
     }
     let _ = kboot_ddd::uow_commit(uow);
-    let _ = kboot_ddd::uow_dispatch_listeners(uow, ctx);
+    var mctx = BoardCtx { db: ctx.db, events_seen: ctx.events_seen };
+    let _ = kboot_ddd::uow_dispatch_listeners(uow, mctx);
 
     // Warm durable TTL cache for fast reads
     var row_json: u8[>..] = [];
@@ -147,20 +162,19 @@ fn kboot_routes::create_task(ctx: BoardCtx&, req: Request&, resp: Response&) {
 
 @Get("/v1/tasks/{id}")
 @OpenApi("Fetch task (cache-aside + SQLite fallback)", "Tasks")
-fn kboot_routes::get_task(ctx: BoardCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::get_task(ctx: const BoardCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     let id = req.param("id");
     var cached: u8[>..] = [];
     if kboot_orm::cache_get(ctx.db, id, kboot_ddd::now_ms(), cached) {
-        kboot_http::resp_set_header(resp, "X-Cache", "HIT");
-        let _ = resp.json(200, cached[..]);
+        let _ = resp.header("X-Cache", "HIT").json(200, cached[..]);
         return;
     }
     var row: u8[>..] = [];
     let found, err = kboot_orm::find_by_id_json<kboot_models::Task>(ctx.db, id, row);
     if !err.is_ok() { let _ = resp.error(err); return; }
     if !found { let _ = resp.error(kboot_ddd::err_not_found("task", id)); return; }
-    kboot_http::resp_set_header(resp, "X-Cache", "MISS");
-    let _ = resp.json(200, row[..]);
+    let _ = resp.header("X-Cache", "MISS").json(200, row[..]);
 }
 
 fn apply_task_patch(task: kboot_models::Task&, patch: const TaskPatchInput&) {
@@ -190,13 +204,6 @@ fn main() {
         exit(1);
     }
 
-    var ctx = BoardCtx { db: db, .. };
-    var rl = RateLimiter { .. };
-    var metrics = kboot_config::Metrics { .. };
-
-    let rc = kboot::serve_app(app, db, ctx, rl, metrics, 5000) { c, req, resp, role =>
-        let _ = c; let _ = req; let _ = resp; let _ = role;
-        true
-    };
-    exit(rc);
+    let ctx = BoardCtx { db: db, .. };
+    exit(kboot::serve_app(app, db, ctx).join());
 }

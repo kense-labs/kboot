@@ -1,7 +1,7 @@
 # `kboot-config`：自动密钥脱敏、结构化日志与编译期 AOP 追踪
 
 > **源码位置**：`packages/kboot-config/kboot_config.k`（L306–L512, L708–L758）  
-> **核心职责**：内建 8 类高危凭据自动遮蔽引擎 `redact_secrets`、防 CRLF 注入的结构化 `Logger`，以及编译期函数耗时包装装饰器 `@Traced` / `@TracedAsync`。
+> **核心职责**：内建 8 类高危凭据自动遮蔽引擎 `redact_secrets`、防 CRLF 注入的结构化 `Logger`，以及编译期函数耗时包装装饰器 `@Traced` / `@TracedSync`。
 
 ## 1. `redact_secrets` 覆盖的 8 类凭据模式
 
@@ -45,9 +45,9 @@ let logger = Logger {
 logger.warn("upstream 502 header=Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig\nFAKE_LINE", req.trace_id[..]);
 ```
 
-## 3. 编译期 AOP 追踪：`@Traced` 与 `@TracedAsync`
+## 3. 编译期 AOP 追踪：`@Traced` 与 `@TracedSync`
 
-无需手写样板计时代码，给任意函数贴上 `@Traced("span.name")` 或 `@TracedAsync("span.name")`，编译器在函数进入与退出时自动插入纳秒级计时与原子计数统计：
+无需手写样板计时代码，给任意函数贴上 `@Traced("span.name")`（默认异步）或 `@TracedSync("span.name")`（同步），编译器在函数进入与退出时自动插入纳秒级计时与原子计数统计：
 
 ```k
 @Traced("billing.compute_tax")

@@ -18,7 +18,7 @@ import kboot_realtime;
 import kboot_queue;
 import kboot_cli;
 
-fn handle_ws_route(req: kboot_http::Request&, resp: kboot_http::Response&) {
+fn handle_ws_route(req: kboot_http::RequestSync&, resp: kboot_http::ResponseSync&) {
     if kboot_http::match_route("GET", "/ws", req) {
         if kboot_realtime::ws_upgrade_request(req, resp) {
             var buf: u8[>..] = [];
@@ -63,8 +63,8 @@ fn main() {
     let sdir = "/tmp/kboot_v030_static";
     let _ = make_dir(sdir);
     assert(write_file(str(sdir, "/hello.svg"), "<svg></svg>"));
-    var req_st = kboot_http::Request { .. };
-    var resp_st = kboot_http::Response { .. };
+    var req_st = kboot_http::RequestSync { .. };
+    var resp_st = kboot_http::ResponseSync { .. };
     assert(!kboot_http::serve_static_file(req_st, resp_st, sdir, "../etc/passwd", "public, max-age=60"));
     assert(resp_st.status == 403);
 
@@ -240,8 +240,8 @@ fn main() {
     let p2 = net::accept(listener, 1000);
     assert(net::write_all(c2,
         "GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"));
-    var req_ws = kboot_http::Request { .. };
-    var resp_ws = kboot_http::Response { .. };
+    var req_ws = kboot_http::RequestSync { .. };
+    var resp_ws = kboot_http::ResponseSync { .. };
     assert(kboot_http::read_request(p2, 65536, req_ws) == 1);
     assert(kboot_realtime::ws_upgrade_request(req_ws, resp_ws));
     // Now client sends PING + TEXT

@@ -40,7 +40,7 @@ KBoot 围绕**四项不可妥协的工程不变量**从零构建，在一个高�
 | `kboot_listeners` | `@EventListener("order.created")`、`@EventListener("*")` | `UnitOfWork` 提交后的编译期领域事件扇出（`uow_dispatch_listeners`） |
 | `kboot_jobs` | `@Job(queue, retries)`、`@Scheduled(cron, name)` | 自动发现租约队列 Worker（`run_worker_once`）与按分钟去重的 5 字段 Cron 定时任务（`tick_scheduled_jobs`） |
 | `kboot_workflows` | `@WorkflowDef(name, version)` | 自动发现并调度持久化检查点工作流（`dispatch_workflow`） |
-| **AOP 切面** | `@Traced("label")`、`@TracedAsync("label")` | 零开销 `wrap { next() }` / `wrap { await next() }` 链路追踪包装 |
+| **AOP 切面** | `@Traced("label")`、`@TracedSync("label")` | 零开销 `wrap { next() }` / `wrap { await next() }` 链路追踪包装 |
 
 ## 4. 编写 KBoot 服务的 K 语言内存与值工程要点
 

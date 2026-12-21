@@ -31,7 +31,7 @@
 ```k
 @Get("/console/tenants")
 @RequireAuth
-fn kboot_routes::console_tenants(ctx: ConsoleCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::console_tenants(ctx: const ConsoleCtx&, req: Request&, resp: Response&) {
     var rows: u8[>..] = [];
     let _, err = kboot_orm::paginate_model_json<kboot_models::Tenant>(ctx.db, "slug", false, 1, 20, rows);
     if !err.is_ok() { let _ = resp.error(err); return; }

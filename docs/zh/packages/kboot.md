@@ -10,7 +10,7 @@
 | 类别 | 裸导出符号（无需模块前缀） |
 | :--- | :--- |
 | **HTTP 路由与治理** | `@Get` `@Post` `@Put` `@Patch` `@Delete` `@Route` `@Middleware` `@UseMiddleware` `@RequireAuth` `@RequireRole` `@Throttle` `@CacheControl` `@Deprecated` `@OpenApi` |
-| **AOP 追踪** | `@Traced` `@TracedAsync` |
+| **AOP 追踪** | `@Traced` `@TracedSync` |
 | **ORM 建模** | `@Table` `@Column` `@PrimaryKey` `@Indexed` |
 | **DDD 领域建模** | `@BoundedContext` `@Aggregate` `@Entity` `@ValueObject` `@DomainEventMeta` `@EventListener` `@CommandHandler` `@QueryHandler` `@Policy` `@Invariant` |
 | **DTO 校验与 JSON** | `@Required` `@MinLen` `@MaxLen` `@Range` `@Email` `@Slug` `@Uuid` `@AlphaNum` `@OneOf` `@PublicUrl` `@Sensitive` `@JsonName` `@JsonIgnore` |
@@ -70,7 +70,7 @@ struct AppCtx { db: Db }
 
 @Get("/v1/items")
 @OpenApi("List items", "Items")
-fn kboot_routes::list_items(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::list_items(ctx: const AppCtx&, req: Request&, resp: Response&) {
     var out: u8[>..] = [];
     let _, err = kboot_orm::paginate_model_json<kboot_models::Item>(ctx.db, "id", false, req.query_int("page", 1), 20, out);
     if !err.is_ok() { let _ = resp.error(err); return; }

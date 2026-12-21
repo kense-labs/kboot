@@ -30,8 +30,8 @@
 
 ```k
 @Job("default", 3)
-fn kboot_jobs::send_receipt(
-    db: const Db&, ctx: AppCtx&, job: ClaimedJob, payload: const u8[:]
+async fn kboot_jobs::send_receipt(
+    db: Db, ctx: const AppCtx&, job: ClaimedJob, payload: const u8[:]
 ) -> DomainError {
     let _ = db; let _ = job;
     // 处理 JSON 载荷，返回 ok_err() 标记成功，返回非 ok 自动指数退避重试

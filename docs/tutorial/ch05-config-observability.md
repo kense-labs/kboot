@@ -1,6 +1,6 @@
 # Chapter 5: Config Audits, Secret-Redacted Logs, Tracing & Prometheus Metrics
 
-> **Goals**: Build 12-Factor observability with `kboot-config` — fail-fast `ConfigReport` startup checks, automatic 8-pattern `redact_secrets` structured logging, `@Traced` / `@TracedAsync` compile-time spans, and Prometheus `/metrics` with `LatencyHistogram`.
+> **Goals**: Build 12-Factor observability with `kboot-config` — fail-fast `ConfigReport` startup checks, automatic 8-pattern `redact_secrets` structured logging, `@Traced` / `@TracedSync` compile-time spans, and Prometheus `/metrics` with `LatencyHistogram`.
 
 ## 5.1 Fail-Fast `ConfigReport` Startup Auditing
 

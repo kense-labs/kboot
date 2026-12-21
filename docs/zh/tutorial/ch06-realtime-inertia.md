@@ -80,7 +80,7 @@ if kboot_http::sse_begin(sock, origin, "https://app.kense.ai", resp) {
 
 ```k
 @Get("/boards/{slug}")
-fn kboot_routes::show_board(ctx: BoardCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::show_board(ctx: const BoardCtx&, req: Request&, resp: Response&) {
     let slug = req.param("slug");
     var tasks_json: u8[>..] = [];
     let _, err = kboot_orm::paginate_model_json<kboot_models::Task>(ctx.db, "id", false, 1, 50, tasks_json);

@@ -8,7 +8,7 @@ Because `_kboot_jobs` lives inside the same SQLite/PostgreSQL database as your b
 
 ```k
 @Job("billing", 3)
-fn kboot_jobs::send_receipt(db: const Db&, ctx: AppCtx&, job: ClaimedJob, payload: const u8[:]) -> DomainError {
+async fn kboot_jobs::send_receipt(db: Db, ctx: const AppCtx&, job: ClaimedJob, payload: const u8[:]) -> DomainError {
     let _ = db; let _ = job; let _ = payload;
     ctx.receipts_sent += 1;
     return kboot_ddd::ok_err();
@@ -38,7 +38,7 @@ assert(kboot_queue::enqueue(db, "etl", "fetch_csv", "{}", 0, 3, "", j1).is_ok())
 assert(kboot_queue::enqueue_chain_next(db, j1[..], "etl", "import_rows", "{}", 3, j2).is_ok());
 
 @Scheduled("*/5 * * * *", "reconcile_ledger")
-fn kboot_jobs::reconcile_ledger(db: const Db&, ctx: AppCtx&, now_ms: i64) -> DomainError {
+async fn kboot_jobs::reconcile_ledger(db: Db, ctx: const AppCtx&, now_ms: i64) -> DomainError {
     let _ = db; let _ = ctx; let _ = now_ms;
     return kboot_ddd::ok_err();
 }

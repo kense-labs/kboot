@@ -192,24 +192,26 @@ fn main() {
         .prop_int("total", 1)
         .with_errors(bag);
 
-    var req_html = Request { method: "GET", path: "/console/tenants", .. };
-    var resp_html = Response { .. };
+    using var req_html = kboot_http::make_request("GET", "/console/tenants");
+    using var resp_html = Response { .. };
     page.render_to(req_html, resp_html);
-    assert(resp_html.status == 200 && find(resp_html.body, "data-page=") >= 0);
+    var hb: u8[>..] = []; let _ = kboot_http::resp_body_copy(resp_html, hb);
+    assert(resp_html.status == 200 && find(hb[..], "data-page=") >= 0);
 
-    var req_part = Request { method: "GET", path: "/console/tenants", .. };
-    req_part.headers.push(kboot_http::HeaderKV { name: "X-Inertia", value: "true" });
-    req_part.headers.push(kboot_http::HeaderKV { name: "X-Inertia-Version", value: "console-v1" });
-    req_part.headers.push(kboot_http::HeaderKV { name: "X-Inertia-Partial-Component", value: "Console/Tenants" });
-    req_part.headers.push(kboot_http::HeaderKV { name: "X-Inertia-Partial-Data", value: "total" });
-    var resp_part = Response { .. };
+    using var req_part = kboot_http::make_request("GET", "/console/tenants");
+    kboot_http::req_set_header(req_part, "X-Inertia", "true");
+    kboot_http::req_set_header(req_part, "X-Inertia-Version", "console-v1");
+    kboot_http::req_set_header(req_part, "X-Inertia-Partial-Component", "Console/Tenants");
+    kboot_http::req_set_header(req_part, "X-Inertia-Partial-Data", "total");
+    using var resp_part = Response { .. };
     page.render_to(req_part, resp_part);
-    assert(resp_part.status == 200 && find(resp_part.body, "\"total\":1") >= 0 && find(resp_part.body, "ap-east-1") < 0);
+    var pb: u8[>..] = []; let _ = kboot_http::resp_body_copy(resp_part, pb);
+    assert(resp_part.status == 200 && find(pb[..], "\"total\":1") >= 0 && find(pb[..], "ap-east-1") < 0);
 
-    var req_stale = Request { method: "GET", path: "/console/tenants", .. };
-    req_stale.headers.push(kboot_http::HeaderKV { name: "X-Inertia", value: "true" });
-    req_stale.headers.push(kboot_http::HeaderKV { name: "X-Inertia-Version", value: "old-v0" });
-    var resp_stale = Response { .. };
+    using var req_stale = kboot_http::make_request("GET", "/console/tenants");
+    kboot_http::req_set_header(req_stale, "X-Inertia", "true");
+    kboot_http::req_set_header(req_stale, "X-Inertia-Version", "old-v0");
+    using var resp_stale = Response { .. };
     page.render_to(req_stale, resp_stale);
     assert(resp_stale.status == 409);
 

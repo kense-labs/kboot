@@ -117,14 +117,15 @@ fn main() {
         .prop_str("boardSlug", "sprint-1")
         .prop_int("taskCount", 1)
         .prop_raw("members", members[..]);
-    var req = Request { .. };
-    req.headers.push(kboot_http::HeaderKV { name: "X-Inertia", value: "true" });
-    req.headers.push(kboot_http::HeaderKV { name: "X-Inertia-Version", value: "v1.0.0" });
-    req.headers.push(kboot_http::HeaderKV { name: "X-Inertia-Partial-Component", value: "Boards/Show" });
-    req.headers.push(kboot_http::HeaderKV { name: "X-Inertia-Partial-Data", value: "members" });
-    var resp = Response { .. };
+    using var req = kboot_http::make_request("GET", "/boards/sprint-1");
+    kboot_http::req_set_header(req, "X-Inertia", "true");
+    kboot_http::req_set_header(req, "X-Inertia-Version", "v1.0.0");
+    kboot_http::req_set_header(req, "X-Inertia-Partial-Component", "Boards/Show");
+    kboot_http::req_set_header(req, "X-Inertia-Partial-Data", "members");
+    using var resp = Response { .. };
     page.render_to(req, resp);
-    assert(resp.status == 200 && find(resp.body, "usr_alice") >= 0 && find(resp.body, "taskCount") < 0);
+    var rb: u8[>..] = []; let _ = kboot_http::resp_body_copy(resp, rb);
+    assert(resp.status == 200 && find(rb[..], "usr_alice") >= 0 && find(rb[..], "taskCount") < 0);
 
     print("taskboard_realtime mini-project test passed!");
 }

@@ -11,12 +11,13 @@ import kboot_mesh;
 
 struct PayoutCtx {
     db: Db,
-    settled: i64 = 0,
-    compensated: i64 = 0,
+    settled_ptr: u64 = 0,
+    compensated_ptr: u64 = 0,
 }
 
 @WorkflowDef("merchant_payout", 1)
-fn kboot_workflows::merchant_payout(db: const Db&, ctx: PayoutCtx&, workflow_id: const u8[:]) -> bool {
+async fn kboot_workflows::merchant_payout(db: Db, ctx: const PayoutCtx&, workflow_id: const u8[:]) -> bool {
+    await yield_now();
     var r_out: u8[>..] = [];
     let ok_r = kboot_workflow::wf_step(db, workflow_id, "reserve_funds", r_out) { out =>
         out.append("{\"ok\":true}");
@@ -32,19 +33,26 @@ fn kboot_workflows::merchant_payout(db: const Db&, ctx: PayoutCtx&, workflow_id:
     if find(sig, "\"approved\":false") >= 0 {
         let _ = kboot_workflow::wf_mark_compensated(db, workflow_id, "reserve_funds");
         let _ = kboot_workflow::wf_fail(db, workflow_id, "rejected");
-        ctx.compensated += 1;
-        return true;
+        if ctx.compensated_ptr != 0 { let _ = ffi::atomic_add_i64(ctx.compensated_ptr, 1); }
+        return false;
     }
     let _ = kboot_workflow::wf_complete(db, workflow_id, sig[..]);
-    ctx.settled += 1;
+    if ctx.settled_ptr != 0 { let _ = ffi::atomic_add_i64(ctx.settled_ptr, 1); }
     return true;
 }
 
-fn main() {
+async fn run_payout_tests() -> bool {
     using var db = kboot_orm::db_open_using(":memory:");
     assert(db.handle != 0);
     assert(kboot::bootstrap_app(db).is_ok());
-    var ctx = PayoutCtx { db: db, .. };
+
+    let settled_ptr = ffi::alloc(8);
+    let comp_ptr = ffi::alloc(8);
+    assert(settled_ptr != 0 && comp_ptr != 0);
+    defer { ffi::free(settled_ptr); ffi::free(comp_ptr); };
+    ffi::atomic_store_i64(settled_ptr, 0);
+    ffi::atomic_store_i64(comp_ptr, 0);
+    let ctx = PayoutCtx { db: db, settled_ptr: settled_ptr, compensated_ptr: comp_ptr };
 
     // 1. Checked Money + Zero-Downtime JWT Key Rotation + Hash-Only API Keys
     let m1, ok1 = kboot_ddd::money_new(25000, "USD");
@@ -63,22 +71,22 @@ fn main() {
     kboot_auth::api_key_generate("kb_live", raw_key, key_hash);
     assert(kboot_auth::api_key_verify(raw_key[..], key_hash[..]));
 
-    // 2. Durable Workflow: Approved Settlement Path
+    // 2. Async Durable Workflow: Approved Settlement Path
     var wf1: u8[>..] = [];
     assert(kboot_workflow::wf_start(db, "merchant_payout", "m_acme", "{\"amount\":30000}", wf1).is_ok());
-    let f1, e1 = kboot_workflow::dispatch_workflow(db, ctx, wf1[..]);
-    assert(!f1 && e1.is_ok() && ctx.settled == 0);
+    let f1 = await kboot_workflow::dispatch_workflow(db, ctx, wf1[..]);
+    assert(!f1 && ffi::atomic_load_i64(settled_ptr) == 0);
     assert(kboot_workflow::wf_deliver_signal(db, wf1[..], "compliance.decision", "{\"approved\":true}").is_ok());
-    let f2, e2 = kboot_workflow::dispatch_workflow(db, ctx, wf1[..]);
-    assert(f2 && e2.is_ok() && ctx.settled == 1);
+    let f2 = await kboot_workflow::dispatch_workflow(db, ctx, wf1[..]);
+    assert(f2 && ffi::atomic_load_i64(settled_ptr) == 1);
 
-    // 3. Durable Workflow: Rejected -> Saga Compensation Path
+    // 3. Async Durable Workflow: Rejected -> Saga Compensation Path
     var wf2: u8[>..] = [];
     assert(kboot_workflow::wf_start(db, "merchant_payout", "m_risk", "{\"amount\":999999}", wf2).is_ok());
-    let _, _ = kboot_workflow::dispatch_workflow(db, ctx, wf2[..]);
+    let _ = await kboot_workflow::dispatch_workflow(db, ctx, wf2[..]);
     assert(kboot_workflow::wf_deliver_signal(db, wf2[..], "compliance.decision", "{\"approved\":false}").is_ok());
-    let _, _ = kboot_workflow::dispatch_workflow(db, ctx, wf2[..]);
-    assert(ctx.compensated == 1);
+    let _ = await kboot_workflow::dispatch_workflow(db, ctx, wf2[..]);
+    assert(ffi::atomic_load_i64(comp_ptr) == 1);
     var st2: u8[>..] = [];
     assert(kboot_workflow::wf_status(db, wf2[..], st2) && st2[..] == "failed");
 
@@ -95,7 +103,6 @@ fn main() {
     let got_p, _ = kboot_queue::claim_next_with_lease(db, "payouts", kboot_ddd::now_ms() + 1000, 5000, j_parent, j_pay);
     assert(got_p && j_parent.id[..] == parent_id[..]);
     assert(kboot_queue::job_complete(db, j_parent).is_ok());
-    // Parent completed -> child automatically transitioned from waiting_chain to pending!
     assert(kboot_queue::queue_count_status(db, "payouts", "pending") == 1);
 
     // 5. Mesh CircuitBreaker & Fenced Idempotency-Key
@@ -103,8 +110,8 @@ fn main() {
     assert(kboot_mesh::cb_allow(cb, 1000));
     kboot_mesh::cb_record_failure(cb, 1000);
     kboot_mesh::cb_record_failure(cb, 1010);
-    assert(!kboot_mesh::cb_allow(cb, 1100)); // Open fast-fail!
-    assert(kboot_mesh::cb_allow(cb, 1600));  // HalfOpen probe allowed after cooldown!
+    assert(!kboot_mesh::cb_allow(cb, 1100));
+    assert(kboot_mesh::cb_allow(cb, 1600));
     kboot_mesh::cb_record_success(cb);
     assert(cb.state == kboot_mesh::CB_CLOSED);
 
@@ -115,6 +122,10 @@ fn main() {
     assert(comp_ok);
     let ist2, _ = kboot_mesh::idempotency_begin_fenced(db, "payout:req-1", "sha256_abc", 2100, 30000, epoch, cst, cbody);
     assert(ist2 == kboot_mesh::IDEM_REPLAY && cst == 202 && cbody[..] == "{\"workflow_id\":\"wf_1\"}");
+    return true;
+}
 
-    print("payout_saga mini-project test passed!");
+fn main() {
+    assert(run_payout_tests().join());
+    print("payout_saga async-first mini-project test passed!");
 }

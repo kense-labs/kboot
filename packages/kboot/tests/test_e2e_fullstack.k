@@ -34,7 +34,7 @@ struct CreateHookInput {
 }
 
 fn handle_e2e_http(db: const kboot_orm::Db&, rl: kboot_http::RateLimiter&,
-                   req: kboot_http::Request&, resp: kboot_http::Response&) {
+                   req: kboot_http::RequestSync&, resp: kboot_http::ResponseSync&) {
     if kboot_http::match_route("GET", "/health", req) {
         let app = kboot::configure("KBoot-E2E", "0.2.0");
         kboot::handle_health(app, resp);

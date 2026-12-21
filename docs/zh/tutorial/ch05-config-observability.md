@@ -1,6 +1,6 @@
 # 第 5 章：配置审计、自动脱敏日志、AOP 追踪与 Prometheus 指标
 
-> 本章目标：构建符合 12-Factor 生产规范的可观测底座——使用 `Config` + `ConfigReport` 在启动第 1 毫秒一次性报告全部缺失必填项，利用 `Logger` 与 `redact_secrets` 防止密钥/JWT 泄漏到日志，结合 `@Traced` / `@TracedAsync` 进行零侵入耗时追踪，并暴露标准 `/metrics` Prometheus 文本接口。
+> 本章目标：构建符合 12-Factor 生产规范的可观测底座——使用 `Config` + `ConfigReport` 在启动第 1 毫秒一次性报告全部缺失必填项，利用 `Logger` 与 `redact_secrets` 防止密钥/JWT 泄漏到日志，结合 `@Traced` / `@TracedSync` 进行零侵入耗时追踪，并暴露标准 `/metrics` Prometheus 文本接口。
 
 ## 5.1 配置分层优先级与 Fail-Fast 必填审计
 
@@ -61,9 +61,9 @@ logger.info("upstream retry header=Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig key=s
 
 同时，纯文本模式会自动调用 `append_log_plain_sanitized` 过滤控制字符与换行符，杜绝 **CRLF 日志注入伪造（Log Forging）**。
 
-## 5.3 编译期 AOP 耗时追踪：`@Traced` 与 `@TracedAsync`
+## 5.3 编译期 AOP 耗时追踪：`@Traced` 与 `@TracedSync`
 
-无需手写重复的 `let t0 = now_ns(); defer { ... }`，`kboot-config` 提供编译期函数包装装饰器 `@Traced`（同步函数）与 `@TracedAsync`（异步函数）：
+无需手写重复的 `let t0 = now_ns(); defer { ... }`，`kboot-config` 提供编译期函数包装装饰器 `@Traced`（异步优先默认）与 `@TracedSync`（同步逃生口）：
 
 ```k
 @Traced("billing.calculate_invoice")

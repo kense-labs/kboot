@@ -10,7 +10,7 @@
 | Group | Unqualified Exports |
 | :--- | :--- |
 | **HTTP & Governance** | `@Get` `@Post` `@Put` `@Patch` `@Delete` `@Route` `@Middleware` `@UseMiddleware` `@RequireAuth` `@RequireRole` `@Throttle` `@CacheControl` `@Deprecated` `@OpenApi` |
-| **AOP Tracing** | `@Traced` `@TracedAsync` |
+| **AOP Tracing** | `@Traced` `@TracedSync` |
 | **ORM & DDD** | `@Table` `@Column` `@PrimaryKey` `@Indexed` `@BoundedContext` `@Aggregate` `@Entity` `@ValueObject` `@DomainEventMeta` `@EventListener` `@CommandHandler` `@QueryHandler` `@Policy` `@Invariant` |
 | **Validation & JSON** | `@Required` `@MinLen` `@MaxLen` `@Range` `@Email` `@Slug` `@Uuid` `@AlphaNum` `@OneOf` `@PublicUrl` `@Sensitive` `@JsonName` `@JsonIgnore` |
 | **Async & Mesh** | `@Job` `@Scheduled` `@WorkflowDef` `@Service` `@RpcEndpoint` |

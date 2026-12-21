@@ -35,7 +35,7 @@ fn handle_ws_upgrade(sock: i64, req: const Request&, resp: Response&, user_id: c
 
 ```k
 @Get("/boards/{slug}")
-fn kboot_routes::show_board(ctx: BoardCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::show_board(ctx: const BoardCtx&, req: Request&, resp: Response&) {
     var tasks_json: u8[>..] = [];
     let _, err = kboot_orm::paginate_model_json<kboot_models::Task>(ctx.db, "id", false, 1, 50, tasks_json);
     if !err.is_ok() { let _ = resp.error(err); return; }

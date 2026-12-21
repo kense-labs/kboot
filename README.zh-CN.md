@@ -23,7 +23,7 @@ KBoot 从底层的四个语言与系统原语出发，一次性打破这一对�
 2. **编译期类型化装饰器——零运行时反射开销**
    依托 K 原生的 `decorator` 声明、AOP `wrap { next() }` 拦截器以及针对 `decorated<D, ...>` 和 `fields<T>` 的 `const for` 编译期展开，路由（`@Get`/`@Post`）、数据表模型（`@Table`/`@Column`）、输入校验（`@Required`/`@Email`/`@Uuid`/`@Sensitive`）、访问控制（`@RequireAuth`/`@RequireRole`/`@Throttle`）、异步任务（`@Job`/`@Scheduled`）、持久化工作流（`@WorkflowDef`）及 OpenAPI 3.1.0 文档全部在编译期完成展开。仅需一行 `import kboot.prelude;`，即可使用无命名空间前缀的简洁装饰器语法，同时保持零运行时反射损耗。
 3. **`async` 优先并发与 `using` / `dispose()` 确定性资源安全**
-   原生可取消 `async fn` 覆盖 HTTP/1.1（`@AsyncGet`..`@AsyncRoute`、`serve_async_loop`、`AsyncServerHandle` 优雅停机排空、`client_call_async`）、纯 K RFC 8446 TLS 1.3 + mTLS、流式 SSE / LLM、PostgreSQL v3 SCRAM-SHA-256（`PgAsyncConn`）、Redis RESP2（`AsyncRedisClient` / `AsyncLayeredCache`）、`@AsyncJob` 异步队列、`@AsyncWorkflowDef` 信号等待以及取消安全熔断器 `CircuitBreakerHandle`（无缝组合 `tasks::join2` / `tasks::timeout`）。配套全栈 `using var` RAII 守卫（`Db`、`DbPool`、`PoolLease`、`TxGuard`、`StmtGuard`、`MigrationLockGuard`、`TcpSocket`、`TlsCertStore`、`JobLeaseGuard`、`WorkflowRunGuard`、`WsTunnelGuard`），无论正常返回、早退还是 `await` 中途取消，均严格按 LIFO 顺序释放资源。
+   全部主装饰器（`@Get`..`@Route`、`@AuthGuard`、`@RequireAuth`、`@RequireRole`、`@Throttle`、`@Middleware`、`@OpenApi`、`@Traced`、`@Job`、`@Scheduled`、`@WorkflowDef`、`@RpcEndpoint`）以及基于 `task_scope()` `scope.spawn(..., max_concurrency)` 的 `kboot::serve_app` **默认均面向 `async fn`**；同步逃生口统一以 `*Sync` 结尾（`@GetSync`、`@PostSync`、`@JobSync`、`@WorkflowDefSync`、`@TracedSync`、`RequestSync`、`ResponseSync`、`serve_app_sync`）。原生可取消 `async fn` 覆盖 HTTP/1.1、纯 K RFC 8446 TLS 1.3 + mTLS、流式 SSE / LLM、PostgreSQL v3 SCRAM-SHA-256（`PgAsyncConn`）、Redis RESP2（`AsyncRedisClient` / `AsyncLayeredCache`）、持久化任务队列、工作流信号等待以及取消安全熔断器 `CircuitBreakerHandle`。配套全栈 `using var` RAII 守卫（`Db`、`DbPool`、`PoolLease`、`TxGuard`、`StmtGuard`、`MigrationLockGuard`、`TcpSocket`、`TlsCertStore`、`JobLeaseGuard`、`WorkflowRunGuard`、`WsTunnelGuard`、`ThrottleLimiter`、`MetricsHandle`），无论正常返回、早退还是 `await` 中途取消，均严格按 LIFO 顺序释放资源。
 4. **23 套 TLA+ 形式化验证 + 真实基础设施与多进程竞态实测**
    全部 **23** 套核心并发、异步取消与分布式协议均通过 **TLA+ / TLC 2.19 穷举模型检验**（标准 + 大规模状态空间、源码精确行号锚点、`.frozen` 不变量摘要、死锁检测、100% 动作覆盖与缺陷突变体击杀），并在实时 **PostgreSQL 16（FORCE RLS + 异步 SCRAM-SHA-256）**、**Redis 8**、**KMQ**、**KFS（SigV4）** 与 **5 进程 `kpm` 集群**上通过全部端到端与 6 场高并发竞态风暴压测。框架内置 `kboot dev` 开发服务器，开箱支持按需热重载、多服务编排与 Round-Robin 开发代理。
 
@@ -69,7 +69,8 @@ struct CreateOrderInput {
 @Post("/v1/orders")
 @Throttle(60, 60000)
 @OpenApi("Create order", "Orders")
-fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     var input = CreateOrderInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 
@@ -83,29 +84,37 @@ fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
     {
         using var tx = kboot_orm::tx_guard_begin(ctx.db);
         let err = tx.db.insert(order);
-        if kboot_ddd::is_err(err) { kboot_http::resp_error(resp, err); return; } // `using` 自动回滚！
+        if kboot_ddd::is_err(err) { let _ = resp.error(err); return; } // `using` 自动回滚！
         var jid: u8[>..] = [];
         let _, qerr = kboot_queue::enqueue_unique(tx.db, "default", "send_receipt", "{}", order.id[..], 0, 3, "", jid);
-        if kboot_ddd::is_err(qerr) { kboot_http::resp_error(resp, qerr); return; }
+        if kboot_ddd::is_err(qerr) { let _ = resp.error(qerr); return; }
         let cerr = kboot_orm::tx_guard_commit(tx);
-        if kboot_ddd::is_err(cerr) { kboot_http::resp_error(resp, cerr); return; }
+        if kboot_ddd::is_err(cerr) { let _ = resp.error(cerr); return; }
     }
-    kboot_http::resp_json_struct(resp, 201, order);
+    let _ = resp.json_struct(201, order);
 }
 
-@AsyncGet("/v1/orders/:id/status")
-async fn kboot_routes::order_status_async(ctx: StatusCtx&, req: AsyncRequest&, resp: AsyncResponse&) {
+@Get("/v1/orders/{id}/status")
+async fn kboot_routes::order_status(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    let _ = ctx; let _ = req;
     using var pg = await kboot_orm::pg_connect_scram_only_async("127.0.0.1", 5432, "app", "secret", "billing", 5000);
     var rows: u8[>..] = [];
     let _ = await kboot_orm::pg_exec_simple_async(pg, "SELECT 1 AS ok", rows, 5000);
-    kboot_http::async_resp_json(resp, 200, rows[..]);
+    let _ = resp.json(200, rows[..]);
 }
 
-@AsyncJob("default", 3)
-async fn kboot_jobs::send_receipt(db: Db, ctx: AppCtx&, job_id: const u8[:], payload: const u8[:]) -> bool {
+@Job("default", 3)
+async fn kboot_jobs::send_receipt(db: Db, ctx: const AppCtx&, job_id: const u8[:], payload: const u8[:]) -> bool {
     let _ = db; let _ = ctx; let _ = job_id; let _ = payload;
     await yield_now();
     return true;
+}
+
+// 如需同步逃生口，统一使用 `*Sync` 后缀（`@GetSync` / `RequestSync` / `ResponseSync`）
+@GetSync("/v1/fast-ping")
+fn kboot_routes::fast_ping(ctx: AppCtx&, req: RequestSync&, resp: ResponseSync&) {
+    let _ = ctx; let _ = req;
+    let _ = resp.json(200, "{\"ok\":true}");
 }
 ```
 

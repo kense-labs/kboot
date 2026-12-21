@@ -227,24 +227,25 @@ struct kboot_models::Order {
         (
             "route",
             "02",
-            _t(zh, "叠加声明式路由、角色守卫与 128B LUT 校验", "Add Declarative Route, Role Guard & 128B LUT Validation"),
-            _t(zh, "保留刚刚定义的模型上下文，直接叠加 @Post / @RequireRole / @Throttle 与 bind_and_validate。编译期展开 Prefix8 静态路由表与 /openapi.json。", "Keep the model context and layer @Post, @RequireRole, @Throttle, and bind_and_validate. K compiles a static Prefix8 router and /openapi.json."),
+            _t(zh, "叠加异步优先声明式路由、角色守卫与 128B LUT 校验", "Add Async-First Route, Role Guard & 128B LUT Validation"),
+            _t(zh, "默认即异步（@Get / @Post / @AuthGuard 均面向 async fn，同步逃生口统一使用 @GetSync / @PostSync）。编译期展开静态路由分发器、限流器与 /openapi.json。", "Async-First by default (@Get / @Post / @AuthGuard target async fn; explicit sync escape hatches use @GetSync / @PostSync). K compiles a static router, rate limiter, and /openapi.json."),
             [
                 _t(zh, "128 字节查找表校验，一次性收集全部字段返回 422 JSON", "128B LUT validation collects every field error into 422 JSON"),
-                _t(zh, "20 路由分发实测 58.55M–80.13M ops/s，领先 matchit 1.11x+", "20-route dispatch up to 80.13M ops/s, beating matchit 1.11x+"),
+                _t(zh, "默认 async fn 无缝接入 await 与 task_scope 并发服务器", "Default async fn handlers compose directly with await & task_scope"),
             ],
             "examples/orders_api/main.k",
-            "kboot-http · kboot-validation",
+            "kboot-http · Async-First",
             "k",
             f"{pkg_base}kboot-http.html",
             f"{tut_base}ch02-http-validation.html",
-            _t(zh, "第 2 步 · 静态注册路由、限流桶与 OpenAPI 3.1.0", "Step 2 · Static route dispatch, rate limit & OpenAPI 3.1.0"),
-            _t(zh, "请求管线 -> JWT 角色守卫 -> @Throttle 限流 -> 422 校验 -> Prefix8 零反射", "Pipeline -> JWT role guard -> @Throttle -> 422 validation -> 0 reflection"),
-            [8, 9, 10, 11, 12, 13, 14, 15, 16, 17],
-            [8, 9, 10, 11, 15, 16],
+            _t(zh, "第 2 步 · 异步优先静态路由、@AuthGuard 守卫与 OpenAPI 3.1.0", "Step 2 · Async-First static routes, @AuthGuard & OpenAPI 3.1.0"),
+            _t(zh, "task_scope 并发 -> @AuthGuard -> @Throttle -> 422 校验 -> 0 反射", "task_scope -> @AuthGuard -> @Throttle -> 422 validation -> 0 reflection"),
+            [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
+            [8, 9, 10, 11, 12, 16, 17],
             {
-                10: (_t(zh, "@Throttle(60, 60000)", "@Throttle(60, 60000)"), _t(zh, "编译期绑定线程安全滑动窗口限流器，超限自动返回 429 + Retry-After", "Compile-time thread-safe sliding-window limiter returning 429 + Retry-After")),
-                16: (_t(zh, "bind_and_validate", "bind_and_validate"), _t(zh, "单遍 JSON 解析 + @Required/@Email/@Range 校验，失败自动输出 422", "Single-pass JSON decode + decorator validation returning structured 422")),
+                10: (_t(zh, "@Throttle(60, 60000)", "@Throttle(60, 60000)"), _t(zh, "编译期绑定无锁原子滑动窗口限流器，超限自动返回 429 + Retry-After", "Compile-time lock-free sliding-window limiter returning 429 + Retry-After")),
+                12: (_t(zh, "async fn 默认路由", "Async-First Route"), _t(zh, "@Post 默认绑定 async fn（同步逃生口用 @PostSync）；req/resp 支持跨 await 借用", "@Post targets async fn by default (use @PostSync for sync); req/resp survive await")),
+                17: (_t(zh, "bind_and_validate", "bind_and_validate"), _t(zh, "单遍 JSON 解析 + @Required/@Email/@Range 校验，失败自动输出 422", "Single-pass JSON decode + decorator validation returning structured 422")),
             },
             """import kboot.prelude;
 
@@ -257,9 +258,10 @@ struct CreateOrderInput {
 @RequireRole("operator")
 @Throttle(60, 60000)
 @OpenApi("Create order", "Orders")
-fn kboot_routes::create_order(
-    ctx: AppCtx&, req: Request&, resp: Response&
+async fn kboot_routes::create_order(
+    ctx: const AppCtx&, req: Request&, resp: Response&
 ) {
+    await yield_now();
     var input = CreateOrderInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
     let _ = resp.json(201, "{\\"status\\":\\"created\\"}");
@@ -268,45 +270,43 @@ fn kboot_routes::create_order(
         (
             "tx_outbox",
             "03",
-            _t(zh, "注入 ACID 事务、CAS 乐观锁与事务外箱", "Inject ACID Transaction, CAS Lock & Transactional Outbox"),
-            _t(zh, "同一个 create_order 处理器继续演进：用 EventCollector + UnitOfWork 暂存领域事件，在 db.transaction() 内同事务落库 + 写入外箱，回滚零幻影事件。", "Evolve the same handler: stage events in EventCollector + UnitOfWork and commit DB mutation + Outbox atomically inside db.transaction()."),
+            _t(zh, "注入 using var 确定性事务、CAS 乐观锁与事务外箱", "Inject using var RAII Transaction, CAS Lock & Transactional Outbox"),
+            _t(zh, "同一个 async fn create_order 处理器继续演进：用 using var tx = tx_guard_begin(ctx.db) 自动管理回滚，同事务完成 CAS 更新与 Outbox 外箱落库，早退或异步取消零泄漏。", "Evolve the same async handler: manage rollback deterministically with using var tx = tx_guard_begin(ctx.db) so early returns or async task cancellation never leak locks or phantom events."),
             [
-                _t(zh, "db_cas_version 冲突自动映射 HTTP 409，绝不静默丢更新", "db_cas_version conflicts map to HTTP 409 (zero lost updates)"),
-                _t(zh, "经 OptimisticLock.tla 与 OutboxRelay.tla 穷举证明", "Formally verified by OptimisticLock.tla & OutboxRelay.tla"),
+                _t(zh, "using var tx 在早退或 async 取消时自动 ROLLBACK，零连接/事务泄漏", "using var tx auto-rolls back on early return or async cancel"),
+                _t(zh, "经 OptimisticLock.tla、OutboxRelay.tla 与 AsyncTaskCancelDispose.tla 证明", "Verified by OptimisticLock.tla, OutboxRelay.tla & AsyncTaskCancelDispose.tla"),
             ],
             "examples/orders_api/main.k",
-            "kboot-ddd · kboot-orm",
+            "kboot-ddd · kboot-orm · using RAII",
             "k",
             f"{pkg_base}kboot-orm-transactions.html",
             f"{tut_base}ch04-orm-transactions.html",
-            _t(zh, "第 3 步 · 业务写入与 Outbox 事件同事务原子提交", "Step 3 · Atomic DB write + Outbox event commit"),
-            _t(zh, "TLC 2.19 验证 -> NoLostUpdate · NoPhantomOutbox · PublishCommitAtMostOnce", "TLC 2.19 verified -> NoLostUpdate · NoPhantomOutbox · PublishCommitAtMostOnce"),
-            [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
-            [9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
+            _t(zh, "第 3 步 · using var tx 确定性事务 + CAS + Outbox 原子提交", "Step 3 · using var tx RAII transaction + CAS + Outbox commit"),
+            _t(zh, "TLC 2.19 验证 -> NoLostUpdate · NoPhantomOutbox · CancelSafeDispose", "TLC 2.19 verified -> NoLostUpdate · NoPhantomOutbox · CancelSafeDispose"),
+            [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+            [11, 12, 13, 14, 15, 16, 17, 18, 19],
             {
-                10: (_t(zh, "UnitOfWork", "UnitOfWork"), _t(zh, "事件先暂存在内存工作单元，绝不在事务提交前提前发包", "Stages domain events in memory — never leaks before DB commit")),
-                16: (_t(zh, "flush_uow_outbox", "flush_uow_outbox"), _t(zh, "与 db_cas_version 共享同一事务，回滚时自动撤销全部事件", "Shares the ACID transaction with CAS; rollback drops every staged event")),
+                12: (_t(zh, "using var tx", "using var tx"), _t(zh, "作用域退出或 async 取消自动触发 dispose() 回滚未提交事务", "Automatically rolls back uncommitted transactions via dispose() on exit or cancel")),
+                15: (_t(zh, "flush_uow_outbox", "flush_uow_outbox"), _t(zh, "与 db_cas_version 共享同一事务，回滚时自动撤销全部事件", "Shares the ACID transaction with CAS; rollback drops every staged event")),
             },
             """import kboot.prelude;
 
 @Post("/v1/orders")
 @RequireRole("operator")
 @Throttle(60, 60000)
-fn kboot_routes::create_order(
-    ctx: AppCtx&, req: Request&, resp: Response&
+async fn kboot_routes::create_order(
+    ctx: const AppCtx&, req: Request&, resp: Response&
 ) {
     var events = EventCollector { .. };
     var uow = UnitOfWork { .. };
-    let _ = meta.touch();
-    let _ = events.record("order.paid", "Order", meta, corr, req.body[..]);
     let _ = uow.begin().and_then() { uow.stage_events(events) };
-    let tx_err = ctx.db.transaction() {
-        kboot_orm::db_cas_version(ctx.db, "orders", meta).and_then() {
-            let _, e2 = kboot_orm::flush_uow_outbox(ctx.db, uow); e2
-        }
+    using var tx = kboot_orm::tx_guard_begin(ctx.db);
+    let tx_err = kboot_orm::db_cas_version(tx.db, "orders", meta).and_then() {
+        let _, e2 = kboot_orm::flush_uow_outbox(tx.db, uow); e2
     };
     if !tx_err.is_ok() { let _ = uow.rollback(); let _ = resp.error(tx_err); return; }
-    let _ = meta.mark_persisted();
+    let cerr = kboot_orm::tx_guard_commit(tx);
+    if !cerr.is_ok() { let _ = uow.rollback(); let _ = resp.error(cerr); return; }
     let _ = uow.commit();
     let _ = resp.json(201, "{\\"status\\":\\"created\\"}");
 }""",
@@ -314,52 +314,53 @@ fn kboot_routes::create_order(
         (
             "workflow",
             "04",
-            _t(zh, "升级持久化工作流、零丢唤醒信号与 Saga 补偿", "Add Memoized Workflow, Atomic Signals & Saga Compensation"),
-            _t(zh, "跨小时/跨天长流程直接标注 @WorkflowDef：记忆化 wf_step 防止崩溃重放二次扣款，wf_wait_signal_checked 原子停泊等待审批，拒绝时幂等逆序补偿。", "Annotate long-running flows with @WorkflowDef: memoized wf_step prevents double charges across crash replays, atomic signals prevent lost wakeups, and failed flows compensate idempotently."),
+            _t(zh, "升级异步持久化工作流、非阻塞信号等待与 Saga 补偿", "Add Async Memoized Workflow, Non-Blocking Signals & Saga Compensation"),
+            _t(zh, "跨小时/跨天长流程直接标注异步 @WorkflowDef（同步版本用 @WorkflowDefSync）：记忆化 wf_step 防二次扣款，await wf_wait_signal_async 非阻塞等待审批，拒绝时幂等逆序补偿。", "Annotate long-running flows with async @WorkflowDef (or @WorkflowDefSync): memoized wf_step prevents double charges, await wf_wait_signal_async parks non-blockingly, and rejections compensate idempotently."),
             [
-                _t(zh, "零外部 Temporal 集群，嵌入式持久化状态机直连业务库", "Embedded durable state machine — zero external Temporal cluster"),
-                _t(zh, "经 WorkflowSignal.tla 与 JobQueueLease.tla 验证", "Formally verified by WorkflowSignal.tla & JobQueueLease.tla"),
+                _t(zh, "零外部 Temporal 集群，WorkflowRunGuard 在 async 取消时自动安全收口", "Embedded durable state machine with cancel-safe WorkflowRunGuard"),
+                _t(zh, "经 WorkflowSignal.tla、JobQueueLease.tla 与 AsyncJobLeaseCancel.tla 验证", "Formally verified by WorkflowSignal.tla & AsyncJobLeaseCancel.tla"),
             ],
             "examples/payout_saga/main.k",
             "kboot-queue · kboot-workflow",
             "k",
             f"{pkg_base}kboot-workflow-signals-saga.html",
             f"{tut_base}ch08-workflows-saga.html",
-            _t(zh, "第 4 步 · 记忆化步骤 + 原子信号等待 + 幂等逆序补偿", "Step 4 · Memoized steps + atomic signal wait + idempotent Saga"),
+            _t(zh, "第 4 步 · 异步 @WorkflowDef + 非阻塞 await 信号 + 逆序补偿", "Step 4 · Async @WorkflowDef + non-blocking await signal + Saga"),
             _t(zh, "TLC 2.19 验证 -> NoLostWakeup · SignalConsumedAtMostOnce · 逆序补偿", "TLC 2.19 verified -> NoLostWakeup · SignalConsumedAtMostOnce · Idempotent Saga"),
-            [7, 8, 9, 10, 12, 13, 14, 16, 17, 18],
-            [7, 8, 12, 13, 17, 18],
+            [4, 5, 6, 7, 8, 9, 12, 13, 14, 16, 17, 18],
+            [4, 8, 12, 13, 17, 18],
             {
                 8: (_t(zh, "wf_step", "wf_step"), _t(zh, "崩溃重启重放直接命中已落库结果，永不二次扣款", "Replays persisted output on crash recovery — never executes side effects twice")),
-                13: (_t(zh, "wf_wait_signal_checked", "wf_wait_signal_checked"), _t(zh, "查收件箱与停泊 waiting_signal 位于同一串行事务（0 丢唤醒）", "Checks inbox and parks atomically in one serialized DB transaction")),
+                13: (_t(zh, "await wf_wait_signal_async", "await wf_wait_signal_async"), _t(zh, "非阻塞协程挂起等待审批信号，同时兼容查收件箱与停泊原子事务", "Non-blocking coroutine wait for approval signals with zero lost wakeups")),
             },
             """import kboot.prelude;
 
 @WorkflowDef("payout.disburse", 1)
-fn kboot_workflows::disburse_payout(
-    db: const Db&, ctx: PayoutCtx&, wf_id: const u8[:]
-) -> DomainError {
+async fn kboot_workflows::disburse_payout(
+    db: Db, ctx: const PayoutCtx&, wf_id: const u8[:]
+) -> bool {
     var held: u8[>..] = [];
     let ok = kboot_workflow::wf_step(db, wf_id, "hold", held) { out =>
         reserve_merchant_balance(ctx, out)
     };
-    if !ok { return kboot_workflow::wf_fail(db, wf_id, "hold_failed"); }
+    if !ok { let _ = kboot_workflow::wf_fail(db, wf_id, "hold_failed"); return false; }
     var sig: u8[>..] = [];
-    let got, serr = kboot_workflow::wf_wait_signal_checked(db, wf_id, "kyc", "kyc.ok", sig);
-    if !serr.is_ok() { return serr; }
-    if !got { return kboot_ddd::ok_err(); }
+    if !(await kboot_workflow::wf_wait_signal_async(db, wf_id, "kyc.ok", 25, 5000, sig)) {
+        return false;
+    }
     if find(sig, "rejected") >= 0 {
         let _ = kboot_workflow::wf_mark_compensated(db, wf_id, "hold");
-        return kboot_workflow::wf_fail(db, wf_id, "kyc_rejected");
+        let _ = kboot_workflow::wf_fail(db, wf_id, "kyc_rejected");
+        return false;
     }
-    return kboot_workflow::wf_complete(db, wf_id, "{\\"ok\\":true}");
+    return kboot_workflow::wf_complete(db, wf_id, "{\\"ok\\":true}").is_ok();
 }""",
         ),
         (
             "realtime",
             "05",
-            _t(zh, "接通 WebSocket 房间广播与 Inertia v2 局部重载", "Wire WebSocket Rooms, Presence & Inertia v2 Partial Reload"),
-            _t(zh, "同一原生进程无缝托管 RFC 6455 WebSocket 房间（带 conn_gen 代际围栏）、PresenceRegistry 在线状态与 Inertia.js v2 首屏水合 / 局部重载。", "Serve RFC 6455 WebSocket rooms (with conn_gen fencing), PresenceRegistry, and Inertia.js v2 partial prop reloads from one native binary."),
+            _t(zh, "接通异步 WebSocket 房间广播与 Inertia v2 局部重载", "Wire Async WebSocket Rooms, Presence & Inertia v2 Partial Reload"),
+            _t(zh, "同一异步进程无缝托管 RFC 6455 WebSocket 房间（using var + conn_gen 代际围栏）、PresenceRegistry 在线状态与 Inertia.js v2 首屏水合 / 局部重载。", "Serve RFC 6455 WebSocket rooms (using var + conn_gen fencing), PresenceRegistry, and Inertia.js v2 partial prop reloads from one native async binary."),
             [
                 _t(zh, "ws_upgrade_request_with_origin 严防跨站 WebSocket 劫持", "Origin allowlist blocks Cross-Site WebSocket Hijacking (CSWSH)"),
                 _t(zh, "经 WsHubLifecycle.tla 验证并发断连零误杀新连接", "Verified by WsHubLifecycle.tla for fd-reuse safety"),
@@ -369,13 +370,13 @@ fn kboot_workflows::disburse_payout(
             "k",
             f"{pkg_base}kboot-realtime-hub.html",
             f"{tut_base}ch06-realtime-inertia.html",
-            _t(zh, "第 5 步 · RFC 6455 房间推送 + Inertia v2 局部刷新", "Step 5 · RFC 6455 room broadcast + Inertia v2 partial JSON"),
+            _t(zh, "第 5 步 · RFC 6455 房间推送 + 异步 Inertia v2 局部刷新", "Step 5 · RFC 6455 room broadcast + async Inertia v2 partial JSON"),
             _t(zh, "TLC 2.19 验证 -> WsHubLifecycle · 防 CSWSH · Inertia Partial-Data", "TLC 2.19 verified -> WsHubLifecycle · CSWSH guard · Inertia Partial-Data"),
-            [5, 6, 7, 8, 13, 14, 15, 16, 17, 18],
-            [5, 6, 7, 14, 16, 17, 18],
+            [5, 6, 7, 8, 13, 14, 15, 16, 17, 18, 19],
+            [5, 6, 7, 14, 15, 17, 18, 19],
             {
                 6: (_t(zh, "subscribe_gen", "subscribe_gen"), _t(zh, "颁发单调 conn_gen 代际围栏，防止 OS 复用 fd 误杀新连接", "Issues monotonic conn_gen fence preventing stale fd teardown")),
-                18: (_t(zh, "page.render_to", "page.render_to"), _t(zh, "首屏输出水合 HTML，站内跳转仅返回增量 props JSON", "Hydrated HTML on first hit; filtered JSON props on SPA navigation")),
+                19: (_t(zh, "page.render_to", "page.render_to"), _t(zh, "直接渲染至异步 Response：首屏输出水合 HTML，站内跳转仅返回增量 props JSON", "Renders directly into async Response: hydrated HTML on first hit, filtered JSON on SPA nav")),
             },
             """import kboot.prelude;
 
@@ -390,9 +391,10 @@ fn on_ws_connect(hub: WsHub&, reg: PresenceRegistry&,
 }
 
 @Get("/boards/{slug}")
-fn kboot_routes::show_board(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::show_board(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     var page = InertiaPage { .. };
-    let _ = page.init("Boards/Show", "/boards/42", "v2.4")
+    let _ = page.init("Boards/Show", req.path_str(), "v2.4")
         .prop_raw("tasks", load_tasks_json(ctx.db));
     page.render_to(req, resp);
 }""",
@@ -603,19 +605,20 @@ struct kboot_models::Order {
 @Post("/v1/orders")
 @RequireRole("operator")
 @Throttle(60, 60000)
-fn kboot_routes::create_order(
-    ctx: AppCtx&, req: Request&, resp: Response&
+async fn kboot_routes::create_order(
+    ctx: const AppCtx&, req: Request&, resp: Response&
 ) {
+    await yield_now();
     var input = CreateOrderInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) {
         return;
     }
-    let tx_err = ctx.db.transaction() {
-        ctx.db.insert(order).and_then() {
-            enqueue_receipt(ctx.db, order)
-        }
+    using var tx = kboot_orm::tx_guard_begin(ctx.db);
+    let tx_err = tx.db.insert(order).and_then() {
+        enqueue_receipt(tx.db, order)
     };
     if !tx_err.is_ok() { let _ = resp.error(tx_err); return; }
+    let _ = kboot_orm::tx_guard_commit(tx);
     let _ = resp.json(201, "{\\"status\\":\\"created\\"}");
 }"""
 
@@ -626,20 +629,20 @@ fn kboot_routes::create_order(
     # --- All 13 Modular Subpackages (linking to grouped chapters) ---
     packages = [
         ("kboot", "core", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "prelude 宏零前缀入口、5 大约定命名空间、bootstrap_app、运维探针与优雅停机。", "Zero-prefix prelude, 5 convention namespaces, bootstrap_app, probes & shutdown."),
-         "import kboot.prelude;"),
+         _t(zh, "Async-First prelude、task_scope 并发服务器、5 大约定命名空间、bootstrap_app 与优雅排空。", "Async-First prelude, task_scope concurrent server, 5 namespaces, bootstrap_app & drain."),
+         "serve_app · @AuthGuard"),
         ("kboot-config", "core", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "开放寻址配置表、.env 解析、启动必填审计、自动脱敏日志与 Prometheus 指标。", "Open-addressed Config, .env, startup audit, redacted Logger & Prometheus Metrics."),
-         "Config · Logger · Metrics"),
+         _t(zh, "开放寻址配置表、.env、启动审计、脱敏日志、OTLP 批量追踪与异步 @Traced / @TracedSync。", "Open-addressed Config, .env, redacted Logger, OTLP batching & async @Traced / @TracedSync."),
+         "Config · @Traced · OTLP"),
         ("kboot-ddd", "data", _t(zh, "3 篇分组文档", "3 chapters"),
          _t(zh, "10 个领域装饰器、EntityId、防跨币种 Money、DomainError 映射与 UnitOfWork。", "10 DDD decorators, EntityId, currency-safe Money, DomainError & UnitOfWork."),
          "@Aggregate · Money · UoW"),
         ("kboot-orm", "data", _t(zh, "4 篇分组文档", "4 chapters"),
-         _t(zh, "extern sqlite3 + 64 槽 LRU、PG v3、嵌套 Savepoint、CAS 锁、事务外箱、TTL 缓存与分布锁。", "extern sqlite3 + 64-slot LRU, PG v3, Savepoints, CAS, Outbox, TTL cache & locks."),
-         "@Table · Outbox · DistLock"),
+         _t(zh, "using var db/tx/st RAII、SQLite LRU、异步 PG 16 SCRAM + RLS、CAS 锁、Outbox 与分布锁。", "using var db/tx/st RAII, SQLite LRU, async PG 16 SCRAM + RLS, CAS, Outbox & locks."),
+         "using var tx · PG16 RLS"),
         ("kboot-http", "web", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "14 个 HTTP 装饰器、Prefix8 路由、512 并发 Keep-Alive Reactor、限流与 OpenAPI 3.1.0。", "14 HTTP decorators, Prefix8 router, 512-peer reactor, @Throttle & OpenAPI 3.1.0."),
-         "@Get · @Throttle · OpenAPI"),
+         _t(zh, "异步优先 @Get/@Post/@AuthGuard/@Throttle（同步用 @GetSync）、TLS 1.3 mTLS 与 OpenAPI 3.1.0。", "Async-First @Get/@Post/@AuthGuard/@Throttle (@GetSync for sync), TLS 1.3 mTLS & OpenAPI."),
+         "@Get · @GetSync · TLS 1.3"),
         ("kboot-auth", "web", _t(zh, "3 篇分组文档", "3 chapters"),
          _t(zh, "纯 K SHA-256/HMAC/PBKDF2、ct_eq 常量时间、JWT 密钥轮换、只存哈希 API Key 与 PKCE。", "Pure-K SHA-256/HMAC/PBKDF2, ct_eq, JwtKeyRing rotation, API keys & PKCE."),
          "@RequireRole · JwtKeyRing"),
@@ -769,10 +772,10 @@ fn kboot_routes::create_order(
       <div class="kb-hero-copy">
         <div class="kb-pill-note">
           <span class="kb-pill-dot" aria-hidden="true"></span>
-          <span>{_t(zh, "100% 纯 K 全栈框架 · 13 子模块 · 40 篇专题文档 · 9 套 TLA+", "100% Pure K · 13 Modules · 40 Deep Chapters · 9 TLA+ Specs")}</span>
+          <span>{_t(zh, "100% 纯 K 异步优先全栈框架 · 13 子模块 · using RAII · 23 套 TLA+", "100% Pure K Async-First · 13 Modules · using RAII · 23 TLA+ Specs")}</span>
         </div>
-        <h1 id="kb-hero-title">{_t(zh, "像现代全栈框架一样开发，以原生单二进制交付", "Full-stack developer ergonomics, shipped as one native binary")}</h1>
-        <p class="kb-hero-lead">{_t(zh, "KBoot 将 HTTP/1.1、DDD 聚合、ORM 事务外箱、WebSocket、Inertia v2、持久化队列、Saga 工作流与微服务网格统一为编译期声明式纯 K 框架——零反射、零 GC 停顿、单体体积 < 500 KB。", "KBoot unifies HTTP/1.1, DDD aggregates, ORM transactional outboxes, WebSockets, Inertia v2, durable queues, Saga workflows, and a microservices mesh in compile-time Pure K — zero reflection, zero GC pauses, < 500 KB stripped.")}</p>
+        <h1 id="kb-hero-title">{_t(zh, "异步优先、确定性释放的纯 K 全栈框架", "Async-first, deterministic Pure-K full-stack framework")}</h1>
+        <p class="kb-hero-lead">{_t(zh, "KBoot 默认面向 async fn 与 using/dispose() 确定性资源管理（@Get / @Post / @AuthGuard / @Job / @WorkflowDef 默认异步，同步逃生口统一以 *Sync 结尾如 @GetSync），基于 task_scope 结构化并发将 HTTP/TLS 1.3、PG16 RLS、WebSocket、Inertia v2、Saga 工作流与微服务网格统一为单个原生二进制——零反射、零 GC 停顿。", "KBoot is Async-First and using/dispose()-First by default (@Get / @Post / @AuthGuard / @Job / @WorkflowDef target async fn; explicit sync escape hatches use *Sync such as @GetSync), unifying HTTP/TLS 1.3, PG16 RLS, WebSockets, Inertia v2, Saga workflows, and a service mesh over task_scope structured concurrency — zero reflection, zero GC pauses.")}</p>
 
         <div class="kb-hero-ctas">
           <a class="k-cover-btn k-cover-btn--primary" href="{qs_href}">{_t(zh, "10 分钟快速上手", "10-Min Quick Start")} <span aria-hidden="true">→</span></a>
@@ -796,7 +799,7 @@ fn kboot_routes::create_order(
       </div>
 
       <div class="kb-hero-code">
-        {_render_code_card("examples/orders_api/main.k", "Pure K · 0 Reflection", hero_code, lang="k", zh=zh)}
+        {_render_code_card("examples/orders_api/main.k", "Async-First · using RAII · 0 Reflection", hero_code, lang="k", zh=zh)}
       </div>
     </div>
   </section>

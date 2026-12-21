@@ -69,7 +69,7 @@ struct AppCtx { db: Db }
 
 @Get("/v1/ping")
 @OpenApi("Ping with note count", "System")
-fn kboot_routes::ping(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::ping(ctx: const AppCtx&, req: Request&, resp: Response&) {
     let _ = req;
     let total, err = kboot_orm::count_models<kboot_models::Note>(ctx.db);
     if !err.is_ok() { let _ = resp.error(err); return; }

@@ -29,7 +29,7 @@
 
 ```k
 @WorkflowDef("invoice.settle", 1)
-fn kboot_workflows::settle_invoice(db: const Db&, ctx: BillingCtx&, wf_id: const u8[:]) -> DomainError {
+async fn kboot_workflows::settle_invoice(db: Db, ctx: const BillingCtx&, wf_id: const u8[:]) -> DomainError {
     let wf = kboot_workflow::wf_handle(wf_id);
 
     // 即使进程在步骤 2 崩溃重启，步骤 1 直接命中 _kboot_workflow_steps 缓存，绝不二次扣费！

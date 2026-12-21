@@ -1,12 +1,12 @@
 // Full-Stack End-to-End Test for KBoot v0.4.0 Declarative Decorator Architecture
 // Exercises ALL 5 compile-time auto-discovery namespaces & AOP wrappers over live TCP HTTP/1.1 + SQLite WAL:
 //   1. namespace kboot_models    (@Table/@Column/@PrimaryKey/@Indexed -> auto_migrate_models, insert/find/paginate/delete)
-//   2. namespace kboot_routes    (@Get/@Post/@Patch/@Delete/@RequireAuth/@RequireRole/@Throttle/@CacheControl/@Deprecated/@OpenApi)
+//   2. namespace kboot_routes    (@GetSync/@PostSync/@PatchSync/@DeleteSync/@RequireAuthSync/@RequireRoleSync/@ThrottleSync/@CacheControlSync/@DeprecatedSync/@OpenApiSync)
 //   3. Zero-Macro Struct<->JSON  (@JsonName/@JsonIgnore/@Sensitive + bind_and_validate + resp_json_struct)
 //   4. AOP Wrappers              (@kboot_config::Traced sync wrap + @kboot_config::TracedAsync async wrap)
 //   5. namespace kboot_listeners (@kboot_ddd::EventListener exact + wildcard "*")
-//   6. namespace kboot_jobs      (@kboot_queue::Job auto-worker + @kboot_queue::Scheduled minute-deduped cron)
-//   7. namespace kboot_workflows (@kboot_workflow::WorkflowDef auto-dispatch + signal resume)
+//   6. namespace kboot_jobs      (@kboot_queue::JobSync auto-worker + @kboot_queue::ScheduledSync minute-deduped cron)
+//   7. namespace kboot_workflows (@kboot_workflow::WorkflowDefSync auto-dispatch + signal resume)
 //   8. Built-in /openapi.json (OpenAPI 3.1.0), /_routes, /health, /ready, /metrics
 
 import std;
@@ -45,7 +45,7 @@ struct kboot_models::OrderRow {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Typed Request/Response DTOs with Validation & JSON Field Decorators
+// 2. Typed RequestSync/ResponseSync DTOs with Validation & JSON Field Decorators
 // ---------------------------------------------------------------------------
 
 struct CreateOrderDto {
@@ -90,12 +90,12 @@ struct TestAppCtx {
 // 4. Sync & Async AOP `@Traced` Wrappers
 // ---------------------------------------------------------------------------
 
-@kboot_config::Traced("billing.compute_fee")
+@kboot_config::TracedSync("billing.compute_fee")
 fn compute_fee(amount_cents: i64) -> i64 {
     return (amount_cents * 3) / 100;
 }
 
-@kboot_config::TracedAsync("billing.async_quote")
+@kboot_config::Traced("billing.async_quote")
 async fn async_quote(base: i64) -> i64 {
     await yield_now();
     return base + 42;
@@ -121,7 +121,7 @@ fn kboot_listeners::on_any_event(ctx: TestAppCtx&, rec: const kboot_ddd::DomainE
 // 6. Declarative Jobs & Cron Schedules (`namespace kboot_jobs`)
 // ---------------------------------------------------------------------------
 
-@kboot_queue::Job("billing", 3)
+@kboot_queue::JobSync("billing", 3)
 fn kboot_jobs::charge_order(db: const kboot_orm::Db&, ctx: TestAppCtx&,
                             job: kboot_queue::ClaimedJob, payload: const u8[:]) -> kboot_ddd::DomainError {
     let _ = db; let _ = job;
@@ -132,7 +132,7 @@ fn kboot_jobs::charge_order(db: const kboot_orm::Db&, ctx: TestAppCtx&,
     return kboot_ddd::ok_err();
 }
 
-@kboot_queue::Scheduled("*/5 * * * *", "sweep_orders")
+@kboot_queue::ScheduledSync("*/5 * * * *", "sweep_orders")
 fn kboot_jobs::sweep_orders(db: const kboot_orm::Db&, ctx: TestAppCtx&, now_ms: i64) {
     let _ = db; let _ = now_ms;
     ctx.cron_ticks += 1;
@@ -142,7 +142,7 @@ fn kboot_jobs::sweep_orders(db: const kboot_orm::Db&, ctx: TestAppCtx&, now_ms: 
 // 7. Declarative Workflows (`namespace kboot_workflows`)
 // ---------------------------------------------------------------------------
 
-@kboot_workflow::WorkflowDef("order_fulfillment", 1)
+@kboot_workflow::WorkflowDefSync("order_fulfillment", 1)
 fn kboot_workflows::order_fulfillment(db: const kboot_orm::Db&, ctx: TestAppCtx&, workflow_id: const u8[:]) -> bool {
     var s1: u8[>..] = [];
     let ok1 = kboot_workflow::wf_step(db, workflow_id, "reserve_stock", s1) { out =>
@@ -165,9 +165,9 @@ fn kboot_workflows::order_fulfillment(db: const kboot_orm::Db&, ctx: TestAppCtx&
 // (/v1/orders/summary) to prove 3-pass specificity ordering (static beats param!).
 // ---------------------------------------------------------------------------
 
-@kboot_http::Get("/v1/orders/{id}")
-@kboot_http::OpenApi("Get order by ID", "Orders")
-fn kboot_routes::a_get_order(ctx: TestAppCtx&, req: kboot_http::Request&, resp: kboot_http::Response&) {
+@kboot_http::GetSync("/v1/orders/{id}")
+@kboot_http::OpenApiSync("Get order by ID", "Orders")
+fn kboot_routes::a_get_order(ctx: TestAppCtx&, req: kboot_http::RequestSync&, resp: kboot_http::ResponseSync&) {
     let id = kboot_http::req_param(req, "id");
     var row: u8[>..] = [];
     let found, err = kboot_orm::find_by_id_json<kboot_models::OrderRow>(ctx.db, id, row);
@@ -176,18 +176,18 @@ fn kboot_routes::a_get_order(ctx: TestAppCtx&, req: kboot_http::Request&, resp: 
     kboot_http::resp_json(resp, 200, row[..]);
 }
 
-@kboot_http::Get("/v1/orders/summary")
-@kboot_http::CacheControl("public, max-age=60")
-@kboot_http::Deprecated("Use /v2/orders/summary")
-@kboot_http::OpenApi("Orders summary", "Orders")
-fn kboot_routes::z_orders_summary(ctx: TestAppCtx&, req: kboot_http::Request&, resp: kboot_http::Response&) {
+@kboot_http::GetSync("/v1/orders/summary")
+@kboot_http::CacheControlSync("public, max-age=60")
+@kboot_http::DeprecatedSync("Use /v2/orders/summary")
+@kboot_http::OpenApiSync("Orders summary", "Orders")
+fn kboot_routes::z_orders_summary(ctx: TestAppCtx&, req: kboot_http::RequestSync&, resp: kboot_http::ResponseSync&) {
     let _ = ctx; let _ = req;
     kboot_http::resp_json(resp, 200, "{\"summary\":\"ok\",\"static_priority\":true}");
 }
 
-@kboot_http::Get("/v1/orders")
-@kboot_http::OpenApi("List paginated orders", "Orders")
-fn kboot_routes::list_orders(ctx: TestAppCtx&, req: kboot_http::Request&, resp: kboot_http::Response&) {
+@kboot_http::GetSync("/v1/orders")
+@kboot_http::OpenApiSync("List paginated orders", "Orders")
+fn kboot_routes::list_orders(ctx: TestAppCtx&, req: kboot_http::RequestSync&, resp: kboot_http::ResponseSync&) {
     let _ = req;
     var page_json: u8[>..] = [];
     let _, err = kboot_orm::paginate_model_json<kboot_models::OrderRow>(ctx.db, "id", false, 1, 10, page_json);
@@ -195,11 +195,11 @@ fn kboot_routes::list_orders(ctx: TestAppCtx&, req: kboot_http::Request&, resp: 
     kboot_http::resp_json(resp, 200, page_json[..]);
 }
 
-@kboot_http::Post("/v1/orders")
-@kboot_http::RequireRole("member")
-@kboot_http::Throttle(2, 60000)
-@kboot_http::OpenApi("Create order", "Orders")
-fn kboot_routes::create_order(ctx: TestAppCtx&, req: kboot_http::Request&, resp: kboot_http::Response&) {
+@kboot_http::PostSync("/v1/orders")
+@kboot_http::RequireRoleSync("member")
+@kboot_http::ThrottleSync(2, 60000)
+@kboot_http::OpenApiSync("Create order", "Orders")
+fn kboot_routes::create_order(ctx: TestAppCtx&, req: kboot_http::RequestSync&, resp: kboot_http::ResponseSync&) {
     var input = CreateOrderDto { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 
@@ -235,10 +235,10 @@ fn kboot_routes::create_order(ctx: TestAppCtx&, req: kboot_http::Request&, resp:
     kboot_http::resp_json_struct(resp, 201, out);
 }
 
-@kboot_http::Delete("/v1/orders/{id}")
-@kboot_http::RequireRole("admin")
-@kboot_http::OpenApi("Delete order", "Orders")
-fn kboot_routes::delete_order(ctx: TestAppCtx&, req: kboot_http::Request&, resp: kboot_http::Response&) {
+@kboot_http::DeleteSync("/v1/orders/{id}")
+@kboot_http::RequireRoleSync("admin")
+@kboot_http::OpenApiSync("Delete order", "Orders")
+fn kboot_routes::delete_order(ctx: TestAppCtx&, req: kboot_http::RequestSync&, resp: kboot_http::ResponseSync&) {
     let id = kboot_http::req_param(req, "id");
     let deleted, err = kboot_orm::delete_by_id<kboot_models::OrderRow>(ctx.db, id);
     if kboot_ddd::is_err(err) { kboot_http::resp_error(resp, err); return; }
@@ -247,7 +247,7 @@ fn kboot_routes::delete_order(ctx: TestAppCtx&, req: kboot_http::Request&, resp:
 }
 
 // Auth callback used by `kboot::handle_app_request` / `dispatch_routes_guarded`
-fn check_jwt_role(ctx: TestAppCtx&, req: kboot_http::Request&, resp: kboot_http::Response&, min_role: const u8[:]) -> bool {
+fn check_jwt_role(ctx: TestAppCtx&, req: kboot_http::RequestSync&, resp: kboot_http::ResponseSync&, min_role: const u8[:]) -> bool {
     let tok = kboot_http::req_bearer(req);
     if tok.len == 0 {
         kboot_http::resp_error(resp, kboot_ddd::err_unauthorized("missing bearer token"));
@@ -296,7 +296,7 @@ fn do_http(listener: i64, port: i32, scfg: const kboot_http::ServerConfig&,
     wire.append(body);
     assert(net::write_all(c, wire[..]));
     kboot_http::serve_one(p, scfg) { req, resp =>
-        kboot::handle_app_request(app, ctx.db, ctx, rl, metrics, req, resp) { c2, rq, rs, r =>
+        kboot::handle_app_request_sync(app, ctx.db, ctx, rl, metrics, req, resp) { c2, rq, rs, r =>
             check_jwt_role(c2, rq, rs, r)
         };
     }
@@ -337,7 +337,7 @@ fn main() {
     var member_hdr: u8[>..] = []; format(member_hdr, "Authorization: Bearer ", member_jwt[..], "\r\n");
     var admin_hdr: u8[>..] = []; format(admin_hdr, "Authorization: Bearer ", admin_jwt[..], "\r\n");
 
-    // 2. Route Specificity (static /v1/orders/summary beats parameterized /v1/orders/{id}!) + @CacheControl + @Deprecated
+    // 2. Route Specificity (static /v1/orders/summary beats parameterized /v1/orders/{id}!) + @CacheControlSync + @DeprecatedSync
     var r_sum: u8[>..] = [];
     do_http(listener, port, scfg, app, ctx, rl, metrics, "GET", "/v1/orders/summary", "", "", r_sum);
     assert(find(r_sum, "HTTP/1.1 200 OK") >= 0);
@@ -346,7 +346,7 @@ fn main() {
     assert(find(r_sum, "Deprecation: true") >= 0);
     assert(find(r_sum, "X-Content-Type-Options: nosniff") >= 0);
 
-    // 3. @RequireRole("member") rejects anonymous 401
+    // 3. @RequireRoleSync("member") rejects anonymous 401
     var r_401: u8[>..] = [];
     do_http(listener, port, scfg, app, ctx, rl, metrics, "POST", "/v1/orders", "X-Forwarded-For: 10.0.0.1\r\n",
             "{\"customerEmail\":\"roy@kense.ai\",\"amountCents\":1000}", r_401);
@@ -380,7 +380,7 @@ fn main() {
     var oid: u8[>..] = [];
     oid.append(r_ok1[id_key + 6..id_key + 6 + id_end]);
 
-    // 6. @Throttle(2, 60000) allows 2nd request from 10.0.0.3, blocks 3rd with 429!
+    // 6. @ThrottleSync(2, 60000) allows 2nd request from 10.0.0.3, blocks 3rd with 429!
     var r_ok2: u8[>..] = [];
     do_http(listener, port, scfg, app, ctx, rl, metrics, "POST", "/v1/orders", hdr_ok[..],
             "{\"customerEmail\":\"alice@kense.ai\",\"amountCents\":2000}", r_ok2);
@@ -401,7 +401,7 @@ fn main() {
     do_http(listener, port, scfg, app, ctx, rl, metrics, "GET", "/v1/orders", "", "", r_lst);
     assert(find(r_lst, "\"total\":2") >= 0);
 
-    // 8. @RequireRole("admin") on DELETE: member -> 403, admin -> 200 deleted!
+    // 8. @RequireRoleSync("admin") on DELETE: member -> 403, admin -> 200 deleted!
     var r_403: u8[>..] = [];
     do_http(listener, port, scfg, app, ctx, rl, metrics, "DELETE", get_p[..], member_hdr[..], "", r_403);
     assert(find(r_403, "HTTP/1.1 403") >= 0);
@@ -427,34 +427,34 @@ fn main() {
     let q_res = async_quote(58).join();
     assert(q_res == 100 && kboot_config::trace_get_call_count() == trace_before + 3);
 
-    // 11. Auto-Discovered @Job Worker & @Scheduled Cron
+    // 11. Auto-Discovered @JobSync Worker & @ScheduledSync Cron
     var jid: u8[>..] = [];
     assert(!kboot_ddd::is_err(kboot_queue::enqueue(db, "billing", "charge_order", "{\"amt\":1000}", 0, 3, "", jid)));
-    let worked, werr = kboot_queue::run_worker_once(db, ctx, "billing", kboot_ddd::now_ms(), 30000);
+    let worked, werr = kboot_queue::run_worker_once_sync(db, ctx, "billing", kboot_ddd::now_ms(), 30000);
     assert(!kboot_ddd::is_err(werr) && worked && ctx.jobs_processed == 1);
     assert(kboot_queue::queue_count_status(db, "billing", "completed") == 1);
 
     // Epoch 0 = 1970-01-01 00:00:00 UTC (minute=0 matches */5!)
-    assert(kboot_queue::tick_scheduled_jobs(db, ctx, 60000 * 0 + 5000) == 1);
-    assert(kboot_queue::tick_scheduled_jobs(db, ctx, 60000 * 0 + 25000) == 0); // same minute deduplicated!
-    assert(kboot_queue::tick_scheduled_jobs(db, ctx, 60000 * 3 + 5000) == 0);  // minute 3 does not match */5
-    assert(kboot_queue::tick_scheduled_jobs(db, ctx, 60000 * 5 + 5000) == 1);  // minute 5 matches */5!
+    assert(kboot_queue::tick_scheduled_jobs_sync(db, ctx, 60000 * 0 + 5000) == 1);
+    assert(kboot_queue::tick_scheduled_jobs_sync(db, ctx, 60000 * 0 + 25000) == 0); // same minute deduplicated!
+    assert(kboot_queue::tick_scheduled_jobs_sync(db, ctx, 60000 * 3 + 5000) == 0);  // minute 3 does not match */5
+    assert(kboot_queue::tick_scheduled_jobs_sync(db, ctx, 60000 * 5 + 5000) == 1);  // minute 5 matches */5!
     assert(ctx.cron_ticks == 2);
 
-    // 12. Auto-Discovered @WorkflowDef + Signal Resume
+    // 12. Auto-Discovered @WorkflowDefSync + Signal Resume
     var wfid: u8[>..] = [];
     assert(!kboot_ddd::is_err(kboot_workflow::wf_start(db, "order_fulfillment", "ws_1", "{}", wfid)));
-    let done1, wfe1 = kboot_workflow::dispatch_workflow(db, ctx, wfid[..]);
+    let done1, wfe1 = kboot_workflow::dispatch_workflow_sync(db, ctx, wfid[..]);
     assert(!kboot_ddd::is_err(wfe1) && !done1); // parked on signal
     assert(!kboot_ddd::is_err(kboot_workflow::wf_deliver_signal(db, wfid[..], "payment.settled", "{\"paid\":true}")));
-    let done2, wfe2 = kboot_workflow::dispatch_workflow(db, ctx, wfid[..]);
+    let done2, wfe2 = kboot_workflow::dispatch_workflow_sync(db, ctx, wfid[..]);
     assert(!kboot_ddd::is_err(wfe2) && done2 && ctx.wf_completed == 1);
     // Dispatch missing workflow ID and unknown workflow_name error branches
-    let d_miss, e_dmiss = kboot_workflow::dispatch_workflow(db, ctx, "wfr_does_not_exist_999");
+    let d_miss, e_dmiss = kboot_workflow::dispatch_workflow_sync(db, ctx, "wfr_does_not_exist_999");
     assert(!d_miss && kboot_ddd::is_err(e_dmiss));
     var unk_wf: u8[>..] = [];
     assert(!kboot_ddd::is_err(kboot_workflow::wf_start(db, "unknown_wf_def", "ws_1", "{}", unk_wf)));
-    let d_unk, e_dunk = kboot_workflow::dispatch_workflow(db, ctx, unk_wf[..]);
+    let d_unk, e_dunk = kboot_workflow::dispatch_workflow_sync(db, ctx, unk_wf[..]);
     assert(!d_unk && kboot_ddd::is_err(e_dunk));
 
     // 13. Compile-Time Introspection Manifests (DDD, Models, Jobs, Workflows)

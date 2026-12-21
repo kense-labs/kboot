@@ -9,7 +9,7 @@
 
 ```k
 @Post("/v1/tenants")
-fn kboot_routes::create_tenant(ctx: ConsoleCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::create_tenant(ctx: const ConsoleCtx&, req: Request&, resp: Response&) {
     var input = CreateTenantInput { .. };
     var bag = ValidationBag { .. };
     if !kboot_validation::bind_validate_json(req.body[..], input, bag) {

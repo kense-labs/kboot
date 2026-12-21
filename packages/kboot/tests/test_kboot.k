@@ -73,7 +73,7 @@ fn main() {
     let port = net::local_port(listener);
     let scfg = kboot::server_config(app);
 
-    // Request 1: GET /ready
+    // RequestSync 1: GET /ready
     let c1 = net::connect_tcp("127.0.0.1", port, 1000);
     let p1 = net::accept(listener, 1000);
     assert(net::write_all(c1, "GET /ready HTTP/1.1\r\nHost: localhost\r\n\r\n"));
@@ -88,7 +88,7 @@ fn main() {
     net::close(c1);
     assert(find(raw1, "\"database\":\"ok\"") >= 0);
 
-    // Request 2: POST /v1/projects (JWT Auth + @Validation + SQLite + DDD Outbox + Queue + WakeHub!)
+    // RequestSync 2: POST /v1/projects (JWT Auth + @Validation + SQLite + DDD Outbox + Queue + WakeHub!)
     let c2 = net::connect_tcp("127.0.0.1", port, 1000);
     let p2 = net::accept(listener, 1000);
     var req_wire: u8[>..] = [];
@@ -158,7 +158,7 @@ fn main() {
     assert(find(raw2, "HTTP/1.1 201 Created") >= 0);
     assert(find(raw2, "\"slug\":\"kense-os\"") >= 0);
 
-    // Request 3: Inertia page response over HTTP
+    // RequestSync 3: Inertia page response over HTTP
     let c3 = net::connect_tcp("127.0.0.1", port, 1000);
     let p3 = net::accept(listener, 1000);
     assert(net::write_all(c3, "GET /dashboard HTTP/1.1\r\nHost: localhost\r\nX-Inertia: true\r\nX-Inertia-Version: 1\r\n\r\n"));

@@ -94,7 +94,8 @@ fn apply_tenant_patch(
 @Get("/console/tenants")
 @RequireAuth
 @OpenApi("Render Inertia v2 tenants dashboard", "Console")
-fn kboot_routes::console_tenants(ctx: ConsoleCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::console_tenants(ctx: const ConsoleCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     var rows: u8[>..] = [];
     let _, err = kboot_orm::paginate_model_json<kboot_models::Tenant>(ctx.db, "slug", false, 1, 20, rows);
     if !err.is_ok() { let _ = resp.error(err); return; }
@@ -116,10 +117,13 @@ fn kboot_routes::console_tenants(ctx: ConsoleCtx&, req: Request&, resp: Response
 @RequireRole("admin")
 @Throttle(30, 60000)
 @OpenApi("Provision a new tenant with hashed API key", "Tenants")
-fn kboot_routes::create_tenant(ctx: ConsoleCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::create_tenant(ctx: const ConsoleCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     var input = CreateTenantInput { .. };
     var bag = ValidationBag { .. };
-    if !kboot_validation::bind_validate_json(req.body[..], input, bag) {
+    var req_body: u8[>..] = [];
+    let _ = kboot_http::req_body_copy(req, req_body);
+    if !kboot_validation::bind_validate_json(req_body[..], input, bag) {
         if req.header("X-Inertia") == "true" {
             var page = InertiaPage { .. };
             let _ = page.init("Console/Tenants", "/console/tenants", ctx.asset_version[..])
@@ -154,7 +158,7 @@ fn kboot_routes::create_tenant(ctx: ConsoleCtx&, req: Request&, resp: Response&)
     var safe_log: u8[>..] = [];
     kboot_validation::format_safe_json(input, safe_log);
     let logger = Logger { component: "saas_console", min_level: kboot_config::LOG_INFO, json_format: true };
-    logger.info(safe_log[..], req.trace_id[..]);
+    logger.info(safe_log[..], req.traceparent[..req.traceparent_len]);
 
     var body: u8[>..] = [];
     format(body, "{\"id\":"); json::format_string(body, tenant.id[..]);
@@ -168,9 +172,11 @@ struct RoleClaims {
     role: u8[..31] = "",
 }
 
-fn check_auth(ctx: ConsoleCtx&, req: Request&, resp: Response&, min_role: const u8[:]) -> bool {
+@AuthGuard
+async fn kboot_middleware::check_auth(ctx: const ConsoleCtx&, req: Request&, resp: Response&, min_role: const u8[:]) -> bool {
     let _ = ctx;
-    let tok = req.bearer();
+    await yield_now();
+    let tok = req.bearer_token();
     var claims: u8[>..] = [];
     if tok.len == 0 || !g_keyring.verify_hs256(tok, kboot_ddd::now_sec(), "kboot-console", "saas", 30, claims) {
         let _ = resp.error(kboot_ddd::err_unauthorized("invalid or revoked JWT"));
@@ -207,9 +213,6 @@ fn main() {
     if db.handle == 0 { exit(1); }
     if !kboot::bootstrap_app(db).is_ok() { exit(1); }
 
-    var ctx = ConsoleCtx { db: db, .. };
-    var rl = RateLimiter { .. };
-    exit(kboot::serve_app(app, db, ctx, rl, g_metrics, 10000) { c, req, resp, role =>
-        check_auth(c, req, resp, role)
-    });
+    let ctx = ConsoleCtx { db: db, .. };
+    exit(kboot::serve_app(app, db, ctx).join());
 }

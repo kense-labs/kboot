@@ -49,13 +49,14 @@ struct OrderView {
 struct AppCtx {
     db: Db,
     jwt_secret: u8[..127] = "test-orders-secret",
-    receipts_sent: i64 = 0,
+    receipts_ptr: u64 = 0,
 }
 
 @Get("/v1/orders")
 @RequireAuth
 @OpenApi("List paginated orders", "Orders")
-fn kboot_routes::list_orders(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::list_orders(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     let page = req.query_int("page", 1);
     let per_page = req.query_int("per_page", 20);
     var page_json: u8[>..] = [];
@@ -67,7 +68,8 @@ fn kboot_routes::list_orders(ctx: AppCtx&, req: Request&, resp: Response&) {
 @Get("/v1/orders/{id}")
 @RequireAuth
 @OpenApi("Get order by ID", "Orders")
-fn kboot_routes::get_order(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::get_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     let id = req.param("id");
     var row: u8[>..] = [];
     let found, err = kboot_orm::find_by_id_json<kboot_models::Order>(ctx.db, id, row);
@@ -89,7 +91,8 @@ fn enqueue_receipt(db: const Db&, order: const kboot_models::Order&) -> DomainEr
 @RequireRole("operator")
 @Throttle(60, 60000)
 @OpenApi("Create order", "Orders")
-fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     var input = CreateOrderInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
     let oid = kboot_ddd::entity_id_new("ord");
@@ -99,10 +102,14 @@ fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
         amount_cents: input.amount_cents,
         status: "created",
     };
-    let tx_err = ctx.db.transaction() {
-        ctx.db.insert(order).and_then() { enqueue_receipt(ctx.db, order) }
-    };
-    if !tx_err.is_ok() { let _ = resp.error(tx_err); return; }
+    {
+        using var tx = kboot_orm::tx_guard_begin(ctx.db);
+        if !tx.active { let _ = resp.error(kboot_ddd::err_infra("tx_begin", "failed starting transaction")); return; }
+        let tx_err = tx.db.insert(order).and_then() { enqueue_receipt(tx.db, order) };
+        if !tx_err.is_ok() { let _ = resp.error(tx_err); return; }
+        let cerr = kboot_orm::tx_guard_commit(tx);
+        if !cerr.is_ok() { let _ = resp.error(cerr); return; }
+    }
     let _ = resp.json_struct(201, OrderView {
         id: order.id, customer_email: order.customer_email,
         amount_cents: order.amount_cents, status: order.status,
@@ -110,19 +117,22 @@ fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
 }
 
 @Job("default", 3)
-fn kboot_jobs::send_receipt(db: const Db&, ctx: AppCtx&,
-                            job: ClaimedJob, payload: const u8[:]) -> DomainError {
-    let _ = db; let _ = job; let _ = payload;
-    ctx.receipts_sent += 1;
-    return kboot_ddd::ok_err();
+async fn kboot_jobs::send_receipt(db: Db, ctx: const AppCtx&,
+                                  job_id: const u8[:], payload: const u8[:]) -> bool {
+    let _ = db; let _ = job_id; let _ = payload;
+    await yield_now();
+    if ctx.receipts_ptr != 0 { let _ = ffi::atomic_add_i64(ctx.receipts_ptr, 1); }
+    return true;
 }
 
 struct RoleClaims {
     role: u8[..31] = "",
 }
 
-fn check_auth(ctx: AppCtx&, req: Request&, resp: Response&, min_role: const u8[:]) -> bool {
-    let tok = req.bearer();
+@AuthGuard
+async fn kboot_middleware::check_auth(ctx: const AppCtx&, req: Request&, resp: Response&, min_role: const u8[:]) -> bool {
+    await yield_now();
+    let tok = req.bearer_token();
     var claims: u8[>..] = [];
     if tok.len == 0 || !kboot_auth::jwt_verify_hs256_strict(tok, ctx.jwt_secret[..], kboot_ddd::now_sec(), "", "", 0, claims) {
         let _ = resp.error(kboot_ddd::err_unauthorized("invalid or expired bearer token"));
@@ -138,89 +148,107 @@ fn check_auth(ctx: AppCtx&, req: Request&, resp: Response&, min_role: const u8[:
     return true;
 }
 
-fn fill_req(req: Request&, method: const u8[:], path: const u8[:], bearer: const u8[:], body: const u8[:]) {
-    let _ = req.reset();
-    req.method = kboot_ddd::clip(method, 15);
-    req.path = kboot_ddd::clip(path, 511);
-    req.body.append(body);
+fn build_req(method: const u8[:], path: const u8[:], bearer: const u8[:], body: const u8[:]) -> Request {
+    var req = kboot_http::make_request(method, path, body);
     if bearer.len > 0 {
         var auth_val: u8[>..] = [];
         format(auth_val, "Bearer ", bearer);
-        req.headers.push(kboot_http::HeaderKV {
-            name: "Authorization",
-            value: kboot_ddd::clip(auth_val[..], 255),
-        });
+        kboot_http::req_set_header(req, "Authorization", auth_val[..]);
     }
+    return req;
 }
 
-fn main() {
+async fn run_orders_e2e() -> bool {
     using var db = kboot_orm::db_open_using(":memory:");
     assert(db.handle != 0);
     assert(kboot::bootstrap_app(db).is_ok());
 
-    var app = kboot::configure("OrdersAPI", "0.7.0");
-    var ctx = AppCtx { db: db, .. };
-    var rl = RateLimiter { .. };
-    var metrics = Metrics { .. };
+    let receipts_ptr = ffi::alloc(8);
+    assert(receipts_ptr != 0);
+    defer ffi::free(receipts_ptr);
+    ffi::atomic_store_i64(receipts_ptr, 0);
+
+    let app = kboot::configure("OrdersAPI", "0.7.0");
+    let ctx = AppCtx { db: db, receipts_ptr: receipts_ptr, .. };
+    using var rl = kboot_http::throttle_limiter_new();
+    using var mh = kboot_http::metrics_handle_new();
 
     var op_tok: u8[>..] = [];
     kboot_auth::jwt_sign_hs256("{\"sub\":\"u_op\",\"role\":\"operator\",\"exp\":4000000000}", ctx.jwt_secret[..], op_tok);
     var viewer_tok: u8[>..] = [];
     kboot_auth::jwt_sign_hs256("{\"sub\":\"u_vw\",\"role\":\"viewer\",\"exp\":4000000000}", ctx.jwt_secret[..], viewer_tok);
 
-    var req = Request { .. };
-    var resp = Response { .. };
-
     // 1. Missing token -> 401 Unauthorized
-    fill_req(req, "POST", "/v1/orders", "", "{\"customerEmail\":\"a@b.com\",\"amountCents\":100}");
-    let _ = resp.reset();
-    kboot::handle_app_request(app, db, ctx, rl, metrics, req, resp) { c, r, s, role => check_auth(c, r, s, role) }
-    assert(resp.status == 401);
+    {
+        using var req = build_req("POST", "/v1/orders", "", "{\"customerEmail\":\"a@b.com\",\"amountCents\":100}");
+        using var resp = Response { .. };
+        await kboot::handle_app_request(app, db, ctx, rl, mh, req, resp);
+        assert(resp.status == 401);
+    }
 
     // 2. Insufficient role (viewer < operator) -> 403 Forbidden
-    fill_req(req, "POST", "/v1/orders", viewer_tok[..], "{\"customerEmail\":\"a@b.com\",\"amountCents\":100}");
-    let _ = resp.reset();
-    kboot::handle_app_request(app, db, ctx, rl, metrics, req, resp) { c, r, s, role => check_auth(c, r, s, role) }
-    assert(resp.status == 403);
+    {
+        using var req = build_req("POST", "/v1/orders", viewer_tok[..], "{\"customerEmail\":\"a@b.com\",\"amountCents\":100}");
+        using var resp = Response { .. };
+        await kboot::handle_app_request(app, db, ctx, rl, mh, req, resp);
+        assert(resp.status == 403);
+    }
 
     // 3. Invalid payload -> 422 Unprocessable Entity
-    fill_req(req, "POST", "/v1/orders", op_tok[..], "{\"customerEmail\":\"not-an-email\",\"amountCents\":0}");
-    let _ = resp.reset();
-    kboot::handle_app_request(app, db, ctx, rl, metrics, req, resp) { c, r, s, role => check_auth(c, r, s, role) }
-    assert(resp.status == 422);
-    assert(find(resp.body, "customer_email") >= 0 && find(resp.body, "amount_cents") >= 0);
+    {
+        using var req = build_req("POST", "/v1/orders", op_tok[..], "{\"customerEmail\":\"not-an-email\",\"amountCents\":0}");
+        using var resp = Response { .. };
+        await kboot::handle_app_request(app, db, ctx, rl, mh, req, resp);
+        assert(resp.status == 422);
+        var b: u8[>..] = []; let _ = kboot_http::resp_body_copy(resp, b);
+        assert(find(b[..], "customer_email") >= 0 && find(b[..], "amount_cents") >= 0);
+    }
 
     // 4. Valid order creation -> 201 + DB row + queued receipt job
-    fill_req(req, "POST", "/v1/orders", op_tok[..], "{\"customerEmail\":\"alice@kense.ai\",\"amountCents\":4900}");
-    let _ = resp.reset();
-    kboot::handle_app_request(app, db, ctx, rl, metrics, req, resp) { c, r, s, role => check_auth(c, r, s, role) }
-    assert(resp.status == 201);
     var created = OrderView { .. };
-    assert(kboot_validation::from_json(resp.body[..], created));
-    assert(created.amount_cents == 4900 && created.customer_email[..] == "alice@kense.ai");
-    assert(kboot_queue::queue_count_status(db, "default", "pending") == 1);
+    {
+        using var req = build_req("POST", "/v1/orders", op_tok[..], "{\"customerEmail\":\"alice@kense.ai\",\"amountCents\":4900}");
+        using var resp = Response { .. };
+        await kboot::handle_app_request(app, db, ctx, rl, mh, req, resp);
+        assert(resp.status == 201);
+        var b: u8[>..] = []; let _ = kboot_http::resp_body_copy(resp, b);
+        assert(kboot_validation::from_json(b[..], created));
+        assert(created.amount_cents == 4900 && created.customer_email[..] == "alice@kense.ai");
+        assert(kboot_queue::queue_count_status(db, "default", "pending") == 1);
+    }
 
     // 5. GET /v1/orders/{id} + GET /v1/orders + 404 on unknown ID
-    var get_path: u8[>..] = [];
-    format(get_path, "/v1/orders/", created.id[..]);
-    fill_req(req, "GET", get_path[..], viewer_tok[..], "");
-    let _ = resp.reset();
-    kboot::handle_app_request(app, db, ctx, rl, metrics, req, resp) { c, r, s, role => check_auth(c, r, s, role) }
-    assert(resp.status == 200 && find(resp.body, "alice@kense.ai") >= 0);
+    {
+        var get_path: u8[>..] = [];
+        format(get_path, "/v1/orders/", created.id[..]);
+        using var req = build_req("GET", get_path[..], viewer_tok[..], "");
+        using var resp = Response { .. };
+        await kboot::handle_app_request(app, db, ctx, rl, mh, req, resp);
+        var b: u8[>..] = []; let _ = kboot_http::resp_body_copy(resp, b);
+        assert(resp.status == 200 && find(b[..], "alice@kense.ai") >= 0);
+    }
+    {
+        using var req = build_req("GET", "/v1/orders/ord_missing", viewer_tok[..], "");
+        using var resp = Response { .. };
+        await kboot::handle_app_request(app, db, ctx, rl, mh, req, resp);
+        assert(resp.status == 404);
+    }
+    {
+        using var req = build_req("GET", "/v1/orders", viewer_tok[..], "");
+        using var resp = Response { .. };
+        await kboot::handle_app_request(app, db, ctx, rl, mh, req, resp);
+        var b: u8[>..] = []; let _ = kboot_http::resp_body_copy(resp, b);
+        assert(resp.status == 200 && find(b[..], created.id[..]) >= 0);
+    }
 
-    fill_req(req, "GET", "/v1/orders/ord_missing", viewer_tok[..], "");
-    let _ = resp.reset();
-    kboot::handle_app_request(app, db, ctx, rl, metrics, req, resp) { c, r, s, role => check_auth(c, r, s, role) }
-    assert(resp.status == 404);
-
-    fill_req(req, "GET", "/v1/orders", viewer_tok[..], "");
-    let _ = resp.reset();
-    kboot::handle_app_request(app, db, ctx, rl, metrics, req, resp) { c, r, s, role => check_auth(c, r, s, role) }
-    assert(resp.status == 200 && find(resp.body, created.id[..]) >= 0);
-
-    // 6. Execute @Job("default", 3) send_receipt via worker
-    let ran, jerr = kboot_queue::run_worker_once(db, ctx, "default", kboot_ddd::now_ms(), 30000);
-    assert(ran && jerr.is_ok() && ctx.receipts_sent == 1);
+    // 6. Execute async @Job("default", 3) send_receipt via worker
+    assert(await kboot_queue::run_worker_once(db, ctx, "default", kboot_ddd::now_ms(), 30000));
+    assert(ffi::atomic_load_i64(receipts_ptr) == 1);
     assert(kboot_queue::queue_count_status(db, "default", "completed") == 1);
-    print("orders_api integration tests passed\n");
+    return true;
+}
+
+fn main() {
+    assert(run_orders_e2e().join());
+    print("orders_api async-first integration tests passed\n");
 }

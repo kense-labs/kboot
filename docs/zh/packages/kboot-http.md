@@ -1,38 +1,34 @@
-# `kboot-http`：14 个路由治理装饰器、Prefix8 静态路由与请求/响应 API
+# `kboot-http`：异步优先路由装饰器（`@Get` / `@GetSync`）、`Request`/`Response` 与 OpenAPI
 
-> **所属子包**：`packages/kboot-http/kboot_http.k`（4,119 行，100% Pure K）  
-> **核心职责**：提供编译期零反射 HTTP 路由发现、Prefix8 前缀路由表（20 路由匹配 **80.1M ops/s**）、流畅的 `Request`/`Response` API、Multipart 表单上传、防路径穿越静态文件服务与 OpenAPI 3.1.0 自动生成。
+> **所属子包**：`packages/kboot-http/kboot_http.k`（100% Pure K）  
+> **核心职责**：提供异步优先（Async-First）编译期零反射 HTTP 路由发现（默认 `@Get`..`@Route` 面向 `async fn`，同步逃生口统一以 `*Sync` 结尾如 `@GetSync`）、可跨 `await` 借用且支持 `using` 释放的 `Request`/`Response`、无锁限流器 `ThrottleLimiter`、纯 K RFC 8446 TLS 1.3 + mTLS 与 OpenAPI 3.1.0 自动生成。
 
-## 1. 14 个编译期 HTTP 装饰器一览
+## 1. 异步优先编译期 HTTP 装饰器与 `*Sync` 同步逃生口
 
-通过 `import kboot.prelude;` 全部无前缀可用，作用于 `kboot_routes::*`（路由）与 `kboot_middlewares::*`（命名中间件）：
+通过 `import kboot.prelude;` 全部无前缀可用，作用于 `kboot_routes::*`（路由）与 `kboot_middleware::*`（认证守卫与命名中间件）：
 
-| 装饰器 | 签名 | 作用 |
+| 异步优先默认（`on async fn`） | 同步逃生口（`on fn`） | 作用 |
 | :--- | :--- | :--- |
-| `@Get` / `@Post` / `@Put` / `@Patch` / `@Delete` | `@Get("/v1/orders/{id}")` | 绑定标准 HTTP 方法与路径模板（支持 `{param}` 与 `*` 通配） |
-| `@Route` | `@Route("OPTIONS", "/v1/*")` | 绑定自定义 HTTP 方法与路径 |
-| `@Middleware` | `@Middleware("audit_log")` | 注册命名中间件处理器（位于 `kboot_middlewares::*`） |
-| `@UseMiddleware` | `@UseMiddleware("audit_log")` | 为路由挂载一个或多个前置命名中间件 |
-| `@RequireAuth` | `@RequireAuth` | 强制执行 `CheckAuth` 认证守卫（角色为空串） |
-| `@RequireRole` | `@RequireRole("operator")` | 强制执行认证 + 最低角色校验 |
-| `@Throttle` | `@Throttle(60, 60000)` | 按客户端 IP + 路由名执行每窗口最大请求数限流（超限返回 `429`） |
-| `@CacheControl` | `@CacheControl("private, max-age=5")` | 自动向成功响应注入 `Cache-Control` 响应头 |
-| `@Deprecated` | `@Deprecated("Use /v2/orders")` | 自动注入 `Deprecation: true` 与 `X-Deprecated-Reason` 头 |
-| `@OpenApi` | `@OpenApi("Create order", "Orders")` | 为 `/openapi.json` 生成摘要与 Tag 分组 |
+| `@Get` / `@Post` / `@Put` / `@Patch` / `@Delete` / `@Route` | `@GetSync` / `@PostSync` / `@PutSync` / `@PatchSync` / `@DeleteSync` / `@RouteSync` | 绑定标准/自定义 HTTP 路由（支持 `{param}` 与 `*` 通配） |
+| `@AuthGuard` | — | 在 `kboot_middleware::*` 声明异步认证守卫（未声明时 fail-closed 返回 401） |
+| `@Middleware` / `@UseMiddleware` | `@MiddlewareSync` / `@UseMiddlewareSync` | 注册并按名挂载异步前置中间件 |
+| `@RequireAuth` / `@RequireRole` | `@RequireAuthSync` / `@RequireRoleSync` | 强制执行 `@AuthGuard` 认证与最低角色校验 |
+| `@Throttle` | `@ThrottleSync` | 按客户端 IP + 路由名执行无锁原子滑动窗口限流（超限返回 `429` + `Retry-After`） |
+| `@CacheControl` / `@Deprecated` / `@OpenApi` | `@CacheControlSync` / `@DeprecatedSync` / `@OpenApiSync` | 注入响应头并同时汇总异步与同步路由至 `/openapi.json` |
 
-## 2. `Request` 与 `Response`（均为 `root struct`）流畅 API
+## 2. 异步优先 `Request` 与 `Response`（`using` 确定性释放）流畅 API
+
+`Request` 与 `Response` 采用定长（`AK_FIXED`）内联快路径 + 大负载堆溢出（`dispose()` 自动释放），支持直接跨 `await` 借用；同步 Reactor 与 `@GetSync` 对应使用 `RequestSync` / `ResponseSync`：
 
 | 对象 | 常用方法 / 函数 | 说明 |
 | :--- | :--- | :--- |
-| **`Request`** | `req.header(name)` / `req.header_last(name)` | 大小写不敏感读取首个/末尾 HTTP 请求头 |
-| **`Request`** | `req.bearer()` / `req.cookie(name)` | 提取 `Authorization: Bearer <tok>` 或指定 Cookie 值 |
-| **`Request`** | `req.param(name)` / `req.query_param(name, out)` / `req.query_int(name, def)` | 读取路径参数与已 URL 解码的查询参数 |
+| **`Request`** | `req.header(name)` / `req.bearer_token()` | 大小写不敏感读取 HTTP 请求头及 `Bearer` 令牌 |
+| **`Request`** | `req.param(name)` / `req.query_str(name)` / `req.query_int(name, def)` / `req_body_copy(req, out)` | 读取最多 8 个命名路径参数、查询参数与溢出安全的请求体 |
 | **`Response`** | `resp.json(status, body)` / `resp.json_struct(status, val)` | 写入 `application/json` 响应（`json_struct` 零反射序列化） |
-| **`Response`** | `resp.text(status, s)` / `resp.html(status, h)` / `resp.bytes(status, ct, data)` / `resp.empty(status)` | 写入文本、HTML、二进制或空响应 |
-| **`Response`** | `resp.header(k, v)` / `resp.vary(tok)` / `resp.cookie(...)` / `resp.security_headers()` | 链式设置头、去重 `Vary`、防注入 Cookie 与安全响应头 |
-| **`Response`** | `resp.error(domain_err)` / `resp.redirect(status, loc)` / `resp.method_not_allowed(allow_csv)` | 自动将 `DomainError` 映射为精确 HTTP 状态码与 JSON |
-| **绑定助手** | `bind_json` / `bind_and_validate` / `bind_query` / `bind_form` / `bind_form_and_validate` | 一步解码 JSON / Query / Form 并返回 400 或 422 校验 JSON |
-| **文件与表单** | `parse_multipart` / `multipart_find_field` / `multipart_part_data` / `serve_static_file` | 解析 Multipart 上传与防 `..` 路径穿越的静态文件托管 |
+| **`Response`** | `resp.text(status, s)` / `resp.html(status, h)` / `resp.empty(status)` / `resp.header(k, v)` | 链式写入文本、HTML、空响应与防 CRLF 注入响应头 |
+| **`Response`** | `resp.error(domain_err)` | 自动将 `DomainError` 映射为精确 HTTP 状态码与标准 JSON |
+| **绑定与限流** | `bind_json` / `bind_and_validate` / `bind_query` / `bind_form_and_validate` / `throttle_limiter_new()` / `metrics_handle_new()` | 一步解码校验（400/422）+ `using` 管理的无锁原子限流与指标句柄 |
+| **同步逃生口** | `RequestSync` / `ResponseSync` / `dispatch_routes_sync` / `dispatch_routes_guarded_sync` / `serve_static_file` / `resp_json_etag` | 用于 `@GetSync` 及同步零拷贝 Reactor 管线 |
 
 ## 3. 两阶段特异性匹配与规范化安全
 
@@ -47,14 +43,14 @@
 @Get("/v1/orders/{id}")
 @RequireAuth
 @CacheControl("private, max-age=10")
-@OpenApi("Fetch single order with ETag support", "Orders")
-fn kboot_routes::get_order(ctx: AppCtx&, req: Request&, resp: Response&) {
+@OpenApi("Fetch single order", "Orders")
+async fn kboot_routes::get_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     var row: u8[>..] = [];
     let found, err = kboot_orm::find_by_id_json<kboot_models::Order>(ctx.db, req.param("id"), row);
     if !err.is_ok() { let _ = resp.error(err); return; }
     if !found { let _ = resp.error(kboot_ddd::err_not_found("order", req.param("id"))); return; }
-    // 自动计算弱/强 ETag：若客户端 If-None-Match 命中则直接返回 304 Not Modified！
-    kboot_http::resp_json_etag(req, resp, 200, row[..]);
+    let _ = resp.json(200, row[..]);
 }
 ```
 

@@ -27,7 +27,7 @@
 
 ```k
 @Scheduled("*/15 * * * *", "prune_orphan_uploads")
-fn kboot_jobs::prune_orphan_uploads(db: const Db&, ctx: AppCtx&, now_ms: i64) -> DomainError {
+async fn kboot_jobs::prune_orphan_uploads(db: Db, ctx: const AppCtx&, now_ms: i64) -> DomainError {
     let _ = ctx;
     let _ = kboot_orm::cache_prune_expired(db, now_ms);
     return kboot_ddd::ok_err();

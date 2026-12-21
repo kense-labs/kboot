@@ -37,22 +37,22 @@ struct kboot_models::ReactorItem {
     name: u8[..63] = "",
 }
 
-@Get("/v1/ping")
-@OpenApi("Ping endpoint", "Core")
-fn kboot_routes::reactor_ping(ctx: ReactorCtx&, req: Request&, resp: Response&) {
+@GetSync("/v1/ping")
+@OpenApiSync("Ping endpoint", "Core")
+fn kboot_routes::reactor_ping(ctx: ReactorCtx&, req: RequestSync&, resp: ResponseSync&) {
     let _ = req;
     ctx.hits += 1;
     kboot_http::resp_json(resp, 200, "{\"pong\":true}");
 }
 
-@Post("/v1/echo")
-fn kboot_routes::reactor_echo(ctx: ReactorCtx&, req: Request&, resp: Response&) {
+@PostSync("/v1/echo")
+fn kboot_routes::reactor_echo(ctx: ReactorCtx&, req: RequestSync&, resp: ResponseSync&) {
     let _ = ctx;
     kboot_http::resp_json(resp, 200, req.body[..]);
 }
 
-@Get("/v1/sse")
-fn kboot_routes::reactor_sse(ctx: ReactorCtx&, req: Request&, resp: Response&) {
+@GetSync("/v1/sse")
+fn kboot_routes::reactor_sse(ctx: ReactorCtx&, req: RequestSync&, resp: ResponseSync&) {
     let _ = ctx;
     if kboot_http::sse_begin(req.sock, "", "*", resp) {
         let _ = kboot_http::sse_send(req.sock, "hello", "{\"ok\":true}");
@@ -61,7 +61,7 @@ fn kboot_routes::reactor_sse(ctx: ReactorCtx&, req: Request&, resp: Response&) {
     }
 }
 
-@Job("default", 2)
+@JobSync("default", 2)
 fn kboot_jobs::reactor_noop_job(db: const Db&, ctx: ReactorCtx&,
                                 job: ClaimedJob, payload: const u8[:]) -> DomainError {
     let _ = db; let _ = ctx; let _ = job; let _ = payload;
@@ -70,11 +70,11 @@ fn kboot_jobs::reactor_noop_job(db: const Db&, ctx: ReactorCtx&,
 
 fn worker_handle_step(app: const kboot::AppSettings&, db: const Db&, ctx: ReactorCtx&,
                       rl: RateLimiter&, metrics: kboot_config::Metrics&,
-                      is_tick: bool, req: Request&, resp: Response&, now: i64) {
+                      is_tick: bool, req: RequestSync&, resp: ResponseSync&, now: i64) {
     if is_tick {
-        kboot::run_app_tick(db, ctx, now);
+        kboot::run_app_tick_sync(db, ctx, now);
     } else {
-        kboot::handle_app_request(app, db, ctx, rl, metrics, req, resp) { c, rq, rs, role =>
+        kboot::handle_app_request_sync(app, db, ctx, rl, metrics, req, resp) { c, rq, rs, role =>
             let _ = c; let _ = rq; let _ = rs; let _ = role; true
         };
     }
@@ -311,11 +311,11 @@ thread_fn mesh_mock_http_server(lfd: i64, expected_reqs: i64) {
     for _ in expected_reqs {
         let cfd = net::accept(lfd, 2000);
         if cfd < 0 { break; }
-        var req = kboot_http::Request { .. };
+        var req = kboot_http::RequestSync { .. };
         let ok = kboot_http::read_request(cfd, 2000, req);
         var quit = false;
         if ok == 1 {
-            var resp = kboot_http::Response { .. };
+            var resp = kboot_http::ResponseSync { .. };
             if req.path[..] == "/quit" {
                 kboot_http::resp_json(resp, 200, "{\"bye\":true}");
                 quit = true;
@@ -364,7 +364,7 @@ thread_fn mock_client_resp_server(lfd: i64) {
 
 fn test_reactor_and_serve_app() {
     var bad_db = Db { handle: 0 };
-    var resp503 = Response { .. };
+    var resp503 = ResponseSync { .. };
     kboot::handle_ready(bad_db, resp503);
     assert(resp503.status == 503 && find(resp503.body, "unavailable") >= 0);
 
@@ -417,7 +417,7 @@ fn test_reactor_and_serve_app() {
     net::close(c_sse);
     assert(find(sse_resp, "text/event-stream") >= 0 && find(sse_resp, "event: hello") >= 0);
 
-    // Pass-5 E2E: pipelined Request 1 + Expect: 100-continue fragmented Request 2 over live multi-worker reactor
+    // Pass-5 E2E: pipelined RequestSync 1 + Expect: 100-continue fragmented RequestSync 2 over live multi-worker reactor
     let c_100 = net::connect_tcp("127.0.0.1", port, 2000);
     assert(c_100 > 0);
     let _ = net::set_timeout(c_100, 2000, 2000);
@@ -470,7 +470,7 @@ fn test_reactor_and_serve_app() {
     var metrics2 = kboot_config::Metrics { .. };
 
     let ctid = thread_spawn(serve_app_client, app_port);
-    let rc2 = kboot::serve_app(app2, db2, ctx2, rl2, metrics2, 40) { c, req, resp, role =>
+    let rc2 = kboot::serve_app_sync(app2, db2, ctx2, rl2, metrics2, 40) { c, req, resp, role =>
         let _ = c; let _ = req; let _ = resp; let _ = role; true
     };
     thread_wait(ctid);
@@ -820,9 +820,9 @@ thread_fn jwks_and_mesh_server_worker(lfd: i64, jwks1_ptr: u64, jwks1_len: i64, 
     for _ in 3 {
         let cfd = net::accept(lfd, 3000);
         if cfd < 0 { break; }
-        var req = kboot_http::Request { .. };
+        var req = kboot_http::RequestSync { .. };
         if kboot_http::read_request(cfd, 2000, req) == 1 {
-            var resp = kboot_http::Response { .. };
+            var resp = kboot_http::ResponseSync { .. };
             if req.path[..] == "/.well-known/jwks.json" {
                 jwks_hits += 1;
                 kboot_http::resp_json(resp, 200, if jwks_hits == 1 { j1[..] } else { j2[..] });
@@ -889,9 +889,9 @@ thread_fn otlp_and_llm_server_worker(lfd: i64) {
     for _ in 4 {
         let cfd = net::accept(lfd, 3000);
         if cfd < 0 { break; }
-        var req = kboot_http::Request { .. };
+        var req = kboot_http::RequestSync { .. };
         if kboot_http::read_request(cfd, 2000, req) == 1 {
-            var resp = kboot_http::Response { .. };
+            var resp = kboot_http::ResponseSync { .. };
             if req.path[..] == "/v1/traces" {
                 let ok = find(req.body[..], "\"resourceSpans\"") >= 0 && find(req.body[..], "POST /v1/orders") >= 0;
                 kboot_http::resp_json(resp, if ok { 200 } else { 400 }, "{\"partialSuccess\":{}}");
@@ -982,7 +982,7 @@ thread_fn sse_and_webhook_worker(lfd: i64) {
     for _ in 4 {
         let cfd = net::accept(lfd, 3000);
         if cfd < 0 { break; }
-        var req = kboot_http::Request { .. };
+        var req = kboot_http::RequestSync { .. };
         if kboot_http::read_request(cfd, 2000, req) == 1 {
             if req.path[..] == "/v1/chat/stream" {
                 let _ = kboot_http::sse_begin_stream(cfd);
@@ -992,7 +992,7 @@ thread_fn sse_and_webhook_worker(lfd: i64) {
                 let _ = kboot_http::sse_send_openai_done(cfd);
             } else if req.path[..] == "/notify-hook" {
                 hook_hits += 1;
-                var resp = kboot_http::Response { .. };
+                var resp = kboot_http::ResponseSync { .. };
                 if hook_hits == 1 {
                     kboot_http::resp_json(resp, 503, "{\"err\":\"retry\"}");
                 } else {
@@ -1172,7 +1172,7 @@ thread_fn async_sse_server_worker(lfd: i64) {
     for _ in 2 {
         let cfd = net::accept(lfd, 3000);
         if cfd <= 0 { break; }
-        var req = kboot_http::Request { .. };
+        var req = kboot_http::RequestSync { .. };
         if kboot_http::read_request(cfd, 2000, req) == 1 {
             let _ = kboot_http::sse_begin_stream(cfd);
             let _ = kboot_http::sse_send_openai_chunk(cfd, "Async ");

@@ -77,7 +77,8 @@ struct AppCtx { db: Db }
 @Post("/v1/orders")
 @Throttle(60, 60000)
 @OpenApi("Create an order", "Orders")
-fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::create_order(ctx: const AppCtx&, req: Request&, resp: Response&) {
+    await yield_now();
     var input = CreateOrderInput { .. };
     if !kboot_http::bind_and_validate(req, resp, input) { return; }
 
@@ -87,13 +88,16 @@ fn kboot_routes::create_order(ctx: AppCtx&, req: Request&, resp: Response&) {
         customer_email: input.customer_email,
         amount_cents: input.amount_cents,
     };
-    let err = kboot_orm::insert_model(ctx.db, order);
-    if !err.is_ok() { let _ = resp.error(err); return; }
+    using var tx = kboot_orm::tx_guard_begin(ctx.db);
+    let err = tx.db.insert(order);
+    if !err.is_ok() { let _ = resp.error(err); return; } // `using` 自动回滚！
+    let cerr = kboot_orm::tx_guard_commit(tx);
+    if !cerr.is_ok() { let _ = resp.error(cerr); return; }
     let _ = resp.json_struct(201, order);
 }
 ```
 
-随后通过 `kboot::bootstrap_app(db)` 与 `kboot::serve_app(...)` 单行启动全套运行时——自动建表、挂载 `/health` `/ready` `/metrics` `/openapi.json` `/_routes`，并自动调度后台任务与定时维护时钟：
+随后通过 `kboot::bootstrap_app(db)` 与基于 `task_scope()` 的并发异步服务器 `kboot::serve_app(app, db, ctx).join()` 单行启动全套运行时——自动建表、挂载 `/health` `/ready` `/metrics` `/openapi.json` `/_routes`（如需同步逃生口，使用 `@GetSync` / `@PostSync` + `kboot::serve_app_sync`）：
 
 ```k
 fn main() {
@@ -102,13 +106,8 @@ fn main() {
     using var db = kboot_orm::db_open_using(app.db_path[..]);
     if db.handle == 0 || !kboot::bootstrap_app(db).is_ok() { exit(1); }
 
-    var ctx = AppCtx { db: db };
-    var rl = RateLimiter { .. };
-    var metrics = kboot_config::Metrics { .. };
-    exit(kboot::serve_app(app, db, ctx, rl, metrics, 5000) { c, req, resp, role =>
-        let _ = c; let _ = req; let _ = resp; let _ = role;
-        true
-    });
+    let ctx = AppCtx { db: db };
+    exit(kboot::serve_app(app, db, ctx).join());
 }
 ```
 

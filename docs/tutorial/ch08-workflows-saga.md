@@ -8,7 +8,7 @@ Unlike transient in-memory tasks, `kboot-workflow` persists every step result in
 
 ```k
 @WorkflowDef("payout.disburse", 1)
-fn kboot_workflows::disburse_payout(db: const Db&, ctx: PayoutCtx&, wf_id: const u8[:]) -> DomainError {
+async fn kboot_workflows::disburse_payout(db: Db, ctx: const PayoutCtx&, wf_id: const u8[:]) -> DomainError {
     var hold_out: u8[>..] = [];
     let held_ok = kboot_workflow::wf_step(db, wf_id, "hold_balance", hold_out) { out =>
         reserve_balance(ctx, out)

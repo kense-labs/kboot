@@ -111,7 +111,7 @@ struct CreateTenantInput {
 @Post("/v1/tenants")
 @RequireRole("admin")
 @Throttle(30, 60000)
-fn kboot_routes::create_tenant(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::create_tenant(ctx: const AppCtx&, req: Request&, resp: Response&) {
     var input = CreateTenantInput { .. };
     // 解析失败返回 400；任一装饰器校验失败一次性收集全部错误并返回 422 JSON
     if !kboot_http::bind_and_validate(req, resp, input) { return; }

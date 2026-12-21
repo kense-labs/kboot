@@ -1,7 +1,7 @@
 # `kboot-config`: Secret-Redacted Logging & Compile-Time `@Traced` Spans
 
 > **Source**: `packages/kboot-config/kboot_config.k` (L306–L512, L708–L758)  
-> **Role**: Single-pass ReDoS-free secret scrubbing (`redact_secrets`), CRLF-safe structured `Logger`, and compile-time AOP tracing via `@Traced` / `@TracedAsync`.
+> **Role**: Single-pass ReDoS-free secret scrubbing (`redact_secrets`), CRLF-safe structured `Logger`, and compile-time AOP tracing via `@Traced` / `@TracedSync`.
 
 ## 1. The 8 Secret Patterns Scrubbed Automatically by `redact_secrets`
 
@@ -29,7 +29,7 @@ struct Logger {
 | `redact_secrets` | `redact_secrets(input, out&)` | Scrub secrets from any arbitrary text |
 | `log_format` / `log_emit` | `log_format(logger, level, msg, trace_id, out&)` | Format/emit redacted, CRLF-sanitized log line |
 | `logger.debug` / `.info` / `.warn` / `.error` | `info(logger, msg, trace_id = "")` | Level helpers |
-| `@Traced` / `@TracedAsync` | `@Traced("billing.compute_tax")` | Compile-time function duration wrapper |
+| `@Traced` / `@TracedSync` | `@Traced("billing.compute_tax")` | Compile-time function duration wrapper |
 | `trace_set_logging_enabled` / `trace_get_call_count` / `trace_get_last_duration_us` | Atomic span telemetry controls | Query or log AOP spans without locks |
 
 ## 3. Verification Test

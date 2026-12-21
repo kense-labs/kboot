@@ -18,9 +18,9 @@ KBoot 的工作流引擎完全内嵌在你的应用二进制与业务数据库�
 
 ```k
 @WorkflowDef("payout.disburse", 1)
-fn kboot_workflows::disburse_payout(
-    db: const Db&,
-    ctx: PayoutCtx&,
+async fn kboot_workflows::disburse_payout(
+    db: Db,
+    ctx: const PayoutCtx&,
     wf_id: const u8[:]
 ) -> DomainError {
     // 1. 记忆化步骤：锁定商户余额（进程崩溃重启重放时直接命中缓存，绝不二次扣款）

@@ -40,7 +40,7 @@ Importing `kboot.prelude` gives unqualified access to decorators across **5 comp
 | `kboot_listeners` | `@EventListener("order.created")`, `@EventListener("*")` | Compile-time post-commit `UnitOfWork` domain event fan-out via `uow_dispatch_listeners` |
 | `kboot_jobs` | `@Job(queue, retries)`, `@Scheduled(cron, name)` | Auto-discovered lease-fenced queue workers (`run_worker_once`) and minute-deduplicated 5-field Cron tasks (`tick_scheduled_jobs`) |
 | `kboot_workflows` | `@WorkflowDef(name, version)` | Auto-discovered durable checkpointed workflow runners (`dispatch_workflow`) |
-| **AOP Wrappers** | `@Traced("label")`, `@TracedAsync("label")` | Zero-overhead `wrap { next() }` / `wrap { await next() }` instrumentation |
+| **AOP Wrappers** | `@Traced("label")`, `@TracedSync("label")` | Zero-overhead `wrap { next() }` / `wrap { await next() }` instrumentation |
 
 ## 4. K Memory & Value Ergonomics for KBoot Services
 

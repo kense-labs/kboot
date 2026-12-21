@@ -39,7 +39,7 @@ fn kboot_middlewares::require_tenant_header(ctx: AppCtx&, req: Request&, resp: R
 @Get("/v1/reports")
 @UseMiddleware("require_tenant_header")
 @RequireAuth
-fn kboot_routes::list_reports(ctx: AppCtx&, req: Request&, resp: Response&) {
+async fn kboot_routes::list_reports(ctx: const AppCtx&, req: Request&, resp: Response&) {
     let _ = ctx; let _ = req;
     let _ = resp.json(200, "[]");
 }

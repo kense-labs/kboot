@@ -169,8 +169,32 @@ fn bootstrap_storage(db: const kboot_orm::Db&) -> kboot_ddd::DomainError {
         .and_then() { kboot_mesh::init_mesh_tables(db) };
 }
 
-// Built-in /health and /ready handlers verifying live DB pool connectivity.
+// Built-in /health and /ready handlers (Async-First `Response` + sync `ResponseSync`).
 fn handle_health(app: const AppSettings&, resp: kboot_http::Response&) {
+    var out: u8[>..] = [];
+    out.append("{\"status\":\"ok\",\"app\":");
+    json::format_string(out, app.name[..]);
+    out.append(",\"version\":");
+    json::format_string(out, app.version[..]);
+    out.append(",\"framework\":\"kboot\",\"runtime\":\"async\"}");
+    let _ = resp.json(200, out[..]);
+}
+
+fn handle_ready(db: const kboot_orm::Db&, resp: kboot_http::Response&) {
+    using var st = kboot_orm::db_stmt_using(db, "SELECT 1");
+    if st.stmt == 0 {
+        let _ = resp.json(503, "{\"status\":\"unavailable\",\"database\":\"unavailable\"}");
+        return;
+    }
+    let ok = kboot_orm::sqlite_step(st.stmt) == kboot_orm::SQLITE_ROW;
+    if !ok {
+        let _ = resp.json(503, "{\"status\":\"unavailable\",\"database\":\"unavailable\"}");
+        return;
+    }
+    let _ = resp.json(200, "{\"status\":\"ok\",\"database\":\"ok\"}");
+}
+
+fn handle_health(app: const AppSettings&, resp: kboot_http::ResponseSync&) {
     var out: u8[>..] = [];
     out.append("{\"status\":\"ok\",\"app\":");
     json::format_string(out, app.name[..]);
@@ -180,7 +204,7 @@ fn handle_health(app: const AppSettings&, resp: kboot_http::Response&) {
     let _ = resp.json(200, out[..]);
 }
 
-fn handle_ready(db: const kboot_orm::Db&, resp: kboot_http::Response&) {
+fn handle_ready(db: const kboot_orm::Db&, resp: kboot_http::ResponseSync&) {
     using var st = kboot_orm::db_stmt_using(db, "SELECT 1");
     if st.stmt == 0 {
         let _ = resp.json(503, "{\"status\":\"unavailable\",\"database\":\"unavailable\"}");
@@ -217,8 +241,8 @@ fn serve_reactor_loop<OnStep>(app: const AppSettings&, reactor: u64, tick_interv
     let p_arena_cap = if scfg.max_body_bytes + 4194304 > 16777216 { scfg.max_body_bytes + 4194304 } else { 16777216 };
     var last_tick = kboot_ddd::now_ms();
     let wait_timeout: i32 = if tick_interval_ms > 0 && tick_interval_ms < 100 { tick_interval_ms } else { 100 };
-    var req = kboot_http::Request { .. };
-    var resp = kboot_http::Response { .. };
+    var req = kboot_http::RequestSync { .. };
+    var resp = kboot_http::ResponseSync { .. };
     var read_buf: u8[>..] = [];
     var wire_buf: u8[>..] = [];
     var ready_fds: i64[128] = [0; 128];
@@ -463,9 +487,9 @@ fn bootstrap_app(db: const kboot_orm::Db&) -> kboot_ddd::DomainError {
     return em;
 }
 
-fn handle_builtin_endpoints(app: const AppSettings&, db: const kboot_orm::Db&,
-                            metrics: const kboot_config::Metrics&,
-                            req: kboot_http::Request&, resp: kboot_http::Response&) -> bool {
+fn handle_builtin_endpoints_sync(app: const AppSettings&, db: const kboot_orm::Db&,
+                                 metrics: const kboot_config::Metrics&,
+                                 req: kboot_http::RequestSync&, resp: kboot_http::ResponseSync&) -> bool {
     if kboot_http::match_route("GET", "/health", req) {
         handle_health(app, resp);
         let _ = resp.security_headers();
@@ -498,11 +522,11 @@ fn handle_builtin_endpoints(app: const AppSettings&, db: const kboot_orm::Db&,
     return false;
 }
 
-fn handle_app_request<Ctx, CheckAuth>(app: const AppSettings&, db: const kboot_orm::Db&, ctx: Ctx&,
-                                      rl: kboot_http::RateLimiter&, metrics: kboot_config::Metrics&,
-                                      req: kboot_http::Request&, resp: kboot_http::Response&) {
-    if handle_builtin_endpoints(app, db, metrics, req, resp) { return; }
-    let matched = kboot_http::dispatch_routes_guarded(ctx, rl, metrics, req, resp) { c, rq, rs, min_role =>
+fn handle_app_request_sync<Ctx, CheckAuth>(app: const AppSettings&, db: const kboot_orm::Db&, ctx: Ctx&,
+                                           rl: kboot_http::RateLimiter&, metrics: kboot_config::Metrics&,
+                                           req: kboot_http::RequestSync&, resp: kboot_http::ResponseSync&) {
+    if handle_builtin_endpoints_sync(app, db, metrics, req, resp) { return; }
+    let matched = kboot_http::dispatch_routes_guarded_sync(ctx, rl, metrics, req, resp) { c, rq, rs, min_role =>
         CheckAuth(c, rq, rs, min_role)
     };
     if !matched {
@@ -510,22 +534,21 @@ fn handle_app_request<Ctx, CheckAuth>(app: const AppSettings&, db: const kboot_o
     }
 }
 
-fn run_app_tick<Ctx>(db: const kboot_orm::Db&, ctx: Ctx&, now_ms: i64) {
+fn run_app_tick_sync<Ctx>(db: const kboot_orm::Db&, ctx: Ctx&, now_ms: i64) {
     let _ = maintenance_tick(db, "default", now_ms);
-    let _ = kboot_queue::tick_scheduled_jobs(db, ctx, now_ms);
-    let _, _ = kboot_queue::run_worker_once(db, ctx, "default", now_ms, 30000);
+    let _ = kboot_queue::tick_scheduled_jobs_sync(db, ctx, now_ms);
+    let _, _ = kboot_queue::run_worker_once_sync(db, ctx, "default", now_ms, 30000);
 }
 
-// Launch a complete declarative KBoot application in one call.
-// Trailing block `CheckAuth`: `{ ctx, req, resp, min_role => bool }`.
-fn serve_app<Ctx, CheckAuth>(app: const AppSettings&, db: const kboot_orm::Db&, ctx: Ctx&,
-                             rl: kboot_http::RateLimiter&, metrics: kboot_config::Metrics&,
-                             tick_interval_ms: i32) -> i32 {
+// Synchronous escape-hatch server (`@GetSync`..`@RouteSync`, `@JobSync`, `@ScheduledSync`).
+fn serve_app_sync<Ctx, CheckAuth>(app: const AppSettings&, db: const kboot_orm::Db&, ctx: Ctx&,
+                                  rl: kboot_http::RateLimiter&, metrics: kboot_config::Metrics&,
+                                  tick_interval_ms: i32) -> i32 {
     return serve_forever(app, tick_interval_ms) { is_tick, req, resp, now =>
         if is_tick {
-            run_app_tick(db, ctx, now);
+            run_app_tick_sync(db, ctx, now);
         } else {
-            handle_app_request(app, db, ctx, rl, metrics, req, resp) { c, rq, rs, r =>
+            handle_app_request_sync(app, db, ctx, rl, metrics, req, resp) { c, rq, rs, r =>
                 CheckAuth(c, rq, rs, r)
             };
         }
@@ -533,49 +556,87 @@ fn serve_app<Ctx, CheckAuth>(app: const AppSettings&, db: const kboot_orm::Db&, 
 }
 
 // ---------------------------------------------------------------------------
-// Async-First Declarative Application Runtime (`@AsyncGet`..`@AsyncRoute` + `using`)
-// Built-in /health & /ready probes + compile-time async routes + graceful shutdown drain!
+// Async-First Declarative Application Runtime (`@Get`..`@Route`, `@AuthGuard`, `task_scope`, `using`)
+// Built-in /health, /ready, /metrics, /openapi.json, /_routes + concurrent per-connection tasks!
 // ---------------------------------------------------------------------------
 
-fn handle_async_builtin_endpoints(app_name: const u8[:], app_version: const u8[:], db: kboot_orm::Db,
-                                  req: kboot_http::AsyncRequest&, resp: kboot_http::AsyncResponse&) -> bool {
+fn handle_builtin_endpoints(app: const AppSettings&, db: kboot_orm::Db,
+                            metrics: kboot_http::MetricsHandle,
+                            req: kboot_http::Request&, resp: kboot_http::Response&) -> bool {
     if kboot_http::async_match_route("GET", "/health", req) {
-        var out: u8[>..] = [];
-        out.append("{\"status\":\"ok\",\"app\":");
-        json::format_string(out, app_name);
-        out.append(",\"version\":");
-        json::format_string(out, app_version);
-        out.append(",\"runtime\":\"async\"}");
-        kboot_http::async_resp_json(resp, 200, out[..]);
+        handle_health(app, resp);
         kboot_http::async_resp_security_headers(resp);
         return true;
     }
     if kboot_http::async_match_route("GET", "/ready", req) {
-        using var st = kboot_orm::db_stmt_using(db, "SELECT 1");
-        let ok = st.stmt != 0 && kboot_orm::sqlite_step(st.stmt) == kboot_orm::SQLITE_ROW;
-        kboot_http::async_resp_json(resp, if ok { 200 } else { 503 },
-            if ok { "{\"status\":\"ok\",\"database\":\"ok\"}" } else { "{\"status\":\"unavailable\"}" });
+        handle_ready(db, resp);
+        kboot_http::async_resp_security_headers(resp);
+        return true;
+    }
+    if !app.expose_internal_endpoints { return false; }
+    if kboot_http::async_match_route("GET", "/metrics", req) {
+        var prom: u8[>..] = [];
+        kboot_http::metrics_handle_prometheus(metrics, prom);
+        let _ = resp.text(200, prom[..]);
+        kboot_http::async_resp_security_headers(resp);
+        return true;
+    }
+    if kboot_http::async_match_route("GET", "/openapi.json", req) {
+        var doc: u8[>..] = [];
+        kboot_http::openapi_json(app.name[..], app.version[..], doc);
+        let _ = resp.json(200, doc[..]);
+        kboot_http::async_resp_security_headers(resp);
+        return true;
+    }
+    if kboot_http::async_match_route("GET", "/_routes", req) {
+        var man: u8[>..] = [];
+        kboot_http::routes_manifest_json(man);
+        let _ = resp.json(200, man[..]);
         kboot_http::async_resp_security_headers(resp);
         return true;
     }
     return false;
 }
 
-async fn handle_async_app_request<Ctx>(app_name: const u8[:], app_version: const u8[:],
-                                       db: kboot_orm::Db, ctx: Ctx&,
-                                       req: kboot_http::AsyncRequest&, resp: kboot_http::AsyncResponse&) {
-    if handle_async_builtin_endpoints(app_name, app_version, db, req, resp) { return; }
-    let matched = await kboot_http::dispatch_async_routes(ctx, req, resp);
-    kboot_http::async_resp_security_headers(resp);
+async fn handle_app_request<Ctx>(app: const AppSettings&, db: kboot_orm::Db, ctx: const Ctx&,
+                                 rl: kboot_http::ThrottleLimiter, metrics: kboot_http::MetricsHandle,
+                                 req: kboot_http::Request&, resp: kboot_http::Response&) {
+    if handle_builtin_endpoints(app, db, metrics, req, resp) { return; }
+    let matched = await kboot_http::dispatch_routes_guarded(ctx, rl, metrics, req, resp);
     if !matched {
-        kboot_http::async_resp_json(resp, 404, "{\"error\":\"not_found\"}");
+        kboot_http::async_resp_security_headers(resp);
+        let _ = resp.error(kboot_ddd::err_not_found("route", req.path[..req.path_len]));
     }
 }
 
-// Accept and serve requests on `AsyncServerHandle` until `async_server_begin_drain(srv)` or `max_requests` reached.
+async fn run_app_tick<Ctx>(db: kboot_orm::Db, ctx: const Ctx&, now_ms: i64) {
+    let _ = maintenance_tick(db, "default", now_ms);
+    let _ = await kboot_queue::tick_scheduled_jobs(db, ctx, now_ms);
+    let _ = await kboot_queue::run_worker_once(db, ctx, "default", now_ms, 30000);
+}
+
+// Per-connection async task owned by `task_scope()` — `using var peer`, `using var req`, `using var resp`
+// guarantee deterministic cleanup on normal exit, error, or mid-await cancellation.
+async fn serve_peer_task<Ctx>(peer_lease: kboot_http::AsyncPeerLease,
+                              app: AppSettings, db: kboot_orm::Db, ctx: Ctx,
+                              rl: kboot_http::ThrottleLimiter, metrics: kboot_http::MetricsHandle) {
+    using var peer = peer_lease;
+    if !kboot_http::async_peer_valid(peer) { return; }
+    using var req = kboot_http::Request { .. };
+    if (await kboot_http::read_request_async(peer.fd, 5000, req)) == 1 {
+        using var resp = kboot_http::Response { .. };
+        await handle_app_request(app, db, ctx, rl, metrics, req, resp);
+        let _ = await kboot_http::write_response_async(peer.fd, resp, 5000);
+    }
+}
+
+// Cooperative async HTTP/1.1 accept loop (100% non-blocking — composable inside `tasks::join2` / `tasks::timeout`).
 // Every accepted peer uses `using var peer = await async_server_accept_lease_async(...)` so shutdown & cancel drain cleanly!
-async fn serve_async_loop<Ctx>(srv: kboot_http::AsyncServerHandle, app_name: const u8[:], app_version: const u8[:],
-                               db: kboot_orm::Db, ctx: Ctx&, max_requests: i64 = 0, accept_poll_ms: i32 = 100) -> i64 {
+async fn serve_async_loop<Ctx>(srv: kboot_http::AsyncServerHandle, app: AppSettings,
+                               db: kboot_orm::Db, ctx: Ctx,
+                               max_requests: i64 = 0, accept_poll_ms: i32 = 100) -> i64 {
+    using var rl = kboot_http::throttle_limiter_new();
+    using var metrics = kboot_http::metrics_handle_new();
     var served: i64 = 0;
     loop {
         if kboot_http::async_server_is_draining(srv) || is_cancelled() {
@@ -585,14 +646,57 @@ async fn serve_async_loop<Ctx>(srv: kboot_http::AsyncServerHandle, app_name: con
         if max_requests > 0 && served >= max_requests { break; }
         using var peer = await kboot_http::async_server_accept_lease_async(srv, accept_poll_ms);
         if !kboot_http::async_peer_valid(peer) { continue; }
-        var req = kboot_http::AsyncRequest { .. };
+        using var req = kboot_http::Request { .. };
         if (await kboot_http::read_request_async(peer.fd, 5000, req)) == 1 {
-            var resp = kboot_http::AsyncResponse { .. };
-            await handle_async_app_request(app_name, app_version, db, ctx, req, resp);
+            using var resp = kboot_http::Response { .. };
+            await handle_app_request(app, db, ctx, rl, metrics, req, resp);
             let _ = await kboot_http::write_response_async(peer.fd, resp, 5000);
             served += 1;
         }
     }
     let _ = await kboot_http::async_server_wait_drained(srv, 3000);
     return served;
+}
+
+// Concurrent structured-concurrency HTTP/1.1 server loop built on `task_scope()` + `scope.spawn(..., max_concurrency)`.
+// Every accepted connection runs in its own async task with deterministic `using` peer/req/resp disposal and graceful drain!
+fn serve_concurrent_loop<Ctx>(srv: kboot_http::AsyncServerHandle, app: AppSettings,
+                              db: kboot_orm::Db, ctx: Ctx,
+                              max_requests: i64 = 0, max_concurrency: i64 = 256,
+                              accept_poll_ms: i32 = 50) -> i64 {
+    using var rl = kboot_http::throttle_limiter_new();
+    using var metrics = kboot_http::metrics_handle_new();
+    var accepted: i64 = 0;
+    task_scope() { scope =>
+        loop {
+            if kboot_http::async_server_is_draining(srv) || is_cancelled() {
+                kboot_http::async_server_begin_drain(srv);
+                break;
+            }
+            if max_requests > 0 && accepted >= max_requests { break; }
+            let peer = kboot_http::async_server_accept_lease_async(srv, accept_poll_ms).join();
+            if !kboot_http::async_peer_valid(peer) { continue; }
+            scope.spawn(serve_peer_task(peer, app, db, ctx, rl, metrics), max_concurrency);
+            accepted += 1;
+        }
+        scope.join_all();
+    }
+    let _ = kboot_http::async_server_wait_drained(srv, 3000).join();
+    return accepted;
+}
+
+// Launch a complete Async-First KBoot application in one call!
+async fn serve_app<Ctx>(app: AppSettings, db: kboot_orm::Db, ctx: Ctx,
+                        max_concurrency: i64 = 256) -> i32 {
+    install_cancel_handlers();
+    using var srv = kboot_http::async_server_open_using(app.host[..], app.port);
+    if !kboot_http::async_server_valid(srv) { return 1; }
+    let actual_port = kboot_http::async_server_port(srv);
+    let logger = kboot_config::Logger { component: app.name, min_level: kboot_config::LOG_INFO, json_format: false };
+    var msg: u8[>..] = [];
+    format(msg, "listening on http://", app.host[..], ":", actual_port,
+           " (framework=kboot, runtime=async-first, max_concurrency=", max_concurrency, ")");
+    logger.info(msg[..], "");
+    let _ = serve_concurrent_loop(srv, app, db, ctx, 0, max_concurrency, 50);
+    return 0;
 }

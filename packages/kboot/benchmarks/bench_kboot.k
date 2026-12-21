@@ -45,7 +45,7 @@ fn print_metric(name: const u8[:], ops: i64, elapsed_ns: i64, unit: const u8[:])
     print(line[..]);
 }
 
-fn handle_bench_req(rt: u64, db: kboot_orm::Db&, req: kboot_http::Request&, resp: kboot_http::Response&,
+fn handle_bench_req(rt: u64, db: kboot_orm::Db&, req: kboot_http::RequestSync&, resp: kboot_http::ResponseSync&,
                     claims_buf: u8[>..]&, slug_buf: u8[>..]&, bag: kboot_validation::ValidationBag&) {
     let rid = kboot_http::rt_match(rt, req);
     if rid == 1 {
@@ -304,7 +304,7 @@ fn main() {
     print_metric("validate_struct", 50000, clock_ns() - t3, "ops/s");
 
     // 6. Single parameterized route match (100,000 ops)
-    var req = kboot_http::Request { .. };
+    var req = kboot_http::RequestSync { .. };
     req.method = "GET";
     req.path = "/v1/workspaces/ws_alpha_01/channels/general/messages/msg_9981";
     var matched_cnt: i64 = 0;
@@ -341,10 +341,10 @@ fn main() {
     assert(kboot_http::rt_add(rt20, "GET", "/v1/workspaces/{ws}/channels/{ch}/messages/{id}", 18));
     assert(kboot_http::rt_add(rt20, "GET", "/v1/orders/{oid}/items/{iid}", 19));
 
-    var pr0 = kboot_http::Request { method: "GET", path: "/health", .. };
-    var pr1 = kboot_http::Request { method: "GET", path: "/v1/users/usr_42", .. };
-    var pr2 = kboot_http::Request { method: "GET", path: "/v1/orgs/kense/members/u_9", .. };
-    var pr3 = kboot_http::Request { method: "GET", path: "/v1/workspaces/ws_alpha_01/channels/general/messages/msg_9981", .. };
+    var pr0 = kboot_http::RequestSync { method: "GET", path: "/health", .. };
+    var pr1 = kboot_http::RequestSync { method: "GET", path: "/v1/users/usr_42", .. };
+    var pr2 = kboot_http::RequestSync { method: "GET", path: "/v1/orgs/kense/members/u_9", .. };
+    var pr3 = kboot_http::RequestSync { method: "GET", path: "/v1/workspaces/ws_alpha_01/channels/general/messages/msg_9981", .. };
     let t4b = clock_ns();
     for i in 100000 {
         let k = i & 3;
@@ -357,7 +357,7 @@ fn main() {
     }
     print_metric("match_route_20_table", 100000, clock_ns() - t4b, "ops/s");
 
-    // 8. Raw HTTP/1.1 Request Head Parsing (100,000 parses)
+    // 8. Raw HTTP/1.1 RequestSync Head Parsing (100,000 parses)
     let raw_http = "POST /api/orders?dry_run=0 HTTP/1.1\r\nHost: api.kense.ai\r\nUser-Agent: kbench/1.0\r\nAccept: application/json\r\nContent-Type: application/json\r\nAuthorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfMDEifQ.sig1234567890123456789012345678901234567890123\r\nX-Trace-Id: trc_9988776655\r\nOrigin: https://app.kense.ai\r\nContent-Length: 96\r\nConnection: keep-alive\r\n\r\n";
     var pinfo: i64[16] = [0; 16];
     let t4c = clock_ns();
