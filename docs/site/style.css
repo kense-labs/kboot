@@ -1797,7 +1797,7 @@ aside.doc-outline {
 }
 
 /* Inline code */
-.doc-body :not(pre) > code {
+.doc-body :not(pre):not(.kb-cl):not(.kb-margin-card-top) > code {
   padding: 0.12rem 0.42rem;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -4909,40 +4909,63 @@ html[data-theme="dark"] {
   --sp-note-bg: var(--surface-muted);
 }
 
+/* Resting state: full crisp readability (no focus highlight or dimming until hovered/linked) */
 .kb-cl.is-dim {
+  opacity: 1;
+  transition: opacity 220ms ease, background-color 220ms ease, border-color 220ms ease;
+}
+
+.kb-cl.is-focus,
+.kb-cl.is-added,
+.kb-cl.is-focus.is-added {
+  opacity: 1;
+  border-left-color: transparent;
+  background: transparent;
+}
+
+/* Activate focus highlight & non-focus dimming ONLY on mouse hover or active pinned annotation */
+:is(.kb-scrolly-window:hover, .kb-scrolly-stage-split.has-linked) .kb-cl.is-dim {
   opacity: 0.44;
-  transition: opacity 260ms ease, background-color 220ms ease, border-color 220ms ease;
 }
 
-.kb-cl.is-dim:hover {
-  opacity: 0.78;
+:is(.kb-scrolly-window:hover, .kb-scrolly-stage-split.has-linked) .kb-cl.is-dim:hover {
+  opacity: 0.82;
 }
 
-.kb-cl.is-focus {
+:is(.kb-scrolly-window:hover, .kb-scrolly-stage-split.has-linked) .kb-cl.is-focus {
   opacity: 1;
   border-left-color: var(--border-strong);
   background: var(--sp-focus-bg);
 }
 
-.kb-cl.is-added {
-  border-left-color: var(--sp-green);
-  background: var(--sp-added-bg);
-}
-
-.kb-cl.is-focus.is-added {
+:is(.kb-scrolly-window:hover, .kb-scrolly-stage-split.has-linked) .kb-cl.is-added,
+:is(.kb-scrolly-window:hover, .kb-scrolly-stage-split.has-linked) .kb-cl.is-focus.is-added {
   border-left-color: var(--sp-green);
   background: var(--sp-added-bg);
 }
 
 .kb-diff-mark {
   flex: none;
-  width: 0.85rem;
-  margin-left: -0.35rem;
+  display: inline-block;
+  width: 1rem;
+  margin-left: 0;
+  text-align: center;
   font-style: normal;
   font-weight: 600;
   font-size: 11.5px;
   color: var(--sp-green);
+  opacity: 0.45;
   user-select: none;
+  box-sizing: border-box;
+  transition: opacity 220ms ease;
+}
+
+.kb-diff-mark.is-empty {
+  visibility: hidden;
+}
+
+:is(.kb-scrolly-window:hover, .kb-scrolly-stage-split.has-linked) .kb-diff-mark {
+  opacity: 1;
 }
 
 /* KUI-Native Margin Annotations Rail (monochrome Swiss precision, adaptive to KUI accent) */
@@ -5258,7 +5281,7 @@ html[data-theme="dark"] .kb-margin-card.is-linked {
     background-color 280ms ease;
 }
 
-.kb-cl.is-dim.kb-morph-enter.kb-morph-enter-active {
+:is(.kb-scrolly-window:hover, .kb-scrolly-stage-split.has-linked) .kb-cl.is-dim.kb-morph-enter.kb-morph-enter-active {
   opacity: 0.46;
 }
 
@@ -5806,20 +5829,24 @@ html[data-theme="dark"] .kb-rust-fill {
 
 .kb-cl > i {
   flex: none;
-  width: 2.75rem;
-  padding-right: 0.95rem;
+  width: 2.5rem;
+  padding-right: 0.65rem;
   text-align: right;
   font-style: normal;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
   opacity: 0.6;
   user-select: none;
+  box-sizing: border-box;
 }
 
+.doc-body .kb-cl > code,
 .kb-cl > code {
   display: inline;
   background: transparent;
   border: 0;
+  border-radius: 0;
   padding: 0;
   white-space: pre;
   color: inherit;

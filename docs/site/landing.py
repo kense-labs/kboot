@@ -112,6 +112,7 @@ def _render_code_rows(code, lang="k", focus_lines=None, added_lines=None, callou
     callout_map = callouts or {}
     ann_index = {ln_no: i + 1 for i, ln_no in enumerate(sorted(callout_map.keys()))}
     has_focus = len(focus_set) > 0
+    has_added = len(added_set) > 0
     rows = []
     for idx, ln in enumerate(lines, 1):
         hl = _highlight_line(ln, lang) if ln else " "
@@ -131,7 +132,14 @@ def _render_code_rows(code, lang="k", focus_lines=None, added_lines=None, callou
                 f'<button type="button" class="kb-ann-pin" data-ann-ref="{ann_no}" '
                 f'aria-label="{html.escape(c_tag)}">{ann_no}</button>'
             )
-        gutter = '<em class="kb-diff-mark" aria-hidden="true">+</em>' if idx in added_set else ""
+        if has_added:
+            gutter = (
+                '<em class="kb-diff-mark" aria-hidden="true">+</em>'
+                if idx in added_set
+                else '<em class="kb-diff-mark is-empty" aria-hidden="true"></em>'
+            )
+        else:
+            gutter = ""
         rows.append(
             f'<span class="{" ".join(cls_parts)}" data-ln="{idx}"{ann_attr}>'
             f'<i>{idx}</i>{gutter}<code>{hl}</code>{pin_html}</span>'
