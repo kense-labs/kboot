@@ -9,7 +9,7 @@
 | 目标 | 推荐入口 | 你将掌握与构建的内容 |
 |---|---|---|
 | **10 分钟跑通第一个服务** | [10 分钟快速上手](quickstart.md) | 克隆验证、`kboot doctor`、`kboot new`、声明 `@Table`/`@Post` 并启动 `kboot dev` 热重载 |
-| **从第一性原理吃透内核** | [《KBoot via K》深度专栏（5 卷 18 章）](kboot-via-k/index.md) | 比肩《CLR via C#》的深度专著：剖析内存布局、`const for` 编译期 DI/AOP、`task_scope()` 取消展开、PG v3/TLS 1.3 线协议、Saga 围栏与 5 组 TLA+ 反例取证 |
+| **从硬件到源码吃透内核** | [《KBoot via K》深度专栏（5 卷 20 章）](kboot-via-k/index.md) | 比肩《CLR via C#》的底层专著：237 KB L2 驻留、64B 缓存行与伪共享、TSO/ARM64 原子序、百万 RPS 流水线、单缓存行 SHA-256、NVMe WAL、PG v3 单 RTT 线协议与 34 套 TLA+ 反例取证 |
 | **系统精通全栈 KBoot** | [KBoot 完整教材（9 章）](tutorial.md) | 从 `import kboot.prelude;` 和 DDD 建模出发，一路贯穿 ORM、队列、工作流 Saga、WebSocket、Inertia v2 与微服务网格 |
 | **直接研读可运行示例项目** | [4 个实战示例小项目](examples.md) | `orders_api`、`taskboard_realtime`、`payout_saga` 与 5 进程 `kpm_cluster`，附全量高亮 K 源码 |
 | **按包速查 API 与装饰器** | [全部 13 个子组件参考](#全部-13-个子组件参考) | 逐包查阅装饰器、核心结构体、函数签名与分布式并发安全不变量 |

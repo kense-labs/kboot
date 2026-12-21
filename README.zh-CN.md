@@ -301,8 +301,8 @@ make site
 
 ## 更多文档
 
-- **在线文档站点**：[https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/)（187 页中英文文档，`.github/workflows/pages.yml` 自动部署）
-- [`docs/zh/kboot-via-k/index.md`](docs/zh/kboot-via-k/index.md) — **《KBoot via K》深度专栏**（5 卷 18 章第一性原理专著：内存布局、编译期 DI/AOP、`task_scope()`、PG v3 / TLS 1.3 线协议、Saga 围栏与 34 套 TLA+ 反例取证）
+- **在线文档站点**：[https://kense-labs.github.io/kboot/](https://kense-labs.github.io/kboot/)（217 页中英文文档，`.github/workflows/pages.yml` 自动部署）
+- [`docs/zh/kboot-via-k/index.md`](docs/zh/kboot-via-k/index.md) — **《KBoot via K》深度专栏**（5 卷 20 章硬件视角内核专著：237 KB L2 驻留、64B 缓存行与伪共享、TSO/ARM64 原子序、百万 RPS 流水线、单缓存行 SHA-256、NVMe WAL、PG v3 单 RTT 线协议与 34 套 TLA+ 反例取证）
 - [`docs/zh/index.md`](docs/zh/index.md) — 文档总览、9 章完整教材、全部 13 个子组件手册、架构图解、34 套 TLA+ 证明与 4 个实战小项目
 - [`README.md`](README.md) — Full English Documentation
 - [`docs/zh/roadmap.md`](docs/zh/roadmap.md) — KBoot × Kense OS 架构演进与落地路线图

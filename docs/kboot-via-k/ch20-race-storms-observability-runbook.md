@@ -1,0 +1,90 @@
+# Chapter 20 · Multi-Process Race Storms, L1 Observability (`203M ops/s`) & Ops Runbook
+
+Formal proofs verify the protocol design; multi-process stress suites and zero-overhead observability prove that the compiled native binary holds up under real OS kernels, real NVMe latency, and live traffic spikes. This closing chapter dissects why `kboot_config::Metrics` beats Rust's FNV-1a `HashMap` by **2.01x** (`203.25M ops/s`), walks through W3C/OTLP tracing and deterministic feature flags, and provides a production operations runbook.
+
+---
+
+## 20.1 L1d-Resident Open-Addressed `Metrics` (`203.25M ops/s`, 2.01x vs Rust `HashMap`)
+
+Why does `kboot_config::metric_inc` (`packages/kboot-config/kboot_config.k:630`) hit **`203.25M ops/s`** (~4.9 ns/op) while Rust's FNV-1a `HashMap` runs at `101.26M ops/s` (~9.9 ns/op)?
+
+1. **Flat power-of-2 open-addressed index inside `root struct Metrics` (`kboot_config.k:545`)**: All 64 metric entries sit in one contiguous array with a power-of-2 bitmask (`hash & (cap - 1)`), fitting inside **< 8 KiB of L1d cache** with linear probing and zero bucket-chain pointer indirection.
+2. **Zero heap key allocation on increments**: `metric_inc(m, "orders_create_total", 1)` hashes the static `.rodata` slice directly without constructing a temporary heap `String` or computing SipHash-1-3 randomization rounds.
+3. **O(1) Prometheus `/metrics` exposition**: `kboot_config::LatencyHistogram` (`kboot_config.k:697`) tracks fixed logarithmic latency buckets in flat `i64` arrays, streaming Prometheus text exposition directly into `Response` without allocating intermediate metric objects.
+
+---
+
+## 20.2 W3C `traceparent`, RAII `SpanGuard` & Zero-Churn `OtlpBatcher`
+
+```k
+// End-to-end W3C trace propagation + RAII SpanGuard + Prometheus metrics
+let tc = kboot_config::w3c_child_context(req.header("traceparent"));
+var out_tp: u8[>..] = [];
+kboot_config::w3c_format_traceparent(tc, out_tp);
+let _ = resp.header("traceparent", out_tp[..]);
+
+using var span = kboot_config::span_start("orders-api", "orders.create", tc);
+let t0_ns = clock_ns();
+let order, err = await kboot_ddd::dispatch_command<kboot_models::Order>(ctx, cmd);
+let elapsed_us = (clock_ns() - t0_ns) / 1000;
+
+kboot_config::metric_inc(metrics, "orders_create_total", 1);
+if !err.is_ok() {
+    kboot_config::span_mark_error(span, err.code[..]);
+    kboot_config::metric_inc(metrics, "orders_create_errors_total", 1);
+}
+let _ = kboot_config::span_finish_into(span, otlp_batcher);
+```
+
+- `kboot_config::w3c_child_context` (`kboot_config.k:1334`) validates `00-<32hex>-<16hex>-<flags>`, preserves `trace_id`, and mints a CSPRNG child `span_id`.
+- `kboot_config::OtlpBatcher` (`kboot_config.k:1037`) renders completed spans via `otlp_batch_render_json` in one flat buffer—zero per-attribute heap maps.
+
+---
+
+## 20.3 Deterministic Progressive Rollouts & Kill Switches (`FeatureFlagSet`)
+
+`kboot_config::FeatureFlagSet` (`kboot_config.k:1444-1545`) evaluates rollouts in O(1) RAM with zero external SaaS network hops:
+
+```k
+var flags = kboot_config::FeatureFlagSet { .. };
+let _ = kboot_config::flag_load_from_config(flags, cfg, "FLAG_");
+let _ = kboot_config::flag_set(flags, "checkout_v2", true, 10);  // Stable 10% cohort
+
+if kboot_config::flag_is_enabled(flags, "checkout_v2", user_id[..]) {
+    // Serve v2 checkout path
+}
+
+// Emergency kill switch: overrides all rollout percentages and allowlists immediately
+let _ = kboot_config::flag_kill(flags, "checkout_v2", true);
+```
+
+`kboot_config::flag_rollout_bucket(flag_key, subject_id)` hashes `(flag_key, subject_id)` deterministically into `0..99`, preventing users from flickering across pods.
+
+---
+
+## 20.4 Live Native Verification Suites (`make test-kpm-race`, `test-fuzz`, `test-soak`, `ci-kact`)
+
+| Target | Command | Hardware / OS Interactions Verified |
+| :--- | :--- | :--- |
+| **5-Process `kpm` Race Storm** | `make test-kpm-race` | 5 simultaneous OS processes hammering one SQLite WAL file across `DistributedLock`, `JobQueueLease`, `IdempotencyInbox`, `QuotaReservation`, and `OptimisticLock` CAS — 0 unhandled `SQLITE_BUSY`, 0 double-claims |
+| **Adversarial Protocol Fuzzing** | `make test-fuzz` | Malformed HTTP/1.1 frames, CL/TE smuggling payloads, oversized Gzip zip bombs, deep JSON nesting, fragmented WebSockets, and mutated JWT/TOTP tokens — 0 panics, 0 leaks |
+| **Sustained Soak & Drain** | `make test-soak` | Continuous Keep-Alive + Gzip + SSE traffic under concurrent `SIGTERM` graceful drains — 0 dropped in-flight responses, flat RSS |
+| **Local GitHub Actions CI** | `make ci-kact` | Runs all 5 `.github/workflows/ci.yml` jobs locally via `kact` (`pure-k-check`, `kboot audit`, 13 packages + 4 examples + fuzz, all 34 TLA+ specs, docs site 0 broken links / 0 unresolved symbols) |
+
+---
+
+## 20.5 Production Diagnostics & SLO Runbook
+
+| Symptom / Pre-Deploy Check | Command / Endpoint | Root Cause & Verification Action |
+| :--- | :--- | :--- |
+| **Architecture & naming audit** | `kboot audit` | Fails on any SQL/ORM call inside `kboot_routes::*` or invalid `@Command`/`@Query`/`@DomainEventMeta`/`@Table`/`@JsonName` conventions |
+| **Environment & lockfile check** | `kboot doctor` | Verifies `klang >= 0.8.3`, native `sqlite3`/TLS symbols, `kpm` supervisor, and `k.lock` consistency |
+| **Kubernetes liveness vs readiness** | `GET /healthz` vs `GET /readyz` | `/healthz` stays `200` unless process wedged; `/readyz` flips to `503` immediately on `SIGTERM` drain or failing `@HealthCheck` |
+| **P99 latency spikes / saturation** | `GET /metrics` | Correlate `LatencyHistogram` p99 with `PgAsyncPool` (`active`/`idle`/`timeouts`), `Bulkhead` (`waiters`/`rejected`), and `CircuitBreaker` transitions |
+| **Boot refusal: `migration_checksum_drift`** | Startup logs | Historical `.sql` migration was edited; restore original verbatim and append a forward migration using `UpgradeRollback` (`expanding -> verified -> idle`) |
+| **Repeated job retries / zombie reclaims** | Inspect `_kboot_jobs.lease_epoch` | Handler p99 exceeds `lease_ms`; increase `lease_ms` or reduce per-job work batch |
+| **Pool depletion during cancel storms** | Check `PgAsyncPool` evictions | Ensure every async tx scope calls `pg_async_lease_apply_tx(lease, tx)` before `pg_async_lease_release` and check PG `idle_in_transaction_session_timeout` |
+
+---
+
+Back to **[《KBoot via K》 Preface & 20-Chapter Reading Map](index.md)** · Explore **[31/31 Benchmarks vs Rust →](../benchmarks.md)**

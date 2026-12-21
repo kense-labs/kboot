@@ -1,55 +1,59 @@
-# *KBoot via K*: Internals, Runtime Architecture & Formal Concurrency Proofs
+# 《KBoot via K》 — Internals, Hardware Mechanics & Formal Concurrency
 
-> *"To use an abstraction reliably under production load, you must understand the exact bytes, state machines, and failure modes underneath it."*
->
-> **Scope**: All 13 Pure-K packages (`packages/kboot*`), 34 TLA+ / TLC 2.19 formal specifications (`specs/tla/`), live 5-process `kpm` concurrency race storms, and 16 Pure-K microbenchmarks.  
-> **Companion**: For quick API lookup see [Subpackage Manuals](../packages/kboot.md); for guided hands-on coding see the [9-Chapter Textbook](../tutorial.md).
+This monograph dissects **KBoot** (`kense-labs/kboot`) from the metal up: CPU pipelines, L1/L2 cache lines, x86-64/ARM64 memory ordering, OS syscalls, NVMe WAL barriers, TCP wire frames, LLVM AOT code generation, and fail-closed TLA+ state machines. Every chapter is anchored to real source lines in `packages/*/*.k`, real numbers from the 31-metric Rust head-to-head benchmark suite, and real invariants in `specs/tla/*.tla`.
 
 ---
 
-## Why This Monograph Exists
+## Hardware Latency Ladder: Why Every Design Choice Exists
 
-Most web framework documentation teaches **API surface**: *add decorator X, call function Y, observe status 200*. That works until your service hits production—when a worker process pauses mid-GC or mid-network-stall, a stale `ACK` corrupts a batch counter, a late upstream timeout kills a recovering `HalfOpen` circuit breaker probe, a rolling deploy cuts an active HTTP/1.1 Keep-Alive stream in half, or a single missing `ROLLBACK` poisons a pooled PostgreSQL connection for the next tenant.
+Every abstraction in a backend framework ultimately pays for physical electrons moving across silicon, copper, or flash. Keep this latency hierarchy in mind throughout all 20 chapters:
 
-***KBoot via K*** takes the opposite approach—modeled directly after the first-principles engineering tradition of *CLR via C#*:
-
-1. **Mental Model Before Syntax**: Every chapter starts with the hardware, OS, compiler, or distributed-systems constraint that forces a design choice. You will learn *why* KBoot forbids runtime reflection, *why* `Request` embeds a 2,048-byte inline buffer with a `body_ext_ptr` overflow slab, and *why* `PgAsyncTxGuard` marks a socket dirty when `ROLLBACK` fails.
-2. **Zero Black Boxes (Byte-Level & Compiler-Level Anatomy)**: We show exact struct and atomic slab word layouts (`[0]..[56]`), the exact code generated after `const for`, `decorated<D, ...>`, and `wrap { await next() }` compile-time expansion, and wire-level protocol frames for HTTP/1.1, PostgreSQL v3, TLS 1.3, RFC 6455 WebSockets, and RFC 1952 Gzip.
-3. **Failure-First Teaching & TLA+ Counterexample Forensics**: Every concurrency primitive is introduced through the exact interleaving that breaks a naive implementation—followed by the KBoot fencing guard and the TLC 2.19 state-space invariant that proves the bug impossible.
-4. **Anchored to Live Source**: Every symbol and line reference in this monograph is checked automatically by `docs/site/verify_apis.py` against the live KBoot codebase during CI (`make ci-kact`).
-
----
-
-## The Five First Principles of KBoot
-
-Before reading Part I, keep KBoot's five architectural axioms in mind—every subsystem in all five parts derives from them:
-
-| Axiom | Architectural Decision | Concrete Payoff |
-| :--- | :--- | :--- |
-| **1. Zero Runtime Reflection** | All routing, DDL, validation, DI (`@Injectable`), AOP (`@Traced`/`@Timed`/`@AuditLog`), jobs, workflows, and OpenAPI 3.1 expand via `const for` + `decorated<D, ...>` + `fields<T>` at compile time. | **~240 KB** stripped macOS ARM64 binary; **80.13M ops/s** Prefix8 route dispatch; zero cold-start classpath scanning. |
-| **2. Deterministic Memory & RAII** | Stack-allocated fixed-cap strings (`u8[..N]`), `root struct` arena owners, lock-free atomic slabs, and LIFO `using var` / `dispose()` guards replace garbage collection. | Zero GC stop-the-world pauses; predictable tail latency; guaranteed rollback/close on normal exit, early error, or mid-`await` cancellation. |
-| **3. Async-First + Explicit `*Sync`** | Primary decorators (`@Get`, `@CommandHandler`, `@Job`, `@WorkflowDef`, `@OnStart`, `@Provide`) target `async fn` over `task_scope()` structured concurrency; blocking escape hatches explicitly end in `*Sync`. | Non-blocking I/O by default with zero hidden thread-pool starvation and crystal-clear sync boundaries. |
-| **4. 100% Pure-K Security Kernels** | Zero custom `.c`/`.h`/`.cpp` under `packages/` (`make pure-k-check`). Security hot loops are proven bounds-check-free by the K compiler (`checkfree fn`). | Identical compilation across macOS, Linux, and Windows with zero OpenSSL/libsodium wrapper debt. |
-| **5. Fail-Closed Formal Verification** | Every stateful concurrent protocol is anchored to source lines (`anchors.sh`), frozen (`.frozen`), model-checked by TLC 2.19 (deadlock on, 100% action coverage), and attacked with planted mutants. | **34 TLA+ specs** + live 5-process `kpm` race storms + adversarial fuzzing (`make test-fuzz`) + soak/drain (`make test-soak`). |
+| Hardware / OS Operation | Typical Latency | Relative Scale | Where KBoot Exploits It |
+| :--- | :---: | :---: | :--- |
+| CPU register / ALU (`ADD`, `XOR`, `CMP`) | ~0.3 ns (1 cycle) | 1x | `checkfree fn`, Prefix8 `u64` match, SHA-256 `a..h` registers |
+| L1d / L1i cache hit (32–64 KiB/core) | ~1 ns (4 cycles) | 3x | `VAL_ASCII_MASK` (128 B = 2 lines), `TokenBucket` (64 B = 1 line), `w[16]` SHA-256 |
+| Branch misprediction pipeline flush | ~5–7 ns (15–20 cycles) | 20x | Eliminated in hot loops via `checkfree fn` + branchless `ct_eq` |
+| L2 cache hit (256 KiB–4 MiB) | ~4 ns | 13x | Entire `237 KB` stripped KBoot binary fits inside L2 cache |
+| Cross-core MESI RFO (false sharing) | ~30–60 ns | 150x | Eliminated in `pool_create_raw` via `(wid + 1) * 64`-byte stride |
+| DRAM main memory miss | ~80–100 ns | 300x | Avoided by contiguous `u8[..N]` AoS; *exploited* by Argon2id `19 MiB` |
+| User <-> Kernel syscall (`read`/`write`) | ~200–500 ns | 1,200x | Amortized 8x by pipelined `carry` (`1.007M rps`) & packed PG Extended Query |
+| OS thread context switch + TLB spill | ~1–3 µs | 6,000x | Avoided by `task_scope()` cooperative stackless coroutines |
+| NVMe SSD `fsync` / `F_FULLFSYNC` barrier | ~100 µs – 2 ms | 3,000,000x | Amortized by SQLite WAL `synchronous = NORMAL` sequential append |
 
 ---
 
-## Monograph Reading Map (5 Parts · 18 Deep-Dive Chapters)
+## Complete 20-Chapter Reading Map
 
-| Part | Title | Chapters & Core Internals Covered | Key TLA+ Specs Dissected |
-| :--- | :--- | :--- | :--- |
-| **[Part I](part1-runtime-memory-metaprogramming.md)** | **Execution Engine, Memory Model & Compile-Time Metaprogramming** | **Ch 1–4**: Native compilation pipeline (TCC JIT vs Clang AOT), `u8[..N]` vs `root struct` vs Atomic Slab byte layouts, `const for` & `wrap { await next() }` expansion, `@Injectable` DI DFS cycle guard, `task_scope()` & `using`/`dispose()` LIFO cancel unwind | `DiGraphResolution`, `AsyncTaskCancelDispose`, `GracefulLifecycle` |
-| **[Part II](part2-network-protocols-security.md)** | **Network Reactor, Wire Protocols & Pure-K Cryptography** | **Ch 5–8**: Prefix8 routing (`80.13M ops/s`), 512-peer Keep-Alive pipeline & in-flight drain, `AsyncSseStream`/`AsyncChunkedStream`, RFC 1952 Gzip & zip-bomb cap, RFC 9457 `ProblemDetail`, 128B LUT validation (`32.11M ops/s`), `checkfree fn ct_eq`, 64-slot HMAC midstate, Argon2id, RFC 6238 TOTP fencing, multi-alg JWKS & TLS 1.3 rotation | `AsyncKeepAliveDrain`, `AsyncServerShutdownDrain`, `TotpReplayGuard`, `JwksKeyRotation`, `TlsCertRotation` |
-| **[Part III](part3-ddd-persistence-engine.md)** | **Strategic DDD, CQRS Bus & Dual-Engine Persistence** | **Ch 9–12**: 4-layer DDD & zero-DB controllers, `dispatch_command`/`dispatch_query`, `Money` & `AggregateMeta` CAS, UoW + Outbox, SQLite3 WAL + 64-slot LRU cache (`4.08M qps`), PG v3 wire frames (`SSLRequest`, SCRAM-SHA-256, Extended Query `pg_exec_params_async`), `PgAsyncPool`, `PgAsyncTxGuard`, `FORCE RLS`, distributed locks & L1+L2 cache | `OptimisticLock`, `OutboxRelay`, `NestedTxSavepoint`, `MigrationLedger`, `UpgradeRollback`, `PgTlsHandshake`, `PgAsyncPool`, `PgAsyncTxGuard`, `TenantPoolIsolation`, `DistributedLock`, `QuotaReservation`, `LayeredCacheInvalidation` |
-| **[Part IV](part4-queues-workflows-mesh.md)** | **Durable Queues, Memoized Workflows & Microservices Mesh** | **Ch 13–15**: `lease_epoch` zombie fencing, parent→child job chains, `JobLeaseGuard` cancel unwind, `task_scope()` `run_worker_pool` drain, memoized `wf_step`, zero-lost-wakeup `BEGIN IMMEDIATE` signals, Saga compensation & AI budget guards, 3-state `CircuitBreaker`, `Bulkhead`, `TokenBucket` conservation, Full-Jitter retry, `Idempotency-Key` & `WsHub` | `JobQueueLease`, `JobChainHandoff`, `AsyncJobLeaseCancel`, `AsyncWorkerPoolDrain`, `WorkflowSignal`, `WorkflowBudgetCancel`, `CircuitBreaker`, `AsyncFanoutTimeout`, `AsyncBulkheadIsolation`, `TokenBucketLimiter`, `IdempotencyInbox`, `StreamConsumerOffset`, `WsHubLifecycle` |
-| **[Part V](part5-formal-verification-production.md)** | **34 TLA+ Formal Proofs, Counterexample Forensics & Production Diagnostics** | **Ch 16–18**: Fail-closed TLC methodology (anchors, `.frozen`, mutant kills), 5 real bug counterexample replays, 5-process `kpm` race storms, adversarial fuzzing, sustained soak/drain, W3C `traceparent` + `SpanGuard` + OTLP + Prometheus, and production troubleshooting runbook | Full 34-spec matrix & 5 live counterexample walkthroughs |
+### Part I · CPU Microarchitecture, Memory Model & Compile-Time Specialization
+- **[Chapter 1 · AOT Native Codegen, 237 KB L2 Footprint & iCache Physics](ch01-aot-binary-icache-execution.md)**
+- **[Chapter 2 · Memory Hierarchy, 64-Byte Cache Lines & False Sharing](ch02-memory-hierarchy-cache-lines.md)**
+- **[Chapter 3 · Atomics, x86-64 TSO vs ARM64 Weak Ordering & Lock-Free Slabs](ch03-atomics-memory-ordering-slabs.md)**
+- **[Chapter 4 · Compile-Time Metaprogramming, Zero-Proxy AOP & `@Injectable` DI](ch04-comptime-metaprogramming-aop-di.md)**
+
+### Part II · Coroutines, OS Reactor & Wire-Level Networking
+- **[Chapter 5 · Stackless Coroutines, `task_scope()` & `using`/`dispose()` Unwind](ch05-coroutines-task-scope-unwind.md)**
+- **[Chapter 6 · `kqueue`/`epoll` Reactor, Pipelined `carry` & 1M RPS Syscall Amortization](ch06-kqueue-epoll-keepalive-pipelining.md)**
+- **[Chapter 7 · Prefix8 Single-Instruction Routing & Compile-Time Guard Pipelines](ch07-prefix8-routing-and-guards.md)**
+- **[Chapter 8 · Streaming SSE/Chunked, RFC 1952 Gzip & RFC 9457 `ProblemDetail`](ch08-streaming-gzip-and-problem-detail.md)**
+
+### Part III · Branchless Validation & Hardware-Aware Cryptography
+- **[Chapter 9 · Branch Prediction, `checkfree fn` & 128B LUT Validation (`95.24M ops/s`)](ch09-branchless-lut-validation-and-codec.md)**
+- **[Chapter 10 · Timing Side Channels, 1-Cache-Line SHA-256, HMAC Midstate & Argon2id](ch10-constant-time-sha256-hmac-argon2id.md)**
+- **[Chapter 11 · Hardened JWT Parsing, TOTP Replay Fencing, JWKS & TLS 1.3 Rotation](ch11-hardened-jwt-totp-jwks-tls13.md)**
+
+### Part IV · Strategic DDD, Storage Engine Physics & Wire-Level PostgreSQL
+- **[Chapter 12 · 4-Layer DDD, Compile-Time CQRS, `Money`, CAS & Transactional Outbox](ch12-ddd-cqrs-cas-outbox.md)**
+- **[Chapter 13 · NVMe WAL Physics, Pointer Tagging, 64-Slot LRU & Drift-Checked Migrations](ch13-sqlite-wal-nvme-and-lru-cache.md)**
+- **[Chapter 14 · Pure-K PostgreSQL v3 Wire Protocol, Single-RTT Extended Query & RLS](ch14-postgres-v3-wire-tls-and-rls.md)**
+- **[Chapter 15 · Lease-Fenced Locks, Two-Phase Quotas & Epoch-Invalidated L1+L2 Cache](ch15-locks-quotas-and-layered-cache.md)**
+
+### Part V · Durable Coordination, Resilient Mesh & Formal Verification
+- **[Chapter 16 · ACID Job Queues, `lease_epoch` Fencing & `task_scope()` Worker Pools](ch16-queues-zombie-fencing-worker-pools.md)**
+- **[Chapter 17 · Memoized Workflows, 6-Step Atomic Signals, Sagas & AI Budget Guards](ch17-durable-workflows-signals-sagas.md)**
+- **[Chapter 18 · Dual-Epoch Breakers, 64B Token Buckets, Idempotency & `WsHub` FD Fencing](ch18-mesh-breakers-bulkheads-realtime.md)**
+- **[Chapter 19 · Fail-Closed TLA+ / TLC 2.19 Methodology & 5 Real Counterexample Forensics](ch19-tla-methodology-and-counterexamples.md)**
+- **[Chapter 20 · Multi-Process Race Storms, L1 Observability (`203M ops/s`) & Ops Runbook](ch20-race-storms-observability-runbook.md)**
 
 ---
 
-## How to Study This Monograph Effectively
-
-- **If you are building your first production KBoot service**: Read **Part I** and **Part III** first—they establish the memory ownership rules, CQRS boundaries, and transaction/pool invariants that prevent 90% of subtle bugs.
-- **If you are auditing KBoot for security or enterprise GA readiness**: Read **Part II (Ch 8)** and **Part V**—they trace every cryptographic boundary (`checkfree fn`, Argon2id, TOTP, JWKS, TLS 1.3) and walk through exact TLA+ counterexample traces and live multi-process race tests.
-- **Keep a terminal open**: Every invariant and benchmark in this monograph is locally reproducible via `make ci-kact`, `make verify`, `make test-soak`, `make test-fuzz`, and `make bench`.
-
-Start with **[Part I · Execution Engine, Memory Model & Compile-Time Metaprogramming →](part1-runtime-memory-metaprogramming.md)**
+Start reading: **[Chapter 1 · AOT Native Codegen, 237 KB L2 Footprint & iCache Physics →](ch01-aot-binary-icache-execution.md)**
