@@ -157,11 +157,17 @@ verify:
 	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/PgAsyncTxGuard.tla" --config "specs/tla/PgAsyncTxGuard.cfg"; \
 	echo "=== Formal Verify (TLA+ / TLC): TotpReplayGuard ==="; \
 	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/TotpReplayGuard.tla" --repo packages/kboot-auth; \
-	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/TotpReplayGuard.tla" --config "specs/tla/TotpReplayGuard.cfg"
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/TotpReplayGuard.tla" --config "specs/tla/TotpReplayGuard.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): TokenBucketLimiter ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/TokenBucketLimiter.tla" --repo packages/kboot-mesh; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/TokenBucketLimiter.tla" --config "specs/tla/TokenBucketLimiter.cfg"; \
+	echo "=== Formal Verify (TLA+ / TLC): AsyncWorkerPoolDrain ==="; \
+	bash "$(TLA_SKILL)/scripts/anchors.sh" "specs/tla/AsyncWorkerPoolDrain.tla" --repo packages/kboot-queue; \
+	bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/AsyncWorkerPoolDrain.tla" --config "specs/tla/AsyncWorkerPoolDrain.cfg"
 
 verify-large:
 	@set -e; export PATH="$(JAVA_BIN):$$PATH"; \
-	for spec in JobQueueLease WorkflowSignal OutboxRelay OptimisticLock JobChainHandoff DistributedLock CircuitBreaker IdempotencyInbox WsHubLifecycle TenantPoolIsolation StreamConsumerOffset WorkflowBudgetCancel TlsCertRotation LayeredCacheInvalidation NestedTxSavepoint MigrationLedger UpgradeRollback ServiceCredentialRotation QuotaReservation AsyncTaskCancelDispose AsyncFanoutTimeout AsyncJobLeaseCancel AsyncServerShutdownDrain JwksKeyRotation PgAsyncPool AsyncBulkheadIsolation AsyncKeepAliveDrain PgTlsHandshake GracefulLifecycle PgAsyncTxGuard TotpReplayGuard; do \
+	for spec in JobQueueLease WorkflowSignal OutboxRelay OptimisticLock JobChainHandoff DistributedLock CircuitBreaker IdempotencyInbox WsHubLifecycle TenantPoolIsolation StreamConsumerOffset WorkflowBudgetCancel TlsCertRotation LayeredCacheInvalidation NestedTxSavepoint MigrationLedger UpgradeRollback ServiceCredentialRotation QuotaReservation AsyncTaskCancelDispose AsyncFanoutTimeout AsyncJobLeaseCancel AsyncServerShutdownDrain JwksKeyRotation PgAsyncPool AsyncBulkheadIsolation AsyncKeepAliveDrain PgTlsHandshake GracefulLifecycle PgAsyncTxGuard TotpReplayGuard TokenBucketLimiter AsyncWorkerPoolDrain; do \
 		echo "=== Formal Verify Large (TLA+ / TLC): $$spec ==="; \
 		bash "$(TLA_SKILL)/scripts/model-check-design.sh" "specs/tla/$$spec.tla" --config "specs/tla/$$spec.large.cfg"; \
 	done

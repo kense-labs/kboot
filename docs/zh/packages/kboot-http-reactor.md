@@ -24,6 +24,7 @@
 | **异步 SSE 与 Chunked RAII** | `sse_begin_async` / `sse_send_async` & `chunked_begin_async` / `chunked_write_async` / `chunked_end_async` | `using var ch = await chunked_begin_async(sock);` | 非阻塞 `AsyncSseStream`（多行防注入帧）与 `AsyncChunkedStream`（`using` 离开作用域自动发送 `0\r\n\r\n` 终结块） |
 | **异步 Keep-Alive** | `read_request_async_ka` / `write_response_async_ka` | `read_request_async_ka(sock, timeout_ms, carry&, req&, keep_alive_out&) -> i32` | 非阻塞 HTTP/1.1 长连接复用、流水线残余缓冲、`HEAD` 空体与优雅停机 `Connection: close`（经 `AsyncKeepAliveDrain.tla` 验证） |
 | **RFC 1952 HTTP Gzip** | `req_accepts_gzip` / `resp_compress_gzip` / `gzip_decompress_safe` | `resp_compress_gzip(req, resp&, min_bytes=512, level=6) -> bool` | 纯 K RFC 1952 响应压缩，支持 `Accept-Encoding` 协商与 `gzip;q=0` 禁用、自动附加 `Content-Encoding: gzip` 与 `Vary: Accept-Encoding`、负压缩保护以及 16 MiB 防压缩炸弹解压（通过 `KBOOT_GZIP_ENABLED` 控制） |
+| **RFC 9457 ProblemDetail 与内容协商** | `resp_problem` / `resp_problem_domain_error` / `req_accepts_media` / `req_prefers_json` | `resp_problem_domain_error(resp&, req, err)` | 业界标准 `application/problem+json` 错误体（含 `type`/`title`/`status`/`detail`/`instance`/`trace_id`）及支持 `;q=0` 的 HTTP `Accept` 媒体类型协商 |
 | **内置 HTTP 客户端** | `client_request` / `client_call_async` | `client_call_async(call: AsyncHttpCall) -> AsyncResponse` | 100% 纯 K 同步/无借用异步 HTTP/1.1 客户端（支持 `tasks::join2`/`tasks::timeout` 与 Chunked 解码） |
 
 ## 3. `ServerConfig` 调优参数

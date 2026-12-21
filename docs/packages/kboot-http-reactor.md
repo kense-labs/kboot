@@ -14,6 +14,7 @@
 | **Async SSE & Chunked RAII** | `sse_begin_async` / `sse_send_async` / `sse_keepalive_async` & `chunked_begin_async` / `chunked_write_async` / `chunked_end_async` | Non-blocking `AsyncSseStream` (multi-line CRLF-safe framing) & `AsyncChunkedStream` (`using` RAII auto-sends `0\r\n\r\n` on scope drop) |
 | **Async Keep-Alive** | `read_request_async_ka`, `write_response_async_ka`, `http_serialize_async_response_opts` | Non-blocking HTTP/1.1 Keep-Alive reuse with pipelined carry buffer, `HEAD` suppression & graceful drain (`AsyncKeepAliveDrain.tla`) |
 | **RFC 1952 HTTP Gzip** | `req_accepts_gzip`, `resp_compress_gzip`, `gzip_decompress_safe` | Automatic `Accept-Encoding: gzip` negotiation (respecting `gzip;q=0`), `Content-Encoding: gzip` + `Vary: Accept-Encoding`, never-inflate guard, and 16 MiB zip-bomb capped decompression (`KBOOT_GZIP_ENABLED`) |
+| **RFC 9457 ProblemDetail & Content Negotiation** | `resp_problem`, `resp_problem_domain_error`, `req_accepts_media`, `req_prefers_json` | Standard `application/problem+json` error payloads (`type`/`title`/`status`/`detail`/`instance`/`trace_id`) and `Accept` header negotiation (`;q=0` aware) |
 | **Built-In Client** | `client_request` / `client_call_async` | Pure-K HTTP/1.1 sync & borrow-free async client with automatic `Content-Length` and chunked transfer decoding |
 
 ## 2. `ServerConfig` Tuning Defaults

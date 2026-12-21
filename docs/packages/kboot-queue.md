@@ -17,6 +17,7 @@ States in `_kboot_jobs`: `"pending"`, `"running"`, `"completed"`, `"failed"`, `"
 | `reclaim_expired_leases` | `reclaim_expired_leases(db, queue, now_ms) -> i64, DomainError` | Reclaims crashed workers' expired leases |
 | `job_complete` / `job.complete(db)` | `job_complete(db, job) -> DomainError` | Guarded by `WHERE id=? AND status='running' AND lease_epoch=?` — rejects stale workers (`409`) |
 | `run_worker_once<Ctx>` | `run_worker_once(db, ctx&, queue, now_ms, lease_ms) -> bool, DomainError` | Reclaims leases, claims 1 job, dispatches `@Job`, and completes or fails with backoff |
+| `WorkerPoolControl` / `run_worker_pool` / `run_worker_pool_async` | `using var ctrl = worker_pool_control_open(4); run_worker_pool(db, ctx, "default", ctrl)` | Bounded concurrent `task_scope()` worker pool with immediate stop-claim & zero-in-flight graceful drain (`AsyncWorkerPoolDrain.tla`) |
 | `queue_count_status` | `queue_count_status(db, queue, status) -> i64` | Queue depth telemetry per status |
 
 - Next: [Job Chains & Batches](kboot-queue-chains-cron.html) · [Backoff, DLQ & @Scheduled Cron](kboot-queue-dlq-cron.html)

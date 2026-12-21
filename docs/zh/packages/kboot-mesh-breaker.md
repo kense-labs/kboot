@@ -61,6 +61,7 @@ assert(kboot_mesh::cb_allow_token(cb, 7100, st, ep));
 - **异步舱壁限流（`using`/`dispose()`）**：`using var bh = kboot_mesh::bulkhead_open(16);` 搭配 `using var permit = await kboot_mesh::bulkhead_acquire_async(bh, 200);`，即使在 `tasks::timeout` 等待中途被取消，也由 `defer` 精确归还等待者与并发许可，零泄漏。
 - **全链路弹性异步 RPC**：`mesh_call_with_traceparent(call, tc)` + `await mesh_call_resilient_async(call, bh, cb, now_ms, 200, 3, 10)` 一站式组合舱壁限流、W3C `traceparent` 透传、取消安全熔断器与指数退避重试。
 - **异步 OTLP 导出与多算法远程 JWKS**：`otlp_make_export_call` + `await otlp_export_call_async` 异步推送 `OtlpBatcher` 批次；`jwks_remote_apply_json` + `jwks_remote_verify_multi` 支持 `ES256` 与 `EdDSA` 双算法并保留粘性吊销墓碑。
+- **取消安全原子令牌桶（`TokenBucket`）与全抖动指数退避（`RetryPolicy`）**：`using var tb = token_bucket_open(capacity, refill_per_sec);` + `token_bucket_try_take` / `await token_bucket_acquire_async`（经 `specs/tla/TokenBucketLimiter.tla` 证明严格令牌守恒与单调时钟），搭配 `retry_delay_jitter_ms` 避免重试惊群。
 
 - 上一篇：[kboot-mesh · 服务发现与类型安全 RPC](kboot-mesh.html)
 - 下一篇：[kboot-mesh · 租约围栏 Idempotency-Key、收件箱与 Webhook 中继](kboot-mesh-idempotency.html)

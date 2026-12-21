@@ -1,0 +1,16 @@
+# model-check-design freeze: spec=TokenBucketLimiter.tla config=TokenBucketLimiter.cfg at 2026-12-21T07:07Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv 0ddd837c21531de8a4d6a7c88eca67f48a499ae6622f9b83f53b50b09db85694 TypeOK
+inv f4a15456160b1fc328738290e24687d343aaa4cf6e795c0c49e7ee80a1c9b4ae TokensBounded
+inv 0cc77d4bee31ef52aac2837e1a26480c33dbcc30352ed7007a8282359a808fe8 MonotonicClock
+inv 677ee9568dc85ef063b33a7d7632d3a33bfe92577a8ae44d40e3cdde5a5543c8 StrictConservation
+const Capacity 3
+const RefillPerTick 2
+const MaxTicks 2
+action AdvanceClock
+action CloseBucket
+action Done
+action Refill
+action TakeOk
+action TakeReject
+deadlock on

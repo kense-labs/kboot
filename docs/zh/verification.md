@@ -4,7 +4,7 @@
 
 ![9 套 TLA+ 形式化验证矩阵](../diagrams/svg/zh/tla-verification-matrix.svg)
 
-## 1. TLA+ / TLC 2.19 形式化检验（`specs/tla/` — 31 套规约）
+## 1. TLA+ / TLC 2.19 形式化检验（`specs/tla/` — 33 套规约）
 
 `specs/tla/` 下每份规约均通过 `anchors.sh` 与核心 K 源码精确行号绑定，经 TLC 2.19 穷举状态空间探索（开启死锁检测与 100% 动作覆盖率，Fail-Closed `VERDICT: PASS`），并通过注入缺陷突变体证明每条安全不变量都能稳定检出真实 Bug。
 
@@ -41,8 +41,10 @@
 | [`GracefulLifecycle.tla`](../../specs/tla/GracefulLifecycle.tla) | `kboot-config` / `kboot` | 声明式 `@OnStart` / `@OnShutdown` 应用生命周期与监听排空顺序 | 监听端口仅在 `@OnStart` 全部成功后打开（`ListenRequiresStartupOk`），`@OnShutdown` 仅在 `activeConns == 0` 排空后执行（`ShutdownHooksAfterDrain`），停机阶段绝不接新连接 |
 | [`PgAsyncTxGuard.tla`](../../specs/tla/PgAsyncTxGuard.tla) | `kboot-orm` | 取消安全异步 PostgreSQL 事务守卫（`PgAsyncTxGuard`）与脏连接驱逐 | 事务至多提交或回滚一次（`NoDoubleFinalize`）、回滚/取消后绝不提交、归还连接池的空闲连接绝不携带未决事务或脏 Socket（`CleanConnectionOnRelease`、`EvictOnDirtyRollback`） |
 | [`TotpReplayGuard.tla`](../../specs/tla/TotpReplayGuard.tla) | `kboot-auth` | RFC 6238 TOTP 多因素认证时间步重放围栏与一次性恢复码 | 同时间窗及偏移窗口内绝不接受重放码（`NoCodeReplay`）、`lastUsedStep` 严格单调递增（`MonotonicLastStep`）、每枚恢复码至多核销一次（`RecoveryCodeSingleUse`） |
+| [`TokenBucketLimiter.tla`](../../specs/tla/TokenBucketLimiter.tla) | `kboot-mesh` | 取消安全原子令牌桶限流器（`TokenBucket`） | 令牌数严格位于 `0..Capacity`（`TokensBounded`）、时钟单调防倒退（`MonotonicClock`）、令牌严格守恒 `totalConsumed + tokens == Capacity + totalRefilled`（`StrictConservation`） |
+| [`AsyncWorkerPoolDrain.tla`](../../specs/tla/AsyncWorkerPoolDrain.tla) | `kboot-queue` | 有界并发 `@Job` Worker 池（`run_worker_pool` / `run_worker_pool_async`）与优雅排空 | 并发上限 `inFlight <= MaxWorkers`（`BoundedConcurrency`）、停机信号后零新认领（`NoClaimAfterStop`）、仅在 `inFlight == 0` 后退出（`DrainBeforeExit`）、完成计数精确守恒 |
 
-一键运行全部 31 套规约（标准配置、大规模状态空间配置，或通过 KAct 本地完整 CI `make ci-kact`）：
+一键运行全部 33 套规约（标准配置、大规模状态空间配置，或通过 KAct 本地完整 CI `make ci-kact`）：
 
 ```bash
 make verify

@@ -24,6 +24,7 @@
 | `reclaim_expired_leases` | `reclaim_expired_leases(db, queue, now_ms) -> i64, DomainError` | 回收崩溃 Worker 留下的超时 `"running"` 租约（超过 `max_retries` 直接转 `"failed"`） |
 | `job_complete` / `job.complete(db)` | `job_complete(db, job) -> DomainError` | 带 `WHERE id=? AND status='running' AND lease_epoch=?` 围栏提交；过期僵尸返回 `err_concurrency` |
 | `run_worker_once<Ctx>` | `run_worker_once(db, ctx&, queue, now_ms, lease_ms) -> bool, DomainError` | 一站式 Worker 循环步：回收过期租约 -> 认领 -> 静态派发 `@Job` -> 自动完成或退避失败 |
+| `WorkerPoolControl` / `run_worker_pool` / `run_worker_pool_async` | `using var ctrl = worker_pool_control_open(4); run_worker_pool(db, ctx, "default", ctrl)` | 基于 `task_scope()` 的有界并发 Worker 池与优雅停机排空（`worker_pool_begin_stop` 立即停领并等待在途归零，经 `AsyncWorkerPoolDrain.tla` 证明） |
 | `queue_count_status` | `queue_count_status(db, queue, status) -> i64` | 观测指定队列各状态任务数 |
 
 ## 3. `@Job` 声明与同事务唯一入队示例

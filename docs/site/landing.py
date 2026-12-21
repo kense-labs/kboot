@@ -648,8 +648,8 @@ async fn kboot_routes::create_order(
          _t(zh, "using var db/tx/lk RAII、PgAsyncTxGuard、pg_exec_params_async、PG16 TLS 1.3 与 FORCE RLS。", "using var db/tx/lk RAII, PgAsyncTxGuard, pg_exec_params_async, PG16 TLS 1.3 & FORCE RLS."),
          "PgAsyncTxGuard · PG TLS 1.3"),
         ("kboot-http", "web", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "异步优先 @Get/@Post、AsyncSseStream / AsyncChunkedStream、RFC 1952 Gzip、TLS 1.3 mTLS 与 OpenAPI。", "Async-First @Get/@Post, AsyncSseStream/Chunked, RFC 1952 Gzip, TLS 1.3 mTLS & OpenAPI."),
-         "@Get · AsyncSSE · Gzip"),
+         _t(zh, "异步优先 @Get/@Post、RFC 9457 ProblemDetail、AsyncSSE/Chunked、RFC 1952 Gzip 与 TLS 1.3。", "Async-First @Get/@Post, RFC 9457 ProblemDetail, AsyncSSE/Chunked, Gzip & TLS 1.3."),
+         "@Get · ProblemDetail · Gzip"),
         ("kboot-auth", "web", _t(zh, "3 篇分组文档", "3 chapters"),
          _t(zh, "纯 K Argon2id、RFC 6238 TOTP MFA（防重放）、Ed25519 + ES256 OIDC JWKS、checkfree ct_eq 与 PKCE。", "Pure-K Argon2id, RFC 6238 TOTP MFA, Ed25519 + ES256 OIDC JWKS, checkfree ct_eq & PKCE."),
          "Argon2id · TOTP · JWKS"),
@@ -663,14 +663,14 @@ async fn kboot_routes::create_order(
          _t(zh, "Inertia v2 首屏水合、局部 Props 重载、表单错误回显与防开放重定向保护。", "Inertia v2 hydration, partial prop reloads, form errors & safe redirects."),
          "InertiaPage · Partial"),
         ("kboot-queue", "async", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "@Job 入队、唯一去重、lease_epoch 围栏、父子任务链、批处理、死信重放与 @Scheduled。", "@Job, unique keys, lease_epoch fencing, chains, batches, DLQ & @Scheduled."),
-         "@Job · enqueue_chain_next"),
+         _t(zh, "@Job 入队、有界并发 Worker 池优雅排空、lease_epoch 围栏、父子任务链、DLQ 与 @Scheduled。", "@Job, bounded WorkerPool drain, lease_epoch fencing, chains, batches, DLQ & @Scheduled."),
+         "@Job · run_worker_pool"),
         ("kboot-workflow", "async", _t(zh, "3 篇分组文档", "3 chapters"),
          _t(zh, "@WorkflowDef、记忆化 wf_step、零丢唤醒原子信号、持久化休眠与幂等逆序 Saga 补偿。", "@WorkflowDef, memoized wf_step, atomic signals, sleep & idempotent Saga."),
          "@WorkflowDef · wf_step"),
         ("kboot-mesh", "mesh", _t(zh, "3 篇分组文档", "3 chapters"),
-         _t(zh, "服务发现、异步 Bulkhead 舱壁、三态熔断器、OTLP 异步导出、多算法 JWKS 与幂等收件箱。", "Service discovery, async Bulkhead, CircuitBreaker, async OTLP, multi-alg JWKS & inbox."),
-         "Bulkhead · CircuitBreaker"),
+         _t(zh, "服务发现、TokenBucket、Full-Jitter 重试、异步 Bulkhead、熔断器、OTLP 与多算法 JWKS。", "Service discovery, TokenBucket, Full-Jitter retry, Bulkhead, CircuitBreaker & JWKS."),
+         "TokenBucket · Bulkhead · CB"),
         ("kboot-cli", "mesh", _t(zh, "3 篇分组文档", "3 chapters"),
          _t(zh, "kboot doctor/new、7 个 DDD 代码生成器、kboot.dev.kcl 清单与多进程热重载代理。", "kboot doctor/new, 7 make:* generators, kboot.dev.kcl & hot-reload proxy."),
          "kboot dev · make:*"),
@@ -779,7 +779,7 @@ async fn kboot_routes::create_order(
       <div class="kb-hero-copy">
         <div class="kb-pill-note">
           <span class="kb-pill-dot" aria-hidden="true"></span>
-          <span>{_t(zh, "100% 纯 K 异步优先全栈框架 · 13 子模块 · checkfree · 31 套 TLA+ · KAct CI", "100% Pure K Async-First · 13 Modules · checkfree · 31 TLA+ Specs · KAct CI")}</span>
+          <span>{_t(zh, "100% 纯 K 异步优先全栈框架 · 13 子模块 · checkfree · 33 套 TLA+ · KAct CI", "100% Pure K Async-First · 13 Modules · checkfree · 33 TLA+ Specs · KAct CI")}</span>
         </div>
         <h1 id="kb-hero-title">{_t(zh, "异步优先、确定性释放的纯 K 全栈框架", "Async-first, deterministic Pure-K full-stack framework")}</h1>
         <p class="kb-hero-lead">{_t(zh, "KBoot 默认面向 async fn 与 using/dispose() 确定性资源管理（@Get / @Post / @AuthGuard / @Job / @WorkflowDef 默认异步，同步逃生口统一以 *Sync 结尾如 @GetSync），基于 task_scope 结构化并发将 HTTP/TLS 1.3、PG16 RLS、WebSocket、Inertia v2、Saga 工作流与微服务网格统一为单个原生二进制——零反射、零 GC 停顿。", "KBoot is Async-First and using/dispose()-First by default (@Get / @Post / @AuthGuard / @Job / @WorkflowDef target async fn; explicit sync escape hatches use *Sync such as @GetSync), unifying HTTP/TLS 1.3, PG16 RLS, WebSockets, Inertia v2, Saga workflows, and a service mesh over task_scope structured concurrency — zero reflection, zero GC pauses.")}</p>

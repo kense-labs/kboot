@@ -190,63 +190,83 @@ async fn run_soak_and_drain_e2e() -> bool {
         var phc: u8[>..] = [];
         assert(kboot_auth::password_hash_argon2id("soak-pw", phc, 128, 1, 1));
         assert(kboot_auth::password_verify_auto("soak-pw", phc[..]) && !kboot_auth::password_needs_rehash(phc[..]));
-
-        // 5. RFC 6238 TOTP replay fencing + FeatureFlag progressive rollout + kill-switch
-        var raw_sec: u8[>..] = []; var b32_sec: u8[>..] = []; var code0: u8[>..] = [];
-        assert(kboot_auth::totp_generate_secret(raw_sec, b32_sec, 20));
-        assert(kboot_auth::totp_code(raw_sec[..], 1700000010, code0));
-        var last_step: i64 = -1;
-        assert(kboot_auth::totp_verify_fenced(raw_sec[..], code0[..], 1700000010, last_step));
-        assert(!kboot_auth::totp_verify_fenced(raw_sec[..], code0[..], 1700000015, last_step));
-
-        var flags = kboot_config::FeatureFlagSet { .. };
-        assert(kboot_config::flag_set(flags, "streaming.sse", true, 50, "org_canary"));
-        assert(kboot_config::flag_is_enabled(flags, "streaming.sse", "org_canary"));
-        assert(kboot_config::flag_kill(flags, "streaming.sse", true));
-        assert(!kboot_config::flag_is_enabled(flags, "streaming.sse", "org_canary"));
-
-        // 6. Live AsyncSseStream & AsyncChunkedStream end-to-end TCP round-trip
-        let ls = net::listen_tcp("127.0.0.1", 0);
-        assert(ls > 0);
-        defer net::close(ls);
-        let lp = net::local_port(ls);
-        {
-            let cfd = net::connect_tcp("127.0.0.1", lp, 1000);
-            let sfd = net::accept(ls, 1000);
-            assert(cfd > 0 && sfd > 0);
-            defer net::close(cfd);
-            {
-                using var sse = await kboot_http::sse_begin_async(sfd, "", "", 1000);
-                assert(sse.open && (await kboot_http::sse_send_async(sse, "delta", "tok1", "1")));
-            }
-            net::close(sfd);
-            var rx_s: u8[>..] = [];
-            while net::read(cfd, rx_s, 1024) > 0 {}
-            assert(find(rx_s[..], "id: 1\nevent: delta\ndata: tok1\n\n") >= 0);
-        }
-        {
-            let cfd = net::connect_tcp("127.0.0.1", lp, 1000);
-            let sfd = net::accept(ls, 1000);
-            assert(cfd > 0 && sfd > 0);
-            defer net::close(cfd);
-            {
-                using var ch = await kboot_http::chunked_begin_async(sfd, 200, "application/x-ndjson", 1000);
-                assert(ch.open && (await kboot_http::chunked_write_async(ch, "{\"ok\":1}\n")));
-                assert(await kboot_http::chunked_end_async(ch));
-            }
-            net::close(sfd);
-            var rx_c: u8[>..] = [];
-            while net::read(cfd, rx_c, 1024) > 0 {}
-            let he = find(rx_c[..], "\r\n\r\n");
-            var dec: u8[>..] = []; var cons: i64 = 0;
-            assert(he > 0 && kboot_http::decode_chunked_consumed(rx_c[he + 4..], dec, cons) && dec[..] == "{\"ok\":1}\n");
-        }
     }
 
     return true;
 }
 
+async fn run_streaming_and_resilience_e2e() -> bool {
+    // 5. RFC 6238 TOTP replay fencing + FeatureFlag progressive rollout + kill-switch
+    var raw_sec: u8[>..] = []; var b32_sec: u8[>..] = []; var code0: u8[>..] = [];
+    assert(kboot_auth::totp_generate_secret(raw_sec, b32_sec, 20));
+    assert(kboot_auth::totp_code(raw_sec[..], 1700000010, code0));
+    var last_step: i64 = -1;
+    assert(kboot_auth::totp_verify_fenced(raw_sec[..], code0[..], 1700000010, last_step));
+    assert(!kboot_auth::totp_verify_fenced(raw_sec[..], code0[..], 1700000015, last_step));
+
+    var flags = kboot_config::FeatureFlagSet { .. };
+    assert(kboot_config::flag_set(flags, "streaming.sse", true, 50, "org_canary"));
+    assert(kboot_config::flag_is_enabled(flags, "streaming.sse", "org_canary"));
+    assert(kboot_config::flag_kill(flags, "streaming.sse", true));
+    assert(!kboot_config::flag_is_enabled(flags, "streaming.sse", "org_canary"));
+
+    // 6. Live AsyncSseStream & AsyncChunkedStream end-to-end TCP round-trip
+    let ls = net::listen_tcp("127.0.0.1", 0);
+    assert(ls > 0);
+    defer net::close(ls);
+    let lp = net::local_port(ls);
+    {
+        let cfd = net::connect_tcp("127.0.0.1", lp, 1000);
+        let sfd = net::accept(ls, 1000);
+        assert(cfd > 0 && sfd > 0);
+        defer net::close(cfd);
+        {
+            using var sse = await kboot_http::sse_begin_async(sfd, "", "", 1000);
+            assert(sse.open && (await kboot_http::sse_send_async(sse, "delta", "tok1", "1")));
+        }
+        net::close(sfd);
+        var rx_s: u8[>..] = [];
+        while net::read(cfd, rx_s, 1024) > 0 {}
+        assert(find(rx_s[..], "id: 1\nevent: delta\ndata: tok1\n\n") >= 0);
+    }
+    {
+        let cfd = net::connect_tcp("127.0.0.1", lp, 1000);
+        let sfd = net::accept(ls, 1000);
+        assert(cfd > 0 && sfd > 0);
+        defer net::close(cfd);
+        {
+            using var ch = await kboot_http::chunked_begin_async(sfd, 200, "application/x-ndjson", 1000);
+            assert(ch.open && (await kboot_http::chunked_write_async(ch, "{\"ok\":1}\n")));
+            assert(await kboot_http::chunked_end_async(ch));
+        }
+        net::close(sfd);
+        var rx_c: u8[>..] = [];
+        while net::read(cfd, rx_c, 1024) > 0 {}
+        let he = find(rx_c[..], "\r\n\r\n");
+        var dec: u8[>..] = []; var cons: i64 = 0;
+        assert(he > 0 && kboot_http::decode_chunked_consumed(rx_c[he + 4..], dec, cons) && dec[..] == "{\"ok\":1}\n");
+    }
+
+    using var tb = kboot_mesh::token_bucket_open(4, 100, 0);
+    assert(await kboot_mesh::token_bucket_acquire_async(tb, 4, 50));
+    return true;
+}
+
+fn run_problem_and_retry_checks() {
+    using var prq = kboot_http::make_request("GET", "/v1/orders/missing");
+    using var prs = kboot_http::Response { .. };
+    let derr = kboot_ddd::err_not_found("order", "missing");
+    let _ = kboot_http::resp_problem_domain_error(prs, prq, derr);
+    assert(prs.status == 404 && prs.content_type[..prs.content_type_len] == "application/problem+json; charset=utf-8");
+
+    let rp = kboot_mesh::RetryPolicy { max_attempts: 3, base_delay_ms: 20, max_delay_ms: 100 };
+    let jms = kboot_mesh::retry_delay_jitter_ms(rp, 1, 77);
+    assert(jms >= 0 && jms < 40);
+}
+
 fn main() {
     assert(run_soak_and_drain_e2e().join());
+    assert(run_streaming_and_resilience_e2e().join());
+    run_problem_and_retry_checks();
     print("kboot soak, gzip, in-flight drain & lifecycle E2E passed!");
 }

@@ -4,7 +4,7 @@ Concurrency bugs—lost updates, zombie lock holders, duplicate webhook deliveri
 
 ![9-Spec TLA+ Formal Verification Matrix](diagrams/svg/tla-verification-matrix.svg)
 
-## 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 31 Specs)
+## 1. TLA+ / TLC 2.19 Model Checking (`specs/tla/` — 33 Specs)
 
 Every specification in `specs/tla/` is anchored to exact lines of K source (`anchors.sh`), exhaustively checked by TLC 2.19 (with deadlock detection enabled and 100% action coverage), and validated against planted mutants so every invariant is proved capable of catching real bugs.
 
@@ -41,8 +41,10 @@ Every specification in `specs/tla/` is anchored to exact lines of K source (`anc
 | [`GracefulLifecycle.tla`](../specs/tla/GracefulLifecycle.tla) | `kboot-config` / `kboot` | Declarative `@OnStart` / `@OnShutdown` startup/shutdown lifecycle & listener drain | Listener opens strictly after `@OnStart` succeeds (`ListenRequiresStartupOk`), `@OnShutdown` runs strictly after `activeConns == 0` (`ShutdownHooksAfterDrain`), zero accepts during shutdown |
 | [`PgAsyncTxGuard.tla`](../specs/tla/PgAsyncTxGuard.tla) | `kboot-orm` | Cancel-safe async PostgreSQL transaction guard (`PgAsyncTxGuard`) & dirty socket eviction | At-most-once commit/rollback (`NoDoubleFinalize`), zero commit after rollback/cancel, idle pool connections never hold open tx or dirty socket (`CleanConnectionOnRelease`, `EvictOnDirtyRollback`) |
 | [`TotpReplayGuard.tla`](../specs/tla/TotpReplayGuard.tla) | `kboot-auth` | RFC 6238 TOTP MFA step-window replay fencing & single-use recovery codes | Zero same-window or skew-window code replay (`NoCodeReplay`), strictly monotonic `lastUsedStep` (`MonotonicLastStep`), each recovery code redeemed at most once (`RecoveryCodeSingleUse`) |
+| [`TokenBucketLimiter.tla`](../specs/tla/TokenBucketLimiter.tla) | `kboot-mesh` | Cancel-safe atomic `TokenBucket` rate limiter | `0 <= tokens <= Capacity` (`TokensBounded`), monotonic refill clock (`MonotonicClock`), strict token conservation `totalConsumed + tokens == Capacity + totalRefilled` (`StrictConservation`) |
+| [`AsyncWorkerPoolDrain.tla`](../specs/tla/AsyncWorkerPoolDrain.tla) | `kboot-queue` | Bounded concurrent `@Job` worker pool (`run_worker_pool` / `run_worker_pool_async`) & graceful drain | `inFlight <= MaxWorkers` (`BoundedConcurrency`), zero claims after stop (`NoClaimAfterStop`), exit strictly at `inFlight == 0` (`DrainBeforeExit`), exact completion conservation (`completed + failed + inFlight == claimed`) |
 
-Run all 31 specs (standard or large state-space configs) or run the entire CI locally via KAct (`make ci-kact`):
+Run all 33 specs (standard or large state-space configs) or run the entire CI locally via KAct (`make ci-kact`):
 
 ```bash
 make verify

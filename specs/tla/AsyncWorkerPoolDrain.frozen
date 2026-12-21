@@ -1,0 +1,17 @@
+# model-check-design freeze: spec=AsyncWorkerPoolDrain.tla config=AsyncWorkerPoolDrain.cfg at 2026-12-21T07:07Z
+# Do not edit. Weakening any line needs the user's approval and a fresh judge (references/judge.md).
+inv d43d965d92d3b7154f410019b5971b27e9d4a59eb5a96649a204e09fc53fd8a4 TypeOK
+inv 27ff60c6d5ed82fbbeab2e4c73cbf9f815744c69e8c1df213b4af7bf48bfbaba BoundedConcurrency
+inv 8250e616a11f796d29a3aaec43c1f2b1fb33fef817be330d8695d6220291884e NoClaimAfterStop
+inv 4ef766526c490848ec9f32c20104213f2df9d8177e4b962e2279268c09896e3e DrainBeforeExit
+inv 295a77683a2452781abc3220514e68e7872773b062bca80fa3e833d280d22ea5 ExactCompletionConservation
+const MaxWorkers 2
+const MaxJobs 3
+action BeginStop
+action ClaimAndSpawn
+action CompleteJob
+action Done
+action FailOrCancelJob
+action FinishDrain
+action ReachJobLimitDrain
+deadlock on
