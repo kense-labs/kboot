@@ -1,66 +1,54 @@
 # 第 13 章 · NVMe WAL 物理、MSB 指针标记、64 槽 LRU 与防漂移迁移
 
-从 DRAM 内存（~80 ns）跨越到 NVMe 闪存落盘屏障（`fsync` ~100 µs – 2 ms），延迟暴涨了**四个数量级**。本章剖析 `kboot-orm` 如何结合 NVMe 顺序写物理（WAL）、x86-64/ARM64 48 位虚拟地址高位指针标记（Pointer Tagging）与 64 槽 LRU 预编译语句缓存，在 SQLite JSON 点查上跑出 **`5.05M qps`**（快于 Rust `rusqlite + serde_json` 1.46 倍），在 100 行 JSON 流式查询上跑出 **`161.9K qps`**（快于 Rust 1.83 倍）。
+从 DRAM 内存（~80 ns）跨越到 NVMe 闪存硬件落盘屏障（`fsync` / macOS `F_FULLFSYNC`：~100 µs – 2 ms），延迟暴涨了**四个数量级**。本章剖析 `kboot-orm` 如何结合 NVMe 顺序追加物理（WAL）、x86-64/ARM64 48 位规范虚拟地址 MSB 指针标记与 64 槽 LRU 预编译缓存，在 SQLite JSON 点查上跑出 **`5.05M qps`**（快于 Rust `rusqlite + serde_json` 1.46 倍），在 100 行 JSON 流上跑出 **`161.9K qps`**（快于 Rust 1.83 倍）。
 
 ---
 
-## 13.1 NVMe 闪存物理：为何 WAL + `synchronous = NORMAL` 改变吞吐量级
+## 13.1 NVMe 闪存物理：`F_FULLFSYNC` 屏障 vs WAL 顺序追加
 
-NVMe SSD 内部以 4 KiB–16 KiB 闪存页和数 MB 擦除块为单位落盘，前端带有易失性控制器写缓存：
-- **Rollback Journal + `synchronous = FULL`**：每次提交都要随机覆写主 `.db` 文件中的 4 KiB B-tree 页，并下发两次硬件 `fsync` / macOS `F_FULLFSYNC` 写屏障——每笔提交停顿 **0.5–5 ms**，且阻塞所有并发读；
-- **SQLite WAL + `PRAGMA synchronous = NORMAL`**（KBoot `sqlite_open_raw` 自动启用）：
-  1. 写入转化为对 `-wal` 文件的**纯顺序页缓存追加**，免除每提交一次硬件 `F_FULLFSYNC` 停顿；
-  2. 读者借助 `mmap` 映射进虚拟地址空间的 `-shm` WAL 索引并发读取不可变快照，读写彻底互不阻塞；
-  3. 仍保证进程崩溃（`SIGKILL`）数据完整，仅在周期性 WAL Checkpoint（约每 1,000 页）触发 `fsync`。
+NVMe SSD 内部按 4 KiB–16 KiB 闪存页与数 MB 擦除块组织，前端配有易失性控制器 DRAM 写缓存：
+
+| SQLite 日志模式 | 单次提交磁盘 I/O 模式 | 硬件落盘屏障 | 读并发能力 | 典型写吞吐 |
+| :--- | :--- | :--- | :--- | :---: |
+| **`DELETE` + `synchronous = FULL`** | 随机覆写主 `.db` 4 KiB B-Tree 页 + 建删回滚日志 | 2–3 次 `fsync`/`F_FULLFSYNC`（~1–5 ms 停顿） | 写期间阻塞所有读者 | ~200 – 1,500 tx/s |
+| **`WAL` + `synchronous = FULL`** | 顺序追加至 `-wal` | 每提交 1 次 `F_FULLFSYNC` | 零阻塞（`-shm` `mmap`） | ~800 – 4,000 tx/s |
+| **`WAL` + `synchronous = NORMAL`** *(KBoot 默认)* | 顺序追加至 OS 页缓存（`-wal`）；约每 1,000 页 Checkpoint 才 `fsync` | **提交路径 0 屏障**（抗 `SIGKILL` 崩溃） | 零阻塞（`-shm` `mmap`） | **50,000 – 150,000+ tx/s** |
+
+`sqlite_open_raw` 自动启用 `WAL`、`synchronous = NORMAL`、`busy_timeout = 5000` 与 `foreign_keys = ON`；因为 `-shm` 索引文件直接 `mmap` 进进程地址空间，读者可在内存中直接定位最新提交帧，无需对 WAL 头发起 `read()` 系统调用。
 
 ---
 
-## 13.2 48 位虚拟地址硬件技巧：`PG_STMT_TAG` MSB 指针标记
+## 13.2 48 位规范虚拟地址硬件技巧：`PG_STMT_TAG` MSB 指针标记
 
-查看 `packages/kboot-orm/kboot_orm.k:107`：
+查看 `packages/kboot-orm/kboot_orm.k:107`：`let PG_STMT_TAG: u64 = 0x8000000000000000;`。
 
-```k
-let PG_STMT_TAG: u64 = 0x8000000000000000;
+```
+64 位规范虚拟地址位图（x86-64 四级页表 & ARM64 48 位 TTBR0 用户态地址）：
+  Bit 63       Bits 62..48（符号扩展）              Bits 47..0（用户态虚拟偏移）
+  ┌─────┬──────────────────────────────────────┬──────────────────────────────────────────────────┐
+  │  0  │ 000000000000000（用户态恒为 0！）       │ 原生 malloc() sqlite3_stmt* 指针                 │
+  ├─────┼──────────────────────────────────────┼──────────────────────────────────────────────────┤
+  │  1  │ 000000000000000（PG_STMT_TAG 置位！）   │ 纯 K g_pg_slots[0..127] 语句槽索引               │
+  └─────┴──────────────────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
-为何 KBoot 能用**同一个 8 字节 `u64`** 零开销同时承载原生 C `sqlite3_stmt*` 指针与纯 K PostgreSQL 语句槽索引？
-- 在 **x86-64** 与 **ARM64（48 位用户态 VA）** 上，所有合法用户态虚拟地址均落在下半空间（`0x0000_0000_0000_0000` .. `0x0000_7FFF_FFFF_FFFF`），**最高位 Bit 63（`0x8000_0000_0000_0000`）对任意 `malloc` 返回的 `sqlite3_stmt*` 永远为 `0`**；
-- 对 PostgreSQL 语句句柄置位 Bit 63（`PG_STMT_TAG | slot_idx`）后，每次 `sqlite_bind_*` / `sqlite_step` / `sqlite_finalize` 只需**一条符号位测试指令（1 个周期）**即可分流，零 Tagged Union 结构体对齐填充开销。
+因为用户态堆指针的 Bit 63 在硬件上恒为 `0`，检测 `(stmt & PG_STMT_TAG) != 0` 只需**1 条符号位测试指令（1 个时钟周期）**即可区分 SQLite 与 PostgreSQL 句柄，零 Tagged Union 结构体填充开销。
 
 ---
 
 ## 13.3 64 槽 LRU 预编译语句缓存剖析（`5.05M qps`）
 
-查看 `SqliteConnSlot`（`packages/kboot-orm/kboot_orm.k:78-105`）：
-
-```k
-struct StmtCacheSlot {
-    hash: u64 = 0,
-    stmt: u64 = 0,          // 已编译的 sqlite3_stmt* VDBE 字节码句柄
-    lru: u64 = 0,           // 单调逻辑时钟戳
-    in_use: bool = false,
-    sql: u8[..511] = "",    // 栈内联 SQL 文本（零堆分配）
-}
-
-struct SqliteConnSlot {
-    active: bool = false, is_pg: bool = false, raw_db: u64 = 0,
-    mu: u64 = 0, tx_depth: i32 = 0, clock: u64 = 0,
-    hits: i64 = 0, misses: i64 = 0,
-    cache: StmtCacheSlot[64] = [StmtCacheSlot { .. }; 64],
-}
-```
-
-每次 `db_prepare` 先比对 8 字节 `hash` 整数再比对 `sql[..]`：
-- **命中**（`kboot_orm::db_cache_hits`）：仅调 `sqlite3_reset` + `sqlite3_clear_bindings` 直接复用 VDBE 字节码，零堆分配，配合 `sqlite_rows_json` 直接流式写 JSON（跳过中间行结构体）跑出 **`5.05M qps`** 与 100 行流 **`161.9K qps`**；
-- **未命中**（`kboot_orm::db_cache_misses`）：调用 `sqlite3_prepare_v2`，满槽时立即对最久未用槽位执行 `sqlite3_finalize`，严格封顶单连接内存。
+`SqliteConnSlot`（`kboot_orm.k:78-105`）内置 64 个栈内联 `StmtCacheSlot { hash, stmt, lru, in_use, sql: u8[..511] }`：
+- 命中时（`kboot_orm::db_cache_hits`）先比 8 字节 `hash` 再比 `sql[..]`，仅调 `sqlite3_reset` + `sqlite3_clear_bindings` 直接复用 VDBE 字节码；配合 `sqlite_rows_json` 将 `sqlite3_column_text` 直接流式写入 `u8[>..]`（零中间行对象），跑出 **`5.05M qps`** 与 100 行流 **`161.9K qps`**；
+- 未命中时（`kboot_orm::db_cache_misses`）满槽即淘汰 `lru` 最小的空闲槽并立刻 `sqlite3_finalize`，严格封顶内存。
 
 ---
 
 ## 13.4 嵌套保存点、SHA-256 防漂移迁移与三阶段在线升级
 
-- **嵌套保存点（`NestedTxSavepoint.tla`）**：`kboot_orm::db_savepoint(db, name)`（`kboot_orm.k:1247`）跟踪 `tx_depth`，内层回滚绝不破坏外层未提交写入；
-- **SHA-256 防漂移迁移（`MigrationLedger.tla`）**：`kboot_orm::run_migration_checked`（`kboot_orm.k:1969-2045`）同事务落盘 DDL 与 `_kboot_migration_checksums`，重启发现校验和漂移或缺失直接 Fail-Closed 拒启；多实例启动由 `using var mlock = kboot_orm::migration_lock_guard_acquire(...)` 串行化；
-- **滚动升级兼容（`UpgradeRollback.tla`）**：按 `expanding -> verified -> idle`（`upgrade_contract`）或安全回退（`upgrade_rollback_safe`）演进，各节点启动校验 `upgrade_check_reader_compat`。
+- **嵌套保存点（`NestedTxSavepoint.tla`）**：`kboot_orm::db_savepoint`（`kboot_orm.k:1247`）按 `tx_depth` 严格 LIFO 嵌套，内层回滚不破坏外层未提交写入；
+- **SHA-256 防漂移迁移（`MigrationLedger.tla`）**：`kboot_orm::run_migration_checked`（`kboot_orm.k:1969-2045`）同事务落盘 DDL 与 `_kboot_migration_checksums`，重启检测到校验和缺失或漂移在开端口前即 Fail-Closed 拒启；多实例启动经 `using var mlock = kboot_orm::migration_lock_guard_acquire(...)` 串行化；
+- **零停机扩缩升级（`UpgradeRollback.tla`）**：按 `expanding -> verified -> idle`（`upgrade_contract`）或无损回滚（`upgrade_rollback_safe`）演进，各节点启动校验 `upgrade_check_reader_compat`。
 
 ---
 

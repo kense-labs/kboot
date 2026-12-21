@@ -1,66 +1,68 @@
 # 第 1 章 · AOT 原生代码生成、237 KB L2 驻留与 iCache 物理
 
-大多数后端性能讨论停留在时间复杂度层面，却忽略了**指令流本身的硬件物理成本**。在现代超标量乱序 CPU（Apple Silicon ARM64、AMD Zen 4/5、Intel Golden Cove）上，一旦服务热点代码击穿 **L1 指令缓存（L1i）** 与 **指令页表缓存（iTLB）**，前端取指与译码管线就会在算术单元干活之前陷入停顿。本章沿着 `k build -O3 --lto --cpu=native` 到首包 `200 OK`（`5.64 ms` 冷启动）的路径，剖析 `237 KB` 原生二进制为何能在尾延迟上压制重型运行时。
+大多数后端性能讨论停留在算法复杂度层面，却忽略了**机器指令流本身的物理带宽**。在现代超标量乱序 CPU（Apple M 系列 ARM64、AMD Zen 4/5、Intel Golden Cove）上，一旦热点代码溢出了 **L1 指令缓存（L1i）** 与 **指令页表缓存（iTLB）**，前端取指与译码管线就会在算术单元干活前陷入空转。本章从 `k build -O3 --lto --cpu=native` 追踪至首个 `200 OK`（`5.64 ms`），在汇编级对比静态直调与虚表跳转，并给出硬件 PMU 实测验证方法。
 
 ---
 
-## 1.1 为什么指令缓存（L1i / iTLB）决定 Web 服务尾延迟
+## 1.1 为什么 L1i 与 iTLB 决定 Web 服务尾延迟
 
-每个 CPU 核心都配备极小的私有 L1i 缓存（x86-64 典型为 **32 KiB**，Apple Silicon 性能核为 **128–192 KiB**），前端还配有一块仅容纳 64–128 条虚拟地址到物理地址页表映射的 L1 iTLB。
+每个 CPU 核心只配有一块极小的私有 **L1i 缓存**（x86-64 为 32 KiB，Apple Silicon 性能核为 128–192 KiB）与仅容纳 64–128 项页表映射的 **L1 iTLB**（Linux x86-64 为 4 KiB 页，Apple Silicon macOS 为 16 KiB 页）。当单笔请求在 20 MB 代码页里跨 40 层代理与反射跳转时，两类硬件停顿会叠加爆发：
+1. **iTLB 失效（~10–40 周期）**：取指前端暂停，触发硬件四级页表遍历（`PGD -> P4D -> PUD -> PMD -> PTE`）；
+2. **L1i / L2 失效（~12–40 周期）**：冷指令缓存行从 L3 或 DRAM 搬运，直接让 6–10 发射宽度的译码器冒泡。
 
-对比单次 `POST /v1/orders` 请求在三类运行时上的热点代码工作集：
+对比一笔 `POST /v1/orders` 请求在三类运行时上的硬件代码工作集：
 
-| 运行时架构 | 典型热点代码工作集 | 冷启动至首个 `200 OK` | CPU 前端硬件瓶颈 |
-| :--- | :---: | :---: | :--- |
-| **JVM / CLR（Spring Boot / ASP.NET）** | 15–60 MB（JIT 机器码 + 反射元数据 + 动态代理 + GC 写屏障） | 800 ms – 4 s | 严重 L1i/L2 失效、iTLB 抖动、分层编译抖动、虚调用污染 BTB |
-| **通用原生框架（Rust `axum + tokio + hyper + serde`）** | ~900 KB – 6 MB（状态机单态化 + Trait 对象 + 分配器） | ~5.98 ms | 中等 L2/L3 指令压力、`dyn Service` 虚表间接跳转、4 线程压测 RSS `15.22 MB` |
-| **KBoot（`k build -O3 --lto --cpu=native`）** | 剥离后总计 **237.0 KB**（热点循环仅 ~40–60 KB） | **5.64 ms** | 整条热路径常驻 L1i + L2；4 线程压测 RSS 仅 `3.97 MB`（dTLB 压力降低 3.83 倍） |
+| 运行时架构 | 剥离后体积 / 热点代码 | 触达 iTLB 页数（16 KiB / 4 KiB） | 冷启动至 `200 OK` | 4 线程高载 RSS（256c + 64 DB） |
+| :--- | :---: | :---: | :---: | :---: |
+| **JVM / CLR（Spring Boot / ASP.NET）** | 15–60 MB JIT + 反射 + 动态代理 | 1,000 – 4,000+ 页 | 800 ms – 4 s | 180 – 512 MB |
+| **Rust（`axum 0.8 + tokio 1.54 + hyper`）** | `898.6 KB`（`lto="fat"`） | ~56 / ~225 页 | `5.98 ms` | `15.22 MB` RSS（`13.90 MB` 物理） |
+| **KBoot（`-O3 --lto --cpu=native`）** | **`237.0 KB`**（热点循环仅 ~45 KB） | **~15 / ~60 页** | **`5.64 ms`** | **`3.97 MB` RSS（`3.63 MB` 物理）** |
 
-由于 KBoot **零运行时反射表**、**零动态代理生成**、**零 GC 屏障**且 **零 C/C++ 胶水层**（`make pure-k-check` 强检 `packages/` 下 0 个 `.c`/`.h`/`.cpp` 文件），LLVM 全程序链接时优化（`--lto`）能将套接字读取、路由派发、入参校验、CQRS 命令与 SQLite 执行视为单一编译单元联合优化。
+整份剥离后的 KBoot 服务二进制（`237 KB`）仅占 **15 张 Apple Silicon 16 KiB 页**，100% 落入单核 L2 缓存，热路径（~45 KB）常驻 L1i，几乎零 iTLB 淘汰。
 
 ---
 
-## 1.2 静态去虚化与分支目标缓冲（BTB）
+## 1.2 汇编级静态去虚化与分支目标缓冲（BTB）
 
-现代超标量处理器每周期发射 6–10 条指令，依赖前端提前数十个周期预测取指路径。两类函数调用在硬件上的代价天差地别：
+对比传统动态代理 / `Box<dyn Service>` 与 KBoot 编译期 `const for` 在 CPU 前端的真实机器码差异：
 
-- **直接静态调用（`BL symbol` / `CALL rel32`）**：目标地址直接编码在指令操作码中，译码级即可零延迟解析；开启 `--lto` 后，LLVM 可将其直接内联，连栈帧保存（`STP x29, x30`）一并消除。
-- **间接虚表调用（`BLR x8` / `CALL [rax + 0x18]`）**：面向对象接口、动态代理与 `Box<dyn Trait>` 中间件塔均依赖间接跳转。CPU 必须等内存读出函数指针才能确认目标，只能赌 **间接分支预测器（IBP / BTB）**。一旦路由或中间件组合变复杂，每次 BTB 预测失误会冲刷 15–20 级流水线（损失 ~5–7 ns），同时彻底阻断 LLVM 跨边界寄存器分配与常量传播。
+```asm
+; 动态代理 / Box<dyn Service> 间接调用（强依赖 BTB，阻断跨边界内联）：
+  ldr  x8, [x0]            ; 1. 从堆加载对象虚表指针（可能触发 L1d/L2 失效！）
+  ldr  x9, [x8, #0x18]     ; 2. 串行依赖加载：从虚表取出目标函数指针
+  blr  x9                  ; 3. 间接跳转 -> 赌间接分支预测器（IBP/BTB），猜错冲刷 15-20 级流水线（~5-7 ns）
 
-KBoot 借助编译期 `const for` 扫描五大约定命名空间，将所有框架派发彻底静态去虚化：
-
-```k
-// 零函数指针表、零虚表、零堆闭包：
-// 1. 路由表：     decorated<Get, namespace kboot_routes>
-// 2. CQRS 写模型：decorated<CommandHandler, namespace kboot_commands>
-// 3. CQRS 读模型：decorated<QueryHandler, namespace kboot_queries>
-// 4. ORM 建表：   decorated<Table, namespace kboot_models>
-// 5. DI 依赖图：  decorated<Injectable, namespace kboot_services>
+; KBoot 编译期 `const for` 静态直调（零指针跳转，LLVM LTO 可彻底内联）：
+  bl   kboot_routes::create_order   ; 目标地址直编在指令字中 -> 译码级 0 周期解析
+                                    ; 开启 --lto 后 LLVM 直接内联函数体 -> 连 CALL/RET 栈帧一并消除！
 ```
 
-编译器展开 `const for` 后直接产出静态直调指令，使得四层 DDD 架构在运行时保持零抽象税。
+KBoot 的全部扩展点（路由 `kboot_routes`、CQRS `kboot_commands`/`kboot_queries`、模型 `kboot_models`、DI `kboot_services`/`kboot_providers`、任务与工作流 `kboot_jobs`/`kboot_workflows`）均走编译期 `const for` 展开，LLVM `--lto` 可把四层 DDD 架构整体折叠为扁平紧凑的原生代码。
 
 ---
 
-## 1.3 `5.64 ms` 冷启动与 `3.97 MB` 高载 RSS 的内核级拆解
+## 1.3 `237 KB` 二进制段构成与 `5.64 ms` 冷启动解剖
 
-从 `execve("./orders_api")` 到发出首个 `HTTP/1.1 200 OK`，操作系统内核仅经历三步：
+剥离后（`strip -x`）的 Mach-O / ELF 各段分布：
+- **`__TEXT / .text`（~180 KB）**：纯 K HTTP/1.1 Reactor、Prefix8 路由、128B LUT、SHA-256/HMAC/Argon2id/TLS 1.3、SQLite/PG 线协议与业务代码（`make pure-k-check` 强检 `0` 个 C/C++ 文件）；
+- **`__RODATA / .rodata`（~35 KB）**：`VAL_ASCII_MASK[128]`、`SHA256_K[64]`、SQL 常量与 RFC 9457 错误文本，零运行时反射元数据表；
+- **`__DATA / .bss`（~22 KB）**：静态槽位表由操作系统按需零页映射，磁盘占用 0 字节。
 
-1. **映射可执行段（~0.2 ms）**：剥离后的二进制仅 **237–285 KB**，在 macOS ARM64（16 KiB 页）上不足 20 页，在 Linux x86-64（4 KiB 页）上约 60 页；动态链接仅加载 `libc`/`libSystem` 与 `libsqlite3`，无 `libpq`、无 OpenSSL 初始化、无类加载扫描。
-2. **`kboot::bootstrap_app`（~1–3 ms）**：
-   - 将 `.env` 与环境变量紧凑装入单一 `root struct Config` Arena（避免逐键 `malloc`）；
-   - 打开 SQLite WAL 并按编译期 `fields<T>` 自动执行 `@Table` DDL；
-   - 按优先级升序运行 `@OnStart` 钩子（`GracefulLifecycle.tla`：任一失败直接中止，监听端口永不暴露）。
-3. **就绪服务（总计 ~5.64 ms）**：在 4 线程、256 并发连接 + 64 数据库连接的实测负载下，进程物理内存仅 **3.63 MB（RSS 3.97 MB）**，工作集几乎完全落入 L3 缓存，极大减少 dTLB 未命中与多级页表遍历。
+从 `execve()` 到首个 `200 OK` 仅耗时 **5.64 ms**：内核映射 ~15 页并仅动态链接 `libc`/`libSystem` + `libsqlite3`（无 `libpq`、无 OpenSSL 初始化、无 GC 堆预留）→ `kboot::bootstrap_app` 单次 Arena 装载配置、初始化 SQLite WAL、建表并按优先级执行 `@OnStart`（`GracefulLifecycle.tla`）→ 绑定端口进入 `task_scope()`。
 
 ---
 
-## 1.4 宿主指令集特化（`--cpu=native`）与 `1.19 s` LTO 重编
+## 1.4 宿主 ISA 特化（`--cpu=native`）、极速重编与 PMU 实测
 
-启用 `-O3 --lto --cpu=native` 后，LLVM 直接面向宿主微架构发射专用指令：
-- **ARM64（Apple Silicon / Graviton 3/4）**：单指令 LSE 原子操作（`CASAL`/`LDADDAL` 替代 LL/SC 循环）、硬件循环右移 `ROR` 加速 SHA-256 `rotr(x, k)`、128 位 NEON 向量拷贝加速请求/JSON 扫描；
-- **x86-64（Zen 4 / Sapphire Rapids）**：`BMI1`/`BMI2`（`RORX`/`TZCNT`）与 `AVX2` 向量化扫描；
-- **开发迭代效率**：因为没有过程宏依赖树和 C/C++ 编译脚本，KBoot 完整 `-O3 --lto` 发布重编仅需 **1.19 秒**（比同级 Rust `lto = "fat"` 的 `5.17 秒` 快 4.34 倍）。
+- **ARM64（Apple Silicon / AWS Graviton 3/4）**：发射 ARMv8.1 **LSE** 单指令原子（`CASAL`/`LDADDAL`）、单周期 `ROR` 与 128 位 NEON 向量化拷贝；
+- **x86-64（Zen 4 / Sapphire Rapids）**：发射 `BMI1`/`BMI2`（`RORX`/`TZCNT`）与 `AVX2` 扫描；
+- **研发迭代**：无过程宏依赖树，完整 `-O3 --lto` 发布重编仅 **`1.19 s`**（比 Rust `lto="fat"` 的 `5.17 s` 快 4.34 倍）。
+
+在 Linux 上用硬件 PMU 实测指令缓存与分支命中率：
+```bash
+perf stat -e cycles,instructions,L1-icache-load-misses,iTLB-load-misses,branch-misses \
+  ./build/orders_api
+```
 
 ---
 

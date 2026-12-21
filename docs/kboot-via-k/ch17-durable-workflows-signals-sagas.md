@@ -1,58 +1,86 @@
 # Chapter 17 · Memoized Workflows, 6-Step Atomic Signals, Sagas & AI Budget Guards
 
-Long-running business processes (KYC approvals, multi-bank payouts, autonomous AI agent graphs) span minutes to weeks—outliving individual pod lifetimes and OS restarts. `kboot-workflow` turns crash-prone multi-step orchestration into deterministic, replayable K functions backed by SQLite/PostgreSQL ACID write locks.
+Long-running business processes (KYC approvals, cross-bank payouts, multi-step AI agent loops) span minutes to weeks—outliving individual pods and OS restarts. Implementing them safely on SQLite/PostgreSQL requires confronting two notoriously subtle database concurrency hazards: **`BEGIN DEFERRED` lock-escalation deadlocks** (where `busy_timeout` does NOT retry!) and **lost-wakeup signal races**. This chapter dissects how `kboot-workflow` solves both cleanly.
 
 ---
 
-## 17.1 Memoized Step Checkpointing (`wf_step`)
+## 17.1 Why `BEGIN DEFERRED` Deadlocks Bypass `busy_timeout` — and Why `BEGIN IMMEDIATE` Fixes It
 
-Every call to `kboot_workflow::wf_step(db, workflow_id, step_key, body)` (`packages/kboot-workflow/kboot_workflow.k:141`) checks `_kboot_workflow_steps(workflow_id, step_key)` before executing `body`:
-- **First execution**: Runs `body`, atomically persists the serialized JSON result under `(workflow_id, step_key, status = 'completed')`, and returns it.
-- **Replay after crash/restart**: Reads the stored JSON checkpoint and **skips `body` completely**, guaranteeing external payment charges, ledger posts, and notification emails execute at most once.
-
----
-
-## 17.2 Closing the Lost-Wakeup Race: 6-Step `BEGIN IMMEDIATE` Protocol (`WorkflowSignal.tla`)
-
-Across two concurrent OS processes (Process 1 running the workflow, Process 2 handling an inbound webhook), a check-then-park signal protocol always loses wakeups:
+Many SQLite developers set `PRAGMA busy_timeout = 5000` and assume concurrent writers will peacefully wait up to 5 seconds. That assumption is **false** under default `BEGIN DEFERRED` transactions:
 
 ```
-Process 1 (Workflow)                        Process 2 (Webhook)
-  SELECT signal -> 0 rows
-                                              INSERT signal (consumed=0)
-                                              SELECT workflow -> 'running' (not waiting -> skips wake!)
-  UPDATE workflow SET status='waiting_signal'
-  [Workflow sleeps FOREVER despite signal already sitting in the table!]
+Connection A (BEGIN DEFERRED)              Connection B (BEGIN DEFERRED)
+  SELECT ... (acquires SHARED read lock)     SELECT ... (acquires SHARED read lock)
+  UPDATE ... (requests RESERVED write lock)  UPDATE ... (requests RESERVED write lock)
+     │                                          │
+     └─► SQLite detects mutual upgrade deadlock!
+         Returns SQLITE_BUSY IMMEDIATELY (0 ms wait — busy_timeout is BYPASSED!)
 ```
 
-`kboot_workflow::wf_wait_signal_checked` (`kboot_workflow.k:254-345`) serializes both writers via SQLite/PG write-lock acquisition (`db_begin` / `BEGIN IMMEDIATE`) and executes six ordered steps inside **one atomic transaction**:
-1. **Compensation guard**: Checks `wf_is_step_compensated`—refuses to re-run a signal step already rolled back by Saga compensation (`wf_step_compensated`).
-2. **Memoized replay**: Checks `wf_load_step`—if this step already consumed its signal in an earlier run, rolls back the read tx and returns the persisted payload immediately.
-3. **Terminal immutability**: Reads `_kboot_workflows.status`—rejects signal consumption if the workflow is already `'completed'` or `'failed'` (`wf_already_terminal`).
-4. **FIFO signal lookup**: `SELECT id, payload_json FROM _kboot_workflow_signals WHERE workflow_id = ? AND signal_name = ? AND consumed = 0 ORDER BY created_at_ms ASC LIMIT 1`.
-5. **Fenced CAS consume + wake**: If a row exists, executes `UPDATE _kboot_workflow_signals SET consumed = 1 WHERE id = ? AND consumed = 0`, verifies `sqlite_changes == 1`, persists the step checkpoint (`wf_save_step`), and updates `_kboot_workflows` to `status = 'running'`.
-6. **Atomic park**: Only if **zero** unconsumed rows exist does the same transaction set `status = 'waiting_signal', waiting_signal = ?` before committing.
+When two connections both hold a `SHARED` read snapshot and attempt to upgrade to a write lock, waiting cannot resolve the deadlock (neither can commit without the other releasing its snapshot). SQLite therefore aborts immediately with `SQLITE_BUSY` regardless of `busy_timeout`.
 
-Async callers use `await kboot_workflow::wf_wait_signal_async(...)` (`kboot_workflow.k:1190`) to yield cooperatively between polls without blocking OS threads (`WorkflowSignal.tla`: `NoLostWakeup`, `ExactlyOnceSignalConsume`).
+**KBoot's Fix (`db_begin` -> `BEGIN IMMEDIATE`)**: Acquiring the `RESERVED` write lock *at transaction start* serializes contending writers cleanly through `busy_timeout` with zero upgrade deadlocks—and guarantees that the read-then-write check inside `wf_wait_signal_checked` sees a linearizable, strictly latest snapshot!
 
 ---
 
-## 17.3 Idempotent Reverse Saga Compensation & AI Budget Ceilings (`WorkflowBudgetCancel.tla`)
+## 17.2 Memoized Checkpointing (`wf_step`) & Complete Payout Saga Walkthrough
 
-When Step 3 fails after Steps 1 (`reserve_inventory`) and 2 (`charge_card`) already committed externally, compensations execute in reverse order (`2 -> 1`), each gated by `kboot_workflow::wf_mark_compensated` (`kboot_workflow.k:173`):
+Every call to `kboot_workflow::wf_step(db, workflow_id, step_key, body)` (`packages/kboot-workflow/kboot_workflow.k:141`) checks `_kboot_workflow_steps(workflow_id, step_key)` before invoking `body`:
+- **First run**: Executes `body`, atomically writes the JSON output under `(workflow_id, step_key, status = 'completed')`, and returns it.
+- **Crash recovery replay**: Reads the stored JSON checkpoint and **skips `body` completely**, guaranteeing external card charges and ledger entries execute at most once.
 
 ```k
-if kboot_workflow::wf_mark_compensated(db, wf_id[..], "charge_card") {
-    let _ = refund_card_payment(payment_id[..]);
+// Durable Payout Saga: survives restarts at any step + idempotent reverse compensation
+let wf_id, serr = kboot_workflow::wf_start(db, "payout.disburse", org_id[..], payload_json[..]);
+if !serr.is_ok() { return serr; }
+
+using var run = kboot_workflow::WorkflowRunGuard { db: db, workflow_id: wf_id, active: true };
+
+// Step 1: Reserve balance (memoized)
+var hold_json: u8[>..] = [];
+let e1 = kboot_workflow::wf_step(db, wf_id[..], "reserve_funds", hold_json) {
+    return reserve_merchant_funds(db, order_id[..]);
+};
+if !e1.is_ok() { return e1; }
+
+// Step 2: Wait asynchronously for external KYC / compliance webhook signal (zero lost wakeups!)
+var sig_payload: u8[>..] = [];
+let got_sig, e2 = await kboot_workflow::wf_wait_signal_async(db, wf_id[..], "kyc.approved", sig_payload, 30000);
+if !got_sig || !e2.is_ok() {
+    // Reverse Saga compensation — safe to re-run even after mid-compensation crash!
+    if kboot_workflow::wf_mark_compensated(db, wf_id[..], "reserve_funds") {
+        let _ = release_merchant_funds(db, order_id[..]);
+    }
+    return e2;
 }
-if kboot_workflow::wf_mark_compensated(db, wf_id[..], "reserve_inventory") {
-    let _ = release_inventory_hold(hold_id[..]);
-}
+
+// Step 3: Disburse bank transfer (memoized) & mark workflow terminal
+let _ = kboot_workflow::wf_complete(db, wf_id[..], "{\"status\":\"disbursed\"}");
+run.active = false;
 ```
 
-If the process crashes between the two compensations, restart replays only the uncompensated step—never double-refunding a customer.
+---
 
-For autonomous AI agent workflows prone to runaway tool-call loops, `kboot_workflow::wf_budget_charge(db, workflow_id, step_key, units, max_budget)` (`kboot_workflow.k:755`) enforces an atomic, replay-idempotent per-workflow spending ceiling, while `using var run = kboot_workflow::WorkflowRunGuard` (`kboot_workflow.k:1150`) transitions cancelled runs deterministically to `'cancelled'` (`WorkflowBudgetCancel.tla`: `BudgetCeilingNeverExceeded`, `IdempotentStepCharge`).
+## 17.3 Closing the Lost-Wakeup Race: 6-Step Atomic Signal Protocol (`WorkflowSignal.tla`)
+
+Across two concurrent OS processes (Process 1 running the workflow, Process 2 handling an inbound webhook), a naive check-then-park protocol always loses wakeups:
+1. Workflow checks `_kboot_workflow_signals` -> sees 0 rows.
+2. Webhook inserts signal, inspects `_kboot_workflows.status` -> sees `'running'` (not `'waiting_signal'`), skips wakeup.
+3. Workflow sets `status = 'waiting_signal'` and sleeps **forever**.
+
+`kboot_workflow::wf_wait_signal_checked` (`kboot_workflow.k:254-345`) executes six ordered checks inside **one `BEGIN IMMEDIATE` write transaction**:
+1. **Compensation guard**: `wf_is_step_compensated` rejects re-running a step already compensated by a Saga rollback (`wf_step_compensated`).
+2. **Memoized replay**: `wf_load_step` returns the saved payload immediately if this step already consumed its signal in an earlier run.
+3. **Terminal immutability**: Reads `_kboot_workflows.status`; refuses to consume signals on `'completed'` or `'failed'` workflows (`wf_already_terminal`).
+4. **FIFO signal lookup**: Queries oldest unconsumed row (`SELECT id, payload_json FROM _kboot_workflow_signals WHERE workflow_id = ? AND signal_name = ? AND consumed = 0 ORDER BY created_at_ms ASC LIMIT 1`).
+5. **Fenced CAS consume + wake**: Executes `UPDATE _kboot_workflow_signals SET consumed = 1 WHERE id = ? AND consumed = 0`, checks `sqlite_changes == 1`, saves step checkpoint (`wf_save_step`), and updates `_kboot_workflows` to `'running'`.
+6. **Atomic park**: Only if **zero** unconsumed signals exist does the same transaction flip `status = 'waiting_signal', waiting_signal = ?` before committing (`WorkflowSignal.tla`: `NoLostWakeup`, `ExactlyOnceSignalConsume`).
+
+---
+
+## 17.4 AI / Agent Budget Ceiling & Cancel Safety (`WorkflowBudgetCancel.tla`)
+
+Autonomous AI agent workflows risk runaway LLM retry loops that burn thousands of dollars in minutes. `kboot_workflow::wf_budget_charge(db, workflow_id, step_key, units, max_budget)` (`kboot_workflow.k:755`) charges budget atomically keyed by `step_key` (idempotent on replay) and fails closed the instant `spent + units > max_budget`, while `WorkflowRunGuard.dispose()` transitions cancelled runs to `'cancelled'` deterministically (`BudgetCeilingNeverExceeded`, `IdempotentStepCharge`).
 
 ---
 

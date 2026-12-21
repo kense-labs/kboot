@@ -1,60 +1,86 @@
 # 第 3 章 · 原子操作、x86-64 TSO vs ARM64 弱内存序与无锁 Slab
 
-在 x86 笔记本上“跑得好好的”并发代码，部署到 ARM64 服务器（AWS Graviton、Apple Silicon）后常常莫名其妙破坏数据。根源在于 **x86-64 实现强内存序（TSO）**，而 **ARM64 采用弱内存模型（Weak Memory Model）**：除非显式插入硬件内存屏障，否则乱序执行引擎与写缓冲（Store Buffer）会自由重排互不依赖的访存指令。本章将 CPU 内存模型直接映射到 KBoot 的 5 个核心原子 Slab 句柄。
+在 x86-64 笔记本上 100% 通过测试的并发代码，上线 ARM64 服务器（AWS Graviton、Apple Silicon）后经常静默写坏数据。根因不是玄学，而是 **x86-64 全存储序（TSO）** 与 **ARM64 弱内存模型** 的物理差异。本章以 Store-Buffer 石蕊测试切入，汇编级对比 ARM64 LL/SC 与 ARMv8.1 LSE 指令，剖析 KBoot 的两阶段自旋锁与五大原子 Slab 缓存行排布。
 
 ---
 
-## 3.1 x86-64 TSO 与 ARM64 弱内存序的硬件差异
+## 3.1 Store-Buffer 石蕊测试：为什么硬件会重排你的代码
 
-| 内存重排风险 | x86-64（TSO）硬件行为 | ARM64（弱序）硬件行为 | KBoot `ffi::atomic_*` 底层保障 |
-| :--- | :--- | :--- | :--- |
-| 读-读 / 写-写重排 | 硬件自动保序 | **允许重排** | 发射 Acquire（`LDAR`）/ Release（`STLR`）或 `DMB ISH` |
-| 写-读重排（Store Buffer） | **允许重排**（本地写尚在写缓冲，后续读可越过） | **允许重排** | `atomic_cas_i64` 发射 `LOCK CMPXCHG`（x86）/ `CASAL`（ARM64） |
-| 原子 RMW 修改 | `LOCK XADD` / `LOCK CMPXCHG` 排空写缓冲 | ARMv8.1+ LSE 单指令 `LDADDAL` / `CASAL`（`--cpu=native`） | 在 Graviton3 / Apple Silicon 上消除旧版 LL/SC 软重试循环 |
+假设共享变量初始 `x = 0, y = 0`，Core 0 与 Core 1 用普通非原子读写并发执行：
 
-在 ARM64 宿主上开启 `-O3 --lto --cpu=native` 时，LLVM 直接将 `ffi::atomic_cas_i64` / `atomic_add_i64` 降级为 ARMv8.1 **LSE 单条硬件原子指令（`CASAL`、`LDADDAL`）**，高竞争场景下延迟比传统 `LDAXR`/`STLXR` 循环降低 2–4 倍。
+```
+Core 0                            Core 1
+  x = 1;  // 停留在 Core 0 私有      y = 1;  // 停留在 Core 1 私有
+          // Store Buffer 中                 // Store Buffer 中
+  r1 = y; // 直读 L1d（读到 0！）    r2 = x; // 直读 L1d（读到 0！）
+
+真实硬件输出：r1 == 0 且 r2 == 0 （在 x86-64 与 ARM64 上均会发生！）
+```
+
+即便在 x86-64 TSO 上，每个核心都配有私有 **Store Buffer** 以免因等待 MESI RFO 独占权而停顿，导致后续对不同地址的读操作越过写缓冲读到旧值；而在 **ARM64 弱内存序** 下，读-读、读-写、写-写均可能被乱序访存单元自由重排：
+
+| 重排组合 | x86-64（TSO） | ARM64（弱序） | `ffi::atomic_*` 发射的硬件指令 |
+| :--- | :---: | :---: | :--- |
+| 读→读 / 写→写 | 硬件保序 | **允许重排** | ARM64 `LDAR`（Acquire）/ `STLR`（Release）/ `DMB ISH` |
+| 写→读（Store Buffer） | **允许重排** | **允许重排** | x86 `LOCK CMPXCHG`/`MFENCE`；ARM64 `CASAL`/`DMB ISH` |
+| 原子 RMW 修改 | `LOCK XADD`/`LOCK CMPXCHG` | 旧版 `LDAXR`+`STLXR` 循环或 ARMv8.1 LSE `CASAL`/`LDADDAL` | `-O3 --lto --cpu=native` 发射单指令 LSE |
 
 ---
 
-## 3.2 两阶段自旋退避（Spin-64-Then-Yield）对比内核 Futex
+## 3.2 ARM64 LL/SC 循环 vs ARMv8.1 LSE 单指令原子
 
-阻塞式 `pthread_mutex_t` 每次陷入内核需经历 `futex()`/`ulock_wait()` 系统调用（~300–800 ns）和线程切换（~1–3 µs）。对于仅耗时 ~10 ns 的临界区（如更新 `TokenBucket` 余额），直接进内核睡眠的开销是业务本身的 100 倍；但死循环空转又会在超卖核数的容器里饿死持锁线程。
+对比 `atomic_add_i64` 在 ARM64 开启 `--cpu=native` 前后的真实汇编差异：
 
-KBoot 采用 **64 次自旋 + 让出时间片** 的混合锁（`packages/kboot-mesh/kboot_mesh.k:2334-2344`）：
+```asm
+; 旧版 ARMv8.0 LL/SC（高并发多核竞争下易发生独占监控器活锁重试）：
+.Lretry:
+  ldaxr x8, [x0]           ; 独占加载（标记缓存行保留状态）
+  add   x9, x8, x1
+  stlxr w10, x9, [x0]      ; 独占存储（期间只要他核碰过该缓存行即失败！）
+  cbnz  w10, .Lretry       ; 失败重来，16 核以上互联总线开销飙升
+
+; ARMv8.1+ LSE（Apple Silicon / Graviton 3/4 开启 --cpu=native）：
+  ldaddal x1, x8, [x0]     ; 单条 Acquire-Release 硬件原子加，由缓存控制器/互联网格就地完成！
+```
+
+LSE 彻底消除独占监控器重试风暴，多核高竞争下延迟降低 **2–4 倍**。
+
+---
+
+## 3.3 Acquire/Release 同步边与 Spin-64-Then-Yield（`tb_lock`）
+
+阻塞式 OS `pthread_mutex_t` 每次陷入内核需经历 `futex()`/`ulock_wait()`（~300–800 ns）和线程调度（~1–3 µs），对仅耗时 10 ns 的临界区极不划算；但无限空转会在超卖核数的容器里饿死被抢占的持锁线程。
+
+`packages/kboot-mesh/kboot_mesh.k:2334-2344` 采用**两阶段混合自旋锁**：
 
 ```k
 fn tb_lock(tb: TokenBucket) {
     var spins: i64 = 0;
-    while !ffi::atomic_cas_i64(tb.ptr, 0, 1) {
+    while !ffi::atomic_cas_i64(tb.ptr, 0, 1) {     // Acquire 屏障：保证看到上一持锁者的全部写入！
         spins += 1;
-        if spins > 64 { sleep_ms(0); spins = 0; }   // 超过 64 次自旋即主动让出 CPU
+        if spins > 64 { sleep_ms(0); spins = 0; }   // 自旋 64 次失败后主动让出 CPU 时间片
     }
 }
 
 fn tb_unlock(tb: TokenBucket) {
-    ffi::atomic_store_i64(tb.ptr, 0);               // Release 语义存储，保证临界区写入对后继核可见
+    ffi::atomic_store_i64(tb.ptr, 0);               // Release 屏障：先刷出全部临界区写入再清零锁字！
 }
 ```
 
-- **无竞争快路径**：单条 `CASAL`（~4–6 ns），零系统调用；
-- **短竞争**：在 64 次自旋内接管，无需内核介入；
-- **持锁者被抢占**：超过 64 次立刻 `sleep_ms(0)` 交出时间片，避免活锁与功耗空烧。
+- **Happens-Before 同步边**：临界区内的所有写入严格发生在 `atomic_store_i64(tb.ptr, 0)`（Release）之前，与下一核心的 `atomic_cas_i64(tb.ptr, 0, 1)`（Acquire）建立硬件同步，在 ARM64 弱序上零脏读；
+- **无竞争成本**：~4–6 ns（1 条 `CASAL` + 1 条 `STLR`），零系统调用。
 
 ---
 
-## 3.3 用 64 位单调代际号根治硬件 ABA 问题
+## 3.4 用 64 位单调代际号消除硬件 ABA
 
-无锁池与固定槽位表普遍存在 **ABA 隐患**：线程 1 读到 `slot[3]` 指向 `sock = 17`（状态 A）后被抢占；线程 2 关闭 `sock = 17`、把 `slot[3]` 分配给新连接又关闭并复位；线程 1 恢复后按旧快照释放 `slot[3]`，直接误伤新连接。
-
-KBoot 在全部共享池与枢纽中强制为槽位绑定 **64 位单调递增代际号**（`PgAsyncPool.lease_gen`、`JobQueueLease.lease_epoch`、`WsHub.conn_gen`、`LayeredCache.cache_epoch`）。即便以每秒 1,000 万次速率递增，64 位整数也需 **58,494 年** 才会回绕，从物理上彻底封死 ABA。
+固定槽位池存在典型 **ABA 陷阱**（A → B → A' 复用导致滞后线程释放掉新租户连接）。KBoot 在全部共享池与枢纽中强制配对 **64 位单调代际号**（`PgAsyncPool.lease_gen`、`JobQueueLease.lease_epoch`、`WsHub.conn_gen`、`LayeredCache.cache_epoch`）——以每秒 1,000 万次递增也需 **58,494 年** 才会回绕，从物理上彻底消灭 ABA。
 
 ---
 
-## 3.4 KBoot 五大核心原子 Slab 的精确字节与缓存行映射
+## 3.5 五大核心原子 Slab 的精确字节与 64B 缓存行映射
 
-每个可跨 `task_scope()` 协程按值传递的并发句柄都只封装一个 8 字节 `ptr: u64` 并实现 `fn dispose(h: Handle&)`：
-
-| 句柄类型 | 总字节数 | 缓存行数（64B） | 精确 8 字节字偏移映射（`ptr + offset`） | 对应 TLA+ 规约 |
+| 句柄类型 | 总字节数 | 64B 缓存行数 | 精确 8 字节字偏移映射（`ptr + offset`） | 对应 TLA+ 规约 |
 | :--- | :---: | :---: | :--- | :--- |
 | **`WorkerPoolControl`**（`kboot_queue.k:1136`） | **48 B** | **1 行** | `[+0]=stopping, [+8]=in_flight, [+16]=claimed, [+24]=completed, [+32]=failed, [+40]=max_concurrency` | `AsyncWorkerPoolDrain.tla` |
 | **`Bulkhead`**（`kboot_mesh.k:2042`） | **56 B** | **1 行** | `[+0]=lock, [+8]=max_conc, [+16]=in_flight, [+24]=waiters, [+32]=rejected, [+40]=closed, [+48]=gen` | `AsyncBulkheadIsolation.tla` |
@@ -62,7 +88,7 @@ KBoot 在全部共享池与枢纽中强制为槽位绑定 **64 位单调递增�
 | **`DiSession`**（`kboot_config.k:1697`） | **192 B** | **3 行** | `[+0]=status, [+8]=depth, [+16]=max_depth, [+24]=resolved, [+32]=overrides, [+40]=closed, [+48..175]=active_stack[16]` | `DiGraphResolution.tla` |
 | **`PgAsyncPool`**（`kboot_orm.k:6402`） | **1,088 B** | **17 行** | 头部 `[+0..56]`（`lock, closed, max_conns, active, idle, checkouts, stale_rej, timeouts`）+ 32 槽 × 32B（`state, sock, lease_gen, reserved`） | `PgAsyncPool.tla` |
 
-`WorkerPoolControl`（48 B）、`Bulkhead`（56 B）与 `TokenBucket`（64 B）各自严格落在**单条 64 字节 CPU 缓存行**内：获取 `[+0]` 自旋锁的那一次缓存行装填，已经顺带把全部状态字段拉进了 L1d，临界区内的所有读写均以 4 周期命中，零二次缓存缺失。
+`WorkerPoolControl`（48 B）、`Bulkhead`（56 B）与 `TokenBucket`（64 B）均严丝合缝落在**单条 64 字节缓存行**内：抢锁 `[+0]` 的那一次缓存装填已把全部负载字带入 L1d，临界区全程 4 周期命中，零二次缓存缺失。
 
 ---
 
