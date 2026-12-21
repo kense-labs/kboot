@@ -1,6 +1,6 @@
 # 《KBoot via K》 — Internals, Hardware Mechanics & Formal Concurrency
 
-This monograph dissects **KBoot** (`kense-labs/kboot`) from the metal up: CPU pipelines, L1/L2 cache lines, x86-64/ARM64 memory ordering, OS syscalls, NVMe WAL barriers, TCP wire frames, LLVM AOT code generation, and fail-closed TLA+ state machines. Every chapter is anchored to real source lines in `packages/*/*.k`, real numbers from the 31-metric Rust head-to-head benchmark suite, and real invariants in `specs/tla/*.tla`.
+This monograph dissects **KBoot** (`kense-labs/kboot`) from the compiler and metal up: the self-hosted K compiler pipeline, CPU pipelines, L1/L2 cache lines, x86-64/ARM64 memory ordering, OS syscalls, NVMe WAL barriers, TCP wire frames, LLVM AOT code generation, and fail-closed TLA+ state machines. Every chapter across all **5 Parts · 21 Chapters** is anchored to real source lines in `packages/*/*.k`, real numbers from the 31-metric Rust head-to-head benchmark suite, and real invariants in `specs/tla/*.tla`.
 
 ---
 
@@ -22,9 +22,10 @@ Every abstraction in a backend framework ultimately pays for physical electrons 
 
 ---
 
-## Complete 20-Chapter Reading Map
+## Complete 21-Chapter Reading Map
 
-### Part I · CPU Microarchitecture, Memory Model & Compile-Time Specialization
+### Part I · K Compiler Design, CPU Microarchitecture, Memory Model & Specialization
+- **[Chapter 0 · K Compiler Architecture & Compilation Pipeline](ch00-k-compiler-architecture.md)**
 - **[Chapter 1 · AOT Native Codegen, 237 KB L2 Footprint & iCache Physics](ch01-aot-binary-icache-execution.md)**
 - **[Chapter 2 · Memory Hierarchy, 64-Byte Cache Lines & False Sharing](ch02-memory-hierarchy-cache-lines.md)**
 - **[Chapter 3 · Atomics, x86-64 TSO vs ARM64 Weak Ordering & Lock-Free Slabs](ch03-atomics-memory-ordering-slabs.md)**
@@ -56,4 +57,4 @@ Every abstraction in a backend framework ultimately pays for physical electrons 
 
 ---
 
-Start reading: **[Chapter 1 · AOT Native Codegen, 237 KB L2 Footprint & iCache Physics →](ch01-aot-binary-icache-execution.md)**
+Start reading: **[Chapter 0 · K Compiler Architecture & Compilation Pipeline →](ch00-k-compiler-architecture.md)**

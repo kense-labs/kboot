@@ -17,7 +17,7 @@
 | **5. 演练 · 可运行项目** | [5 个实战示例小项目](examples.md) | `orders_api`、`taskboard_realtime`、`payout_saga`、`saas_console` 与 5 进程 `kpm_cluster`，附全量高亮 K 源码 |
 | **6. 查阅 · 模块 API 手册** | [全部 13 个子组件参考](#全部-13-个子组件参考) | 逐包查阅装饰器、核心结构体、函数签名与分布式并发安全不变量 |
 | **7. 验收 · TLA+ 并发验证与性能** | [34 套 TLA+ 形式化验证](verification.md) · [16 项纯 K 基准](benchmarks.md) | 34 套 TLC 2.19 形式化规约、6 场 5 进程并发风暴实测以及 16 项纯 K 微基准 |
-| **8. 进阶 · 底层硬件内核** | [《KBoot via K》深度专栏（5 卷 20 章）](kboot-via-k/index.md) | 比肩《CLR via C#》的底层专著：237 KB L2 驻留、64B 缓存行与伪共享、TSO/ARM64 原子序、百万 RPS 流水线、单缓存行 SHA-256、NVMe WAL、PG v3 单 RTT 线协议与 34 套 TLA+ 反例取证 |
+| **8. 进阶 · 底层硬件内核** | [《KBoot via K》深度专栏（5 卷 21 章）](kboot-via-k/index.md) | 比肩《CLR via C#》的编译器与硬件专著：K 自举编译器设计、237 KB L2 驻留、64B 缓存行与伪共享、TSO/ARM64 原子序、百万 RPS 流水线、单缓存行 SHA-256、NVMe WAL、PG v3 单 RTT 线协议与 34 套 TLA+ 反例取证 |
 
 ## 架构设计与矢量图解
 

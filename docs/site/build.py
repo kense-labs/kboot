@@ -143,27 +143,20 @@ for k, v in EN_TO_ZH.items():
         ZH_TO_EN[v] = k
 
 TOPNAV_ITEMS = [
-    ("Overview", "概览", "index.html", "README.zh-CN.html", {"index.html", "README.zh-CN.html"}),
     ("Docs", "文档", "docs/index.html", "docs/zh/index.html",
-     {"docs/index.html", "docs/zh/index.html", "docs/architecture.html", "docs/zh/architecture.html",
-      "docs/roadmap.html", "docs/zh/roadmap.html",
-      "docs/stdlib/core-strings-collections.html", "docs/zh/stdlib/core-strings-collections.html",
-      "docs/stdlib/os-time-json-encoding.html", "docs/zh/stdlib/os-time-json-encoding.html",
-      "docs/stdlib/async-net-crypto-ffi.html", "docs/zh/stdlib/async-net-crypto-ffi.html",
-      "ARCHITECTURE.html", "AGENTS.html", "docs/site/index.html", "docs/zh/site.html"}),
-    ("Tutorial", "教材", "docs/tutorial.html", "docs/zh/tutorial.html",
-     {"docs/tutorial.html", "docs/zh/tutorial.html", "docs/quickstart.html", "docs/zh/quickstart.html"}),
-    ("Packages", "子组件", "docs/packages/kboot.html", "docs/zh/packages/kboot.html", set()),
-    ("Diagrams", "架构图解", "docs/diagrams.html", "docs/zh/diagrams.html",
-     {"docs/diagrams.html", "docs/zh/diagrams.html"}),
-    ("Examples", "示例项目", "docs/examples.html", "docs/zh/examples.html",
-     {"docs/examples.html", "docs/zh/examples.html"}),
-    ("Benchmarks", "性能与验证", "docs/benchmarks.html", "docs/zh/benchmarks.html",
-     {"docs/benchmarks.html", "docs/zh/benchmarks.html", "docs/verification.html", "docs/zh/verification.html",
-      "docs/formal-verification/safety-ladder-contracts.html", "docs/zh/formal-verification/safety-ladder-contracts.html",
-      "docs/formal-verification/loops-recursion-and-advanced.html", "docs/zh/formal-verification/loops-recursion-and-advanced.html",
-      "docs/formal-verification/k-verify-gate-and-ci.html", "docs/zh/formal-verification/k-verify-gate-and-ci.html",
-      "docs/formal-verification/kboot-formal-architecture.html", "docs/zh/formal-verification/kboot-formal-architecture.html"}),
+     {"docs/index.html", "docs/zh/index.html", "docs/quickstart.html", "docs/zh/quickstart.html",
+      "docs/architecture.html", "docs/zh/architecture.html", "docs/roadmap.html", "docs/zh/roadmap.html",
+      "docs/diagrams.html", "docs/zh/diagrams.html", "docs/verification.html", "docs/zh/verification.html",
+      "docs/benchmarks.html", "docs/zh/benchmarks.html",
+      "ARCHITECTURE.html", "AGENTS.html", "docs/site/index.html", "docs/zh/site.html"},
+     ("docs/stdlib/", "docs/zh/stdlib/", "docs/formal-verification/", "docs/zh/formal-verification/",
+      "docs/packages/", "docs/zh/packages/", "examples/", "tests/", "specs/")),
+    ("Tutorial", "教程", "docs/tutorial.html", "docs/zh/tutorial.html",
+     {"docs/tutorial.html", "docs/zh/tutorial.html", "docs/examples.html", "docs/zh/examples.html"},
+     ("docs/tutorial/", "docs/zh/tutorial/")),
+    ("KBoot via K", "KBoot via K", "docs/kboot-via-k/index.html", "docs/zh/kboot-via-k/index.html",
+     set(),
+     ("docs/kboot-via-k/", "docs/zh/kboot-via-k/")),
 ]
 
 
@@ -199,7 +192,8 @@ def label_pair(en_url, page_titles):
         "docs/formal-verification/loops-recursion-and-advanced.html": ("02 · Loops, Recursion & Prover", "02 · 循环、递归与高级证明"),
         "docs/formal-verification/k-verify-gate-and-ci.html": ("03 · 3-Phase Gate & CI Audit", "03 · 三阶段门禁与 CI 审计"),
         "docs/formal-verification/kboot-formal-architecture.html": ("04 · KBoot Kernels & TLA+", "04 · KBoot 内核与 TLA+ 双轨"),
-        "docs/kboot-via-k/index.html": ("Preface · 20-Ch Map", "序言 · 硬件阶梯与目录"),
+        "docs/kboot-via-k/index.html": ("Preface · 21-Ch Map", "序言 · 硬件阶梯与目录"),
+        "docs/kboot-via-k/ch00-k-compiler-architecture.html": ("00 · K Compiler Design", "00 · K 编译器架构设计"),
         "docs/kboot-via-k/ch01-aot-binary-icache-execution.html": ("01 · AOT 237KB & iCache", "01 · AOT 237KB 与 iCache"),
         "docs/kboot-via-k/ch02-memory-hierarchy-cache-lines.html": ("02 · 64B Cache & False Sharing", "02 · 64B 缓存行与伪共享"),
         "docs/kboot-via-k/ch03-atomics-memory-ordering-slabs.html": ("03 · TSO/ARM64 & Slabs", "03 · TSO/ARM64 与原子 Slab"),
@@ -313,8 +307,9 @@ def build_sidebar_groups():
         "docs/formal-verification/kboot-formal-architecture.html",
     ]
     kvk_groups = [
-        ("kvk-p1", "KBoot via K · I. Hardware", "KBoot via K · 一 硬件与 DI", [
+        ("kvk-p1", "KBoot via K · I. Compiler & HW", "KBoot via K · 一 编译器与硬件", [
             "docs/kboot-via-k/index.html",
+            "docs/kboot-via-k/ch00-k-compiler-architecture.html",
             "docs/kboot-via-k/ch01-aot-binary-icache-execution.html",
             "docs/kboot-via-k/ch02-memory-hierarchy-cache-lines.html",
             "docs/kboot-via-k/ch03-atomics-memory-ordering-slabs.html",

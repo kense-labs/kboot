@@ -1,6 +1,6 @@
 # 《KBoot via K》—— 内核剖析、底层硬件物理与形式化并发
 
-本专栏从底层硬件出发，自底向上剖析 **KBoot**（`kense-labs/kboot`）的工程实现：CPU 流水线、L1/L2 缓存行、x86-64/ARM64 内存序、操作系统内核态切换、NVMe 写屏障、TCP 字节帧、LLVM AOT 代码生成与 Fail-Closed TLA+ 状态机。全书共 **5 卷 20 独立章节**，每一章都锚定 `packages/*/*.k` 真实源码行号、31 项 Rust 对标实测数据与 `specs/tla/*.tla` 真实不变量。
+本专栏从底层硬件与编译器架构出发，自底向上剖析 **KBoot**（`kense-labs/kboot`）的工程实现：K 自举编译器流水线、CPU 流水线、L1/L2 缓存行、x86-64/ARM64 内存序、操作系统内核态切换、NVMe 写屏障、TCP 字节帧、LLVM AOT 代码生成与 Fail-Closed TLA+ 状态机。全书共 **5 卷 21 独立章节**，每一章都锚定 `packages/*/*.k` 真实源码行号、31 项 Rust 对标实测数据与 `specs/tla/*.tla` 真实不变量。
 
 ---
 
@@ -22,9 +22,10 @@
 
 ---
 
-## 全书 20 章完整目录
+## 全书 21 章完整目录
 
-### 第一卷 · CPU 微架构、内存模型与编译期特化
+### 第一卷 · K 编译器设计、CPU 微架构、内存模型与编译期特化
+- **[第 0 章 · K 编译器架构设计与编译流水线全解](ch00-k-compiler-architecture.md)**
 - **[第 1 章 · AOT 原生代码生成、237 KB L2 驻留与 iCache 物理](ch01-aot-binary-icache-execution.md)**
 - **[第 2 章 · 存储层级、64 字节缓存行、对齐与跨核伪共享](ch02-memory-hierarchy-cache-lines.md)**
 - **[第 3 章 · 原子操作、x86-64 TSO vs ARM64 弱内存序与无锁 Slab](ch03-atomics-memory-ordering-slabs.md)**
@@ -56,4 +57,4 @@
 
 ---
 
-开始阅读：**[第 1 章 · AOT 原生代码生成、237 KB L2 驻留与 iCache 物理 →](ch01-aot-binary-icache-execution.md)**
+开始阅读：**[第 0 章 · K 编译器架构设计与编译流水线全解 →](ch00-k-compiler-architecture.md)**

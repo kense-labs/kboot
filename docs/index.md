@@ -17,7 +17,7 @@ Start from the top and progress deeper as needed — beginner guides and the K S
 | **5. Hands-On · Examples** | [5 Runnable Mini-Projects](examples.md) | `orders_api`, `taskboard_realtime`, `payout_saga`, `saas_console`, and the 5-process `kpm_cluster` with full syntax-highlighted K source |
 | **6. Reference · APIs** | [All 13 Subpackages](#all-13-subpackages) | Decorators, structs, function signatures, and safety invariants for `kboot` + all 12 modular crates |
 | **7. Distributed Proofs & Speed** | [34 TLA+ Proofs](verification.md) · [Pure-K Benchmarks](benchmarks.md) | 34 TLC 2.19 formal specs, 6 multi-process race storms, and 16 Pure-K microbenchmarks |
-| **8. Advanced · Silicon Internals** | [《KBoot via K》 Deep-Dive Monograph (5 Parts · 20 Chapters)](kboot-via-k/index.md) | *CLR via C#*-grade hardware-first monograph: 237 KB L2 footprint, 64B cache lines & false sharing, x86-64 TSO vs ARM64 atomics, 1M RPS pipelining, 1-line SHA-256, NVMe WAL, PG v3 1-RTT wire & 34 TLA+ forensics |
+| **8. Advanced · Silicon Internals** | [《KBoot via K》 Deep-Dive Monograph (5 Parts · 21 Chapters)](kboot-via-k/index.md) | *CLR via C#*-grade compiler & hardware monograph: K self-hosted compiler design, 237 KB L2 footprint, 64B cache lines & false sharing, x86-64 TSO vs ARM64 atomics, 1M RPS pipelining, 1-line SHA-256, NVMe WAL, PG v3 1-RTT wire & 34 TLA+ forensics |
 
 ## Architecture & Visual Blueprints
 
