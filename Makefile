@@ -5,16 +5,23 @@ TLA_SKILL ?= /Users/roylin/.gemini/config/plugins/dmoka-skills/skills/model-chec
 SUBMODULES := kboot-ddd kboot-config kboot-auth kboot-validation kboot-http kboot-orm kboot-realtime kboot-queue kboot-workflow kboot-inertia kboot-cli kboot-mesh
 PACKAGES := $(SUBMODULES) kboot
 
-.PHONY: lock audit pure-k-check test test-examples test-fuzz test-soak test-e2e test-pg-rls test-live-infra build-cli bench verify verify-large coverage test-kpm-race test-dev-server site ci-kact all
+.PHONY: deps lock audit pure-k-check test test-examples test-fuzz test-soak test-e2e test-pg-rls test-live-infra build-cli bench verify verify-large coverage test-kpm-race test-dev-server site ci-kact all
+
+# Populate the cache at the committed revisions before the offline CI stages.
+deps:
+	@set -e; for dir in . $(addprefix packages/,$(PACKAGES)) tests/e2e tests/kpm_cluster examples/orders_api examples/taskboard_realtime examples/payout_saga examples/saas_console; do \
+		(cd $$dir && $(K) install --locked); \
+	done
 
 lock:
-	@set -e; for pkg in $(SUBMODULES); do \
+	@set -e; for pkg in $(PACKAGES); do \
 		(cd packages/$$pkg && $(K) lock >/dev/null); \
 	done
 	@set -e; for ex in orders_api taskboard_realtime payout_saga saas_console; do \
 		(cd examples/$$ex && $(K) lock >/dev/null); \
 	done
 	(cd tests/e2e && $(K) lock >/dev/null)
+	(cd tests/kpm_cluster && $(K) lock >/dev/null)
 	$(K) lock
 
 audit:
@@ -29,28 +36,29 @@ pure-k-check:
 	echo "Pure-K gate passed: 0 C/C++ source files under packages/"
 
 test:
+	$(K) test --offline --locked --build --require-tests tests/public
 	@set -e; for pkg in $(PACKAGES); do \
 		echo "=== Testing $$pkg ==="; \
-		(cd packages/$$pkg && $(K) test --locked); \
+		(cd packages/$$pkg && $(K) test --offline --locked --require-tests); \
 	done
 
 test-examples:
 	@set -e; for ex in orders_api taskboard_realtime payout_saga saas_console; do \
 		echo "=== Testing example $$ex ==="; \
-		(cd examples/$$ex && $(K) check main.k && $(K) test --locked); \
+		(cd examples/$$ex && $(K) check main.k --locked --offline && $(K) test --offline --locked --require-tests); \
 	done
 
 test-e2e:
 	@echo "=== Running Full-Platform Native Multi-Threaded E2E Suite ==="
-	@cd tests/e2e && $(K) test --build --locked
+	@cd tests/e2e && $(K) test --build --offline --locked --require-tests
 
 test-fuzz:
 	@echo "=== Running Adversarial Protocol Fuzzing Suite (HTTP/Multipart/JWT/WS/W3C/Redact) ==="
-	@cd tests/e2e && $(K) test test_protocol_fuzz.k --locked
+	@cd tests/e2e && $(K) test test_protocol_fuzz.k --offline --locked --require-tests
 
 test-soak:
 	@echo "=== Running Sustained Soak, Gzip, In-Flight Drain & Lifecycle Hooks E2E ==="
-	@cd tests/e2e && $(K) test test_soak_and_drain.k --locked
+	@cd tests/e2e && $(K) test test_soak_and_drain.k --offline --locked --require-tests
 
 test-pg-rls:
 	@echo "=== Running Live PostgreSQL 16 SCRAM-SHA-256 + FORCE RLS DbPool E2E ==="
@@ -62,15 +70,17 @@ test-live-infra:
 
 build-cli:
 	@mkdir -p build
-	cd packages/kboot-cli && $(K) build main.k -O3 --lto --cpu=native -o ../../build/kboot
+	cd packages/kboot-cli && $(K) build main.k --locked --offline -O3 --lto --cpu=native -o ../../build/kboot
 	./build/kboot doctor
 
 bench:
 	@mkdir -p packages/kboot/build
-	cd packages/kboot && $(K) build benchmarks/bench_kboot.k -O3 --lto --cpu=native -o build/bench_kboot
+	cd packages/kboot && $(K) build benchmarks/bench_kboot.k --locked --offline -O3 --lto --cpu=native -o build/bench_kboot
 	./packages/kboot/build/bench_kboot
 
 verify:
+	python3 scripts/check_bounds.py
+	JAVA="$(JAVA_BIN)/java" python3 scripts/check_snapshot.py
 	@set -e; export PATH="$(JAVA_BIN):$$PATH"; \
 	for spec in JobQueueLease WorkflowSignal OutboxRelay OptimisticLock; do \
 		echo "=== Formal Verify (TLA+ / TLC): $$spec ==="; \
@@ -181,7 +191,7 @@ test-kpm-race:
 test-dev-server: build-cli
 	bash tests/kpm_cluster/test_kboot_dev_e2e.sh
 
-coverage: lock
+coverage: audit
 	python3 scripts/coverage_e2e.py --enforce-min 95.0 --enforce-per-pkg 95.0 --enforce-fn-min 100.0
 
 site:
@@ -191,4 +201,4 @@ ci-kact:
 	kact --validate -W .github/workflows/ci.yml
 	kact --strict -W .github/workflows/ci.yml -P self-hosted=-self-hosted --bind
 
-all: pure-k-check lock audit test test-fuzz test-e2e build-cli
+all: pure-k-check audit test test-fuzz test-e2e build-cli

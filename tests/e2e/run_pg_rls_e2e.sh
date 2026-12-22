@@ -61,5 +61,5 @@ CREATE POLICY kense_tenant_isolation ON kense_rls_docs
 SQL
 
 cd "$SCRIPT_DIR"
-k build pg_rls_pool_e2e.k --locked -o "$BIN_OUT"
+k build pg_rls_pool_e2e.k --offline --locked -o "$BIN_OUT"
 KBOOT_PG_RLS_URL="postgres://kboot_app:kboot_app_pw@127.0.0.1:${PGPORT}/postgres" "$BIN_OUT"

@@ -17,9 +17,8 @@ echo "=== [1/4] Building KBoot v0.6.0 microservices (ledger-svc + gateway-svc) =
 mkdir -p "$CLUSTER_DIR/build"
 (
     cd "$CLUSTER_DIR"
-    "$K_BIN" lock >/dev/null
-    "$K_BIN" build ledger_svc.k $K_BUILD_FLAGS -o build/ledger-svc
-    "$K_BIN" build gateway_svc.k $K_BUILD_FLAGS -o build/gateway-svc
+    "$K_BIN" build ledger_svc.k $K_BUILD_FLAGS --offline --locked -o build/ledger-svc
+    "$K_BIN" build gateway_svc.k $K_BUILD_FLAGS --offline --locked -o build/gateway-svc
 )
 
 KPM_ROOT="$(mktemp -d /tmp/kpm-kboot-race.XXXXXX)"

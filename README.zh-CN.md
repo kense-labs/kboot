@@ -164,19 +164,26 @@ KBoot 保持严格无环的分层依赖结构（`kboot-ddd` 与 `kboot-config` �
 
 ## 快速开始
 
+在应用中执行 `k add --name kboot kense-labs/kboot --ref main` 和 `k lock`，一并提交清单及锁文件。通过 `import kboot;` 使用公开 API，通过 `import kboot.prelude;` 引入常用类型。根包与 `packages/kboot` 使用同一份实现。
+
+先用 `make deps` 按已提交的锁文件填充缓存。编译和测试使用 `--offline --locked`，主动变更依赖时再运行 `make lock`。托管开发服务通过 `--debug` 开启运行时检查。开发测试从同级 KPM 仓库或 `KPM_SOURCE` 安装，竞争测试可用 `KPM_BIN` 指定程序路径。
+
+`make verify` 需要 Z3、Java 和 TLC。脚本核对源码摘要，从真实实现提取缓存与限流表的边界条件，每个证明各检查三个反例。快照模型采用三、四个工作线程，分别检查句柄使用期、镜像有效性和最终释放。每个属性的独立反例都要完成遍历并清空队列。
+
 ```bash
 # 1. 递归克隆主仓库及全部 12 个子模块
 git clone --recursive https://github.com/kense-labs/kboot.git
 cd kboot
+make deps
 
-# 2. 执行纯 K 门禁（校验 0 个 C/C++ 文件）、锁定/审计依赖、运行全部 13 子包 + 4 示例 + 全平台 E2E 并构建 CLI
+# 2. 执行纯 K 门禁（校验 0 个 C/C++ 文件）、审计已锁定的依赖、运行全部 13 子包 + 4 示例 + 全平台 E2E 并构建 CLI
 make all test-examples
 
 # 3. 运行实时 PostgreSQL 16（FORCE RLS + 异步 SCRAM-SHA-256）与实时 Redis 8 + KMQ + KFS 联动 E2E
 make test-pg-rls
 make test-live-infra
 
-# 4. 运行全部 34 套 TLA+/TLC 形式化验证（标准 + 大规模状态空间，Fail-Closed）— 或通过 KAct 本地完整 CI（`make ci-kact`）
+# 4. 运行原有 34 套规约和 SnapshotRestore 的 TLA+/TLC 形式化验证（标准 + 大规模状态空间，Fail-Closed）— 或通过 KAct 本地完整 CI（`make ci-kact`）
 make verify
 make verify-large
 

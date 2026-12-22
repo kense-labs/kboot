@@ -11,17 +11,34 @@ FOLLOW_PID=""
 SEL_LOG=""
 DEV_LOG=""
 FOLLOW_LOG=""
-MODEA_LOG="$(mktemp /tmp/kboot-dev-modea.XXXXXX)"
+CLI_TMP=""
+GW_BACKUP=""
+CFG_BACKUP=""
+MODEA_LOG=""
 
 if [ ! -x "$KBOOT_BIN" ]; then
     echo "ERROR: $KBOOT_BIN not built. Run 'make build-cli' first."
     exit 1
 fi
 
+for existing in "$CLUSTER_DIR/.kboot" "$ORDERS_DIR/.kboot" "$ORDERS_DIR/orders.db"* "$ORDERS_DIR/_watch_probe.k"; do
+    if [[ -e "$existing" || -L "$existing" ]]; then
+        echo "Existing development data at $existing. Run in a clean checkout." >&2
+        exit 1
+    fi
+done
+
 cleanup() {
     for p in "${FOLLOW_PID:-}" "${SEL_PID:-}" "${DEV_PID:-}"; do
         if [ -n "$p" ]; then
             kill "$p" 2>/dev/null || true
+            for _ in $(seq 1 50); do
+                kill -0 "$p" 2>/dev/null || break
+                sleep 0.1
+            done
+            if kill -0 "$p" 2>/dev/null; then
+                kill -KILL "$p" 2>/dev/null || true
+            fi
             wait "$p" 2>/dev/null || true
         fi
     done
@@ -35,10 +52,12 @@ cleanup() {
     fi
     "$KBOOT_BIN" dev:stop --dir "$CLUSTER_DIR" >/dev/null 2>&1 || true
     "$KBOOT_BIN" dev:stop --dir "$ORDERS_DIR" >/dev/null 2>&1 || true
+    if [[ -n "${CLI_TMP:-}" ]]; then rm -rf "$CLI_TMP"; fi
     rm -f "${MODEA_LOG:-}" "${SEL_LOG:-}" "${DEV_LOG:-}" "${FOLLOW_LOG:-}"
     rm -rf "$CLUSTER_DIR/.kboot" "$ORDERS_DIR/.kboot" "$ORDERS_DIR/orders.db"* "$ORDERS_DIR/_watch_probe.k"
 }
 trap cleanup EXIT
+MODEA_LOG="$(mktemp /tmp/kboot-dev-modea.XXXXXX)"
 
 echo "=== [1/4] kboot doctor ==="
 "$KBOOT_BIN" doctor
@@ -60,24 +79,32 @@ CLI_TMP="$(mktemp -d /tmp/kboot-cli-e2e.XXXXXX)"
     "$KBOOT_BIN" make:job billing charge_card >/dev/null
     "$KBOOT_BIN" make:workflow checkout.saga >/dev/null
 )
+expect_rejection() {
+    local rc=0
+    "$@" >/dev/null 2>&1 || rc=$?
+    if (( rc == 0 || rc >= 126 )); then
+        echo "expected a clean rejection, got exit $rc for $*" >&2
+        return 1
+    fi
+}
 # Negative validation checks (must exit non-zero cleanly)
-! "$KBOOT_BIN" unknown_cmd_xyz >/dev/null 2>&1
-! "$KBOOT_BIN" dev --host "bad host" >/dev/null 2>&1
-! "$KBOOT_BIN" dev --port 0 >/dev/null 2>&1
-! "$KBOOT_BIN" dev --workers 999 >/dev/null 2>&1
-! "$KBOOT_BIN" dev --proxy 99999 >/dev/null 2>&1
-! "$KBOOT_BIN" dev --unknown-flag >/dev/null 2>&1
-! "$KBOOT_BIN" dev --dir "$CLI_TMP/does_not_exist_999" --once >/dev/null 2>&1
-! "$KBOOT_BIN" dev --dir "$ORDERS_DIR" --host 127.0.0.1 --port 65535 --workers 2 --once >/dev/null 2>&1
-! "$KBOOT_BIN" dev:install-kpm --prefix >/dev/null 2>&1
-! "$KBOOT_BIN" dev:install-kpm --bad-flag >/dev/null 2>&1
-! env HOME="" "$KBOOT_BIN" dev:install-kpm >/dev/null 2>&1
-! "$KBOOT_BIN" dev:status --bad-flag >/dev/null 2>&1
+expect_rejection "$KBOOT_BIN" unknown_cmd_xyz
+expect_rejection "$KBOOT_BIN" dev --host "bad host"
+expect_rejection "$KBOOT_BIN" dev --port 0
+expect_rejection "$KBOOT_BIN" dev --workers 999
+expect_rejection "$KBOOT_BIN" dev --proxy 99999
+expect_rejection "$KBOOT_BIN" dev --unknown-flag
+expect_rejection "$KBOOT_BIN" dev --dir "$CLI_TMP/does_not_exist_999" --once
+expect_rejection "$KBOOT_BIN" dev --dir "$ORDERS_DIR" --host 127.0.0.1 --port 65535 --workers 2 --once
+expect_rejection "$KBOOT_BIN" dev:install-kpm --prefix
+expect_rejection "$KBOOT_BIN" dev:install-kpm --bad-flag
+expect_rejection env HOME="" "$KBOOT_BIN" dev:install-kpm
+expect_rejection "$KBOOT_BIN" dev:status --bad-flag
 # Empty project dir & broken K source compile error path (also exercises --entry flag!)
 mkdir -p "$CLI_TMP/empty_proj" "$CLI_TMP/broken_proj"
-! "$KBOOT_BIN" dev --dir "$CLI_TMP/empty_proj" --once >/dev/null 2>&1
+expect_rejection "$KBOOT_BIN" dev --dir "$CLI_TMP/empty_proj" --once
 printf 'fn main() { invalid syntax ??? }\n' > "$CLI_TMP/broken_proj/bad.k"
-! "$KBOOT_BIN" dev --dir "$CLI_TMP/broken_proj" --entry bad.k --once >/dev/null 2>&1
+expect_rejection "$KBOOT_BIN" dev --dir "$CLI_TMP/broken_proj" --entry bad.k --once
 # Unknown depends in kboot.dev.kcl rejected before kpm shutdown
 mkdir -p "$CLI_TMP/bad_dep"
 cat > "$CLI_TMP/bad_dep/kboot.dev.kcl" <<'EOF'
@@ -86,7 +113,7 @@ service "api" {
     depends = "missing_dep"
 }
 EOF
-! "$KBOOT_BIN" dev --dir "$CLI_TMP/bad_dep" --config "$CLI_TMP/bad_dep/kboot.dev.kcl" --no-watch --once >/dev/null 2>&1
+expect_rejection "$KBOOT_BIN" dev --dir "$CLI_TMP/bad_dep" --config "$CLI_TMP/bad_dep/kboot.dev.kcl" --no-watch --once
 # cmd + health_cmd + health_every + pre_start + abs cwd service topology smoke
 mkdir -p "$CLI_TMP/cmd_svc"
 cat > "$CLI_TMP/cmd_svc/kboot.dev.kcl" <<EOF
@@ -100,23 +127,27 @@ service "worker" {
 EOF
 "$KBOOT_BIN" dev --dir "$CLI_TMP/cmd_svc" --config "$CLI_TMP/cmd_svc/kboot.dev.kcl" --host 127.0.0.1 --no-watch --once >/dev/null
 "$KBOOT_BIN" dev:stop --dir "$CLI_TMP/cmd_svc" >/dev/null 2>&1 || true
-# dev:install-kpm local stub checkout path (with explicit --prefix AND default $HOME/.local)
-mkdir -p "$CLI_TMP/kpm" "$CLI_TMP/proj" "$CLI_TMP/inst_prefix" "$CLI_TMP/fakehome"
-printf '#!/bin/sh\necho stub-kpm-installed "$@"\nexit 0\n' > "$CLI_TMP/kpm/install.sh"
-chmod +x "$CLI_TMP/kpm/install.sh"
-# Copy binary into isolated dir so resource_dir does not point at the workspace's sibling ../../kpm/install.sh
+# Exercise both installer destinations using the real sibling KPM package.
+KPM_SOURCE="${KPM_SOURCE:-$ROOT_DIR/../kpm}"
+test -s "$KPM_SOURCE/k.lock"
+mkdir -p "$CLI_TMP/proj" "$CLI_TMP/inst_prefix" "$CLI_TMP/home"
+ln -s "$KPM_SOURCE" "$CLI_TMP/kpm"
 cp "$KBOOT_BIN" "$CLI_TMP/proj/kboot_probe"
 (
     cd "$CLI_TMP/proj"
-    ./kboot_probe dev:install-kpm --prefix "$CLI_TMP/inst_prefix" | grep -q "stub-kpm-installed"
-    HOME="$CLI_TMP/fakehome" ./kboot_probe dev:install-kpm | grep -q "stub-kpm-installed"
-    # Exercise find_k_bin & find_kpm_bin fallback probes when PATH/env are empty (preserving LLVM_PROFILE_FILE when set)
-    env -i PATH="/nonexistent" HOME="$CLI_TMP/fakehome" ${LLVM_PROFILE_FILE:+LLVM_PROFILE_FILE="$LLVM_PROFILE_FILE"} ./kboot_probe doctor >/dev/null 2>&1 || true
-    mkdir -p "$CLI_TMP/fakehome/.local/bin"
-    printf '#!/bin/sh\nexit 0\n' > "$CLI_TMP/fakehome/.local/bin/k"
-    printf '#!/bin/sh\nexit 0\n' > "$CLI_TMP/fakehome/.local/bin/kpm"
-    chmod +x "$CLI_TMP/fakehome/.local/bin/k" "$CLI_TMP/fakehome/.local/bin/kpm"
-    env -i PATH="/nonexistent" HOME="$CLI_TMP/fakehome" ${LLVM_PROFILE_FILE:+LLVM_PROFILE_FILE="$LLVM_PROFILE_FILE"} ./kboot_probe doctor >/dev/null 2>&1 || true
+    export K_HOME="${K_HOME:-$HOME/.klang}"
+    ./kboot_probe dev:install-kpm --prefix "$CLI_TMP/inst_prefix"
+    "$CLI_TMP/inst_prefix/bin/kpm" --version
+    HOME="$CLI_TMP/home" ./kboot_probe dev:install-kpm
+    "$CLI_TMP/home/.local/bin/kpm" --version
+    # Check both absent PATH and the real $HOME/.local/bin fallback.
+    rc=0
+    env -i PATH="/nonexistent" HOME="$CLI_TMP/empty-home" ./kboot_probe doctor > "$CLI_TMP/missing.log" 2>&1 || rc=$?
+    test "$rc" -lt 126
+    grep -q 'not found' "$CLI_TMP/missing.log"
+    ln -s "$(command -v k)" "$CLI_TMP/home/.local/bin/k"
+    env -i PATH="/nonexistent" HOME="$CLI_TMP/home" ./kboot_probe doctor > "$CLI_TMP/doctor.log" 2>&1
+    grep -q 'kpm dev supervisor' "$CLI_TMP/doctor.log"
 )
 rm -rf "$CLI_TMP"
 echo "CLI subcommands & validation E2E PASS!"
@@ -220,6 +251,7 @@ for _ in $(seq 1 40); do
 done
 kill -TERM "$FOLLOW_PID" 2>/dev/null || true
 wait "$FOLLOW_PID" 2>/dev/null || true
+FOLLOW_PID=""
 if [ "$f_ok" -ne 1 ]; then
     echo "ERROR: dev:logs -f did not capture live restarted [ledger-0] line!"
     cat "$FOLLOW_LOG"
@@ -287,6 +319,7 @@ echo "Live topology hot-reload PASS: kboot.dev.kcl scaled gateway 2 -> 3 workers
 
 kill -TERM "$SEL_PID"
 wait "$SEL_PID" || true
+SEL_PID=""
 cp "$GW_BACKUP" "$CLUSTER_DIR/gateway_svc.k"
 cp "$CFG_BACKUP" "$CLUSTER_DIR/kboot.dev.kcl"
 rm -f "$GW_BACKUP" "$CFG_BACKUP" "$SEL_LOG"
@@ -395,6 +428,7 @@ fi
 
 kill -TERM "$DEV_PID"
 wait "$DEV_PID" || true
+DEV_PID=""
 sleep 0.3
 if curl -fsS "http://127.0.0.1:19310/health" >/dev/null 2>&1 || curl -fsS "http://127.0.0.1:19311/health" >/dev/null 2>&1; then
     echo "ERROR: worker still listening after kboot dev SIGTERM shutdown!"

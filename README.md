@@ -192,19 +192,26 @@ flowchart TB
 
 ## Quick Start
 
+In an application, run `k add --name kboot kense-labs/kboot --ref main` and `k lock`. Commit both package files. Import `kboot` for the public API or `kboot.prelude` for the prelude. The repository root and `packages/kboot` expose the same implementation.
+
+Use `make deps` to populate the cache from committed locks. The build and test targets then use `--offline --locked`. Use `make lock` only for intentional dependency changes. Managed development builds enable runtime checks with `--debug`. The server tests use the sibling KPM checkout or `KPM_SOURCE` for installation and `KPM_BIN` for the cluster race.
+
+`make verify` needs Z3, Java and TLC. It checks cache and throttle bounds against the pinned source files and exercises three independent counterexamples per proof. It also checks snapshot handle lifetime, image validity and eventual release for three and four workers. Every snapshot violation must appear in a completed traversal with an empty queue.
+
 ```bash
 # 1. Clone superproject with all 12 submodules
 git clone --recursive https://github.com/kense-labs/kboot.git
 cd kboot
+make deps
 
-# 2. Enforce Pure-K gate (0 C/C++ files), lock/audit deps, run all 13 package + 4 example + platform E2E suites, and build CLI
+# 2. Enforce Pure-K gate (0 C/C++ files), audit locked deps, run all 13 package + 4 example + platform E2E suites, and build CLI
 make all test-examples
 
 # 3. Run live PostgreSQL 16 (FORCE RLS + async SCRAM-SHA-256) and live Redis 8 + KMQ + KFS E2E suites
 make test-pg-rls
 make test-live-infra
 
-# 4. Run TLA+/TLC formal verification across all 34 specs (base + large state spaces, fail-closed) — or run full local CI via KAct (`make ci-kact`)
+# 4. Run TLA+/TLC formal verification across the 34 existing specs and SnapshotRestore (base + large state spaces, fail-closed) — or run full local CI via KAct (`make ci-kact`)
 make verify
 make verify-large
 

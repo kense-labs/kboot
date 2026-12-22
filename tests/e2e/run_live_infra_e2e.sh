@@ -113,7 +113,7 @@ PY
 )"
 
 cd "$SCRIPT_DIR"
-k build live_infra_e2e.k --locked -o "$BIN_OUT"
+k build live_infra_e2e.k --offline --locked -o "$BIN_OUT"
 KBOOT_LIVE_REDIS_PORT="$REDIS_PORT" \
 KBOOT_LIVE_KMQ_PORT="$KMQ_HTTP_PORT" \
 KBOOT_LIVE_KMQ_TOKEN="$KMQ_TOKEN" \
