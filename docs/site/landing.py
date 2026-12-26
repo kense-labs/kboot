@@ -1,3 +1,4 @@
+from kense_nav import render_unified_footer
 """Full-stack framework landing page generator for KBoot (KUI monochrome craft + klang-aligned scroll-morphing code spotlight)."""
 import html
 import re
@@ -976,73 +977,4 @@ def render_spec_close():
 
 
 def render_landing_footer(root, zh, source_rel):
-    docs_home = f"{root}docs/zh/index.html" if zh else f"{root}docs/index.html"
-    qs = f"{root}docs/zh/quickstart.html" if zh else f"{root}docs/quickstart.html"
-    stdlib = f"{root}docs/zh/stdlib/core-strings-collections.html" if zh else f"{root}docs/stdlib/core-strings-collections.html"
-    fv = f"{root}docs/zh/formal-verification/safety-ladder-contracts.html" if zh else f"{root}docs/formal-verification/safety-ladder-contracts.html"
-    kvk = f"{root}docs/zh/kboot-via-k/index.html" if zh else f"{root}docs/kboot-via-k/index.html"
-    tut = f"{root}docs/zh/tutorial.html" if zh else f"{root}docs/tutorial.html"
-    pkgs = f"{root}docs/zh/packages/kboot.html" if zh else f"{root}docs/packages/kboot.html"
-    diag = f"{root}docs/zh/diagrams.html" if zh else f"{root}docs/diagrams.html"
-    ver = f"{root}docs/zh/verification.html" if zh else f"{root}docs/verification.html"
-    bench = f"{root}docs/zh/benchmarks.html" if zh else f"{root}docs/benchmarks.html"
-    ex = f"{root}docs/zh/examples.html" if zh else f"{root}docs/examples.html"
-    return f"""<footer class="k-company-footer k-bounds">
-  <div class="k-footer-card">
-    <div class="k-footer-grid">
-      <div class="k-footer-brand">
-        <a class="k-footer-lockup" href="{root}{"README.zh-CN.html" if zh else "index.html"}">
-          <svg width="22" height="22" viewBox="0 0 100 100" fill="none" aria-hidden="true">
-            <defs>
-              <clipPath id="kense-bars-footer">
-                <path d="M42.2 12.8H48.4L62.2 31.1L56.7 36.3L38.1 16.9L41.4 13.4Z"/>
-                <path d="M55.3 12.8H65.1L72.9 22.8L66.5 27.9L55.3 13.5Z"/>
-                <path d="M71.8 12.8H84.1L76.5 18.9L71.8 12.8Z"/>
-              </clipPath>
-            </defs>
-            <path fill="currentColor" d="M33.8 14.6V46.7L47.0 35.8L52.2 41.3L38.0 54.0H57.4L85.8 86.4H57.3L34.0 61.2V72.5L17.6 86.8H14.2V34.0Z"/>
-            <g fill="currentColor">
-              <path d="M42.2 12.8H48.4L62.2 31.1L56.7 36.3L38.1 16.9L41.4 13.4Z"/>
-              <path d="M55.3 12.8H65.1L72.9 22.8L66.5 27.9L55.3 13.5Z"/>
-              <path d="M71.8 12.8H84.1L76.5 18.9L71.8 12.8Z"/>
-            </g>
-            <path clip-path="url(#kense-bars-footer)" fill="#4D60FD" d="M36 11H86V14.2C83.2 14.2 81.8 14.8 79.8 14.5C77.5 14.1 76.2 13.0 74.0 15.2C71.8 17.4 69.2 17.0 66.8 15.7C64.2 14.4 62.2 16.2 60.0 20.1C57.6 24.0 54.4 16.4 50.8 17.2C47.5 17.9 45.2 21.2 41.8 21.1C39.2 21.0 37.2 18.2 36 16.5Z"/>
-          </svg>
-          <span>KBoot</span>
-        </a>
-        <p>{_t(zh, "100% 纯 K 全栈 DDD、Web 与微服务框架，零 C/C++ 胶水，经 TLA+ 形式化验证。", "100% Pure-K full-stack DDD, web, and microservices framework with TLA+ verification.")}</p>
-      </div>
-      <div class="k-footer-col">
-        <h3>{_t(zh, "文档与教材", "Docs & Learn")}</h3>
-        <ul>
-          <li><a href="{docs_home}">{_t(zh, "文档总览", "Documentation Index")}</a></li>
-          <li><a href="{qs}">{_t(zh, "10 分钟快速上手", "10-Min Quick Start")}</a></li>
-          <li><a href="{stdlib}">{_t(zh, "K 标准库参考", "K Standard Library")}</a></li>
-          <li><a href="{tut}">{_t(zh, "9 章完整教材", "9-Chapter Textbook")}</a></li>
-          <li><a href="{kvk}">{_t(zh, "《KBoot via K》（进阶）", "KBoot via K (Advanced)")}</a></li>
-        </ul>
-      </div>
-      <div class="k-footer-col">
-        <h3>{_t(zh, "组件与实战", "Packages & Code")}</h3>
-        <ul>
-          <li><a href="{pkgs}">{_t(zh, "13 子模块 40 篇文档", "13 Modules · 40 Chapters")}</a></li>
-          <li><a href="{ex}">{_t(zh, "5 个可运行实战项目", "5 Mini-Projects")}</a></li>
-          <li><a href="{diag}">{_t(zh, "7 张架构图解", "7 System Diagrams")}</a></li>
-        </ul>
-      </div>
-      <div class="k-footer-col">
-        <h3>{_t(zh, "验证与源码", "Proofs & Source")}</h3>
-        <ul>
-          <li><a href="{fv}">{_t(zh, "原生数学形式化验证", "Native Formal Verification")}</a></li>
-          <li><a href="{ver}">{_t(zh, "34 套 TLA+ 与竞态压测", "34 TLA+ & Race Suite")}</a></li>
-          <li><a href="{bench}">{_t(zh, "16 项纯 K 基准", "16 Pure-K Benchmarks")}</a></li>
-          <li><a href="https://github.com/kense-labs/kboot">GitHub · kense-labs/kboot</a></li>
-        </ul>
-      </div>
-    </div>
-    <div class="k-footer-legal">
-      <span>© KBoot · MIT License</span>
-      <a href="{docs_home}">{_t(zh, "KBoot 官方文档", "KBoot Documentation")}</a>
-    </div>
-  </div>
-</footer>"""
+    return render_unified_footer(zh)
